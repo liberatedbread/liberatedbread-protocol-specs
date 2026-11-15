@@ -323,6 +323,9 @@ spec's `device.setup` block; the patterns are explained in
 | [Wyze Lock Bolt v1 (WLCKB1)](wyze-lock-bolt.md) | BLE (encrypted L1/L2) | Identify-only (untested) | Manual v1 selection + exported credentials + dedicated legacy handler | Wyze Labs |
 | [Danalock V3 (DMI BLE)](danalock-v3-ble.md) | BLE (DMI/RPD/TLS/AFI) | Identify-only (untested; BTZE author evidence only) | Cached unexpired token + dedicated validated-session handler | Danalock / Salto |
 | [FC SmartHome / Fingerchip BLE Locks](fc-smarthome-lock.md) | BLE (encrypted FC/FD) | Identify-only (untested) | Owner device record + dedicated session handler; read-only first | Fingerchip / Fingercrystal |
+| [Slingbox (all models)](slingbox.md) | LAN (UDP 5004 discovery, TCP control + ASF stream) | Spec Available (untested) | Admin or guest password from the box's setup (medium) | Sling Media / DISH (servers shut down 2022-11-09) |
+| [Anki Cozmo Robot](anki-cozmo.md) | WiFi (robot AP, UDP 5551) | Spec Available (untested) | Join the robot's AP; passphrase shown on its face (medium) | Anki / Digital Dream Labs (shutdown) |
+| [Echelon Connect Bikes and Stride Treadmills](echelon-connect.md) | BLE | Spec Available (untested; pre-July-2025 firmware only) | None needed (connect and subscribe) | Echelon (active; later firmware requires a server challenge) |
 
 ## Not everything here was liberated
 
