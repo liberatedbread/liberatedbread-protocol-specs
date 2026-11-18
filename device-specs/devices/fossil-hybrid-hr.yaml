@@ -1,0 +1,506 @@
+# Fossil Hybrid HR / Gen 6 Hybrid owner-key verification and file upload — Device Specification
+# Copyright 2026 Pigs Can Fly Labs LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# Sources: Gadgetbridge at d283919316880eb727d3c9e032597635e5c6846d,
+# WatchAuthenticator at 3126ce12f3d598a128e4f0a87b286f19a369de23, and
+# Gadgetbridge's public Hybrid HR model/key guidance. No watch, real key,
+# account, personal file, firmware, health data or network provisioning was used.
+
+device:
+  name: "Fossil Hybrid HR and Gen 6 Hybrid"
+  manufacturer: "Fossil Group"
+  manufacturer_status: "abandoned"
+  openness:
+    status: "undocumented"
+    reverse_engineered: true
+    source_code: "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/commit/d283919316880eb727d3c9e032597635e5c6846d"
+    license: "AGPL-3.0-or-later for the cited Gadgetbridge implementation; protocol facts are derived, not copied code"
+    notes: >
+      Covers the e-ink Hybrid HR and Gen 6 Hybrid family, including the listed
+      Skagen Jorn models. Gen 6 OLED, older non-HR Q/Misfit/CHAPS watches and
+      Citizen CZ Gen2 are not claimed by this bounded spec.
+  testing:
+    status: "untested"
+    notes: >
+      No watch was paired or driven from this document. Gadgetbridge and
+      WatchAuthenticator source supplied the algorithms and lifecycle; synthetic
+      standard-library tests prove only encoding. No current key-server login,
+      key retrieval, upload, firmware/app installation or health sync was attempted.
+  protocol: "ble"
+  transport: "ble-gatt"
+  category: "wearable"
+  type: "hybrid-smartwatch"
+  integration: "identify_only"
+  aliases: ["Fossil Hybrid HR", "Fossil Gen 6 Hybrid", "Skagen Jorn Hybrid"]
+  distributors:
+    - name: "Skagen"
+      role: "brand"
+      notes: "Only the Jorn model codes listed as variants; no other Skagen watch or key-service compatibility is implied."
+  safety_advisory:
+    severity: "caution"
+    summary: "Caller-supplied file upload is advanced and attended; key verification and every handle/status/CRC must pass first."
+    detail: >
+      This spec carries no file download, watch-app install, firmware update,
+      activity/health sync or notification surface. A valid generic upload is not
+      authorization to install proprietary apps or firmware. Reusing a phone nonce,
+      accepting a mismatched challenge, resetting CTR per chunk or confusing the two
+      CRC algorithms invalidates the operation. Stop on the first failure and discard
+      the session rather than retrying with the same nonces/stream position.
+    advisory_url: "https://gadgetbridge.org/internals/specifics/fossil-hybrid/"
+  notes: >
+    Hybrid HR watches need a 16-byte per-watch key for this encrypted local
+    protocol. With a still-valid owner-exported key, verification and file upload
+    are phone-direct. Provisioning a new key is different: the reviewed official
+    and independent flows first perform a server-backed pre-shared-key challenge,
+    then a local phone/watch ECDH phase whose first 16 derived bytes become the
+    working key. The local second phase is NOT evidence of server-free self-keying
+    after unpair/reset. No independent replacement key server is established.
+
+    Consumer integration is identify_only because fresh nonce verification,
+    session-bound IV derivation, continuous CTR across non-aligned chunks and
+    open/complete/close validation need a dedicated handler. The only mutation is
+    an advanced, caller-supplied-handle/file upload. Nothing here enumerates file
+    types or interprets a handle as an app/firmware destination.
+
+    Firmware and re-pairing can change the watch key. Gadgetbridge specifically
+    warns that DN1.0.2.21r.v1 invalidates an existing key; this is not generalized
+    to every version. Unpairing from the vendor app and factory reset are also
+    reported to invalidate it. A later server-backed challenge is then required.
+  variants:
+    - model: "Hybrid HR 42 mm (DN1.0)"
+      notes: "Covered model family; firmware-specific key rotation and upload behavior still require owner-controlled validation."
+    - model: "Hybrid HR 38 mm (IV0.0)"
+      notes: "Covered model family; no separate health/app surface is claimed."
+    - model: "Gen 6 Hybrid 44/45 mm and Skagen Jorn 42 mm (VA0.0)"
+      notes: "E-ink Hybrid only, not Gen 6 OLED."
+    - model: "Skagen Jorn 38 mm (WA0.0)"
+      notes: "Covered sibling model only; no broader Skagen compatibility is implied."
+  identification:
+    service_uuids: ["3dda0001-957f-7d4a-34a6-74696673696d"]
+    notes: >
+      Match the custom service, then confirm all three characteristics used by this
+      spec and the exact model family before verification. DN1.0/IV0.0/VA0.0/WA0.0
+      are model/firmware identifiers, not asserted advertisement-name prefixes.
+      Do not connect to an arbitrary watch solely because its brand matches.
+  discovery:
+    methods:
+      - type: "ble_scan"
+        ble:
+          service_uuids: ["3dda0001-957f-7d4a-34a6-74696673696d"]
+        verification: "reported"
+        notes: >
+          Require the service and post-connect model check. Exclude Gen 6 OLED,
+          older non-HR families and unverified Citizen behavior rather than treating
+          this shared protocol family as universal compatibility.
+    identity:
+      stable_keys: ["address"]
+      display: "local_name"
+      notes: "Addresses are session-local hints only. Do not publish a watch MAC, serial, account identifier or key."
+    static_ip_required: false
+  setup:
+    required: true
+    confidence: "medium"
+    notes: >
+      The recommended route uses a valid owner-exported key and performs fresh
+      verification for each encrypted file session. New-key provisioning remains
+      server-backed at its initial challenge and may require on-watch confirmation;
+      it is not reproduced by this spec.
+    methods:
+      - type: "ble_direct"
+        name: "Existing owner-exported key and fresh nonce verification"
+        role: "primary"
+        verified: false
+        description: >
+          Supply exactly 16 key bytes through secure storage, discover the custom
+          service, negotiate the actual ATT MTU, and complete key verification
+          before any file operation. No cloud request is needed while that key
+          remains valid.
+        ble:
+          pairing_required: false
+          service_uuid: "3dda0001-957f-7d4a-34a6-74696673696d"
+          write_characteristic: "3dda0005-957f-7d4a-34a6-74696673696d"
+          read_characteristic: "3dda0005-957f-7d4a-34a6-74696673696d"
+        steps:
+          - action: "Obtain only your own currently valid 16-byte watch key through an owner-authorized export and keep it in secure storage."
+            actor: "user"
+            expect: "No account credential, refresh token, owner cache or real key is copied into this spec or its logs."
+          - action: "Connect to the custom service, subscribe to control/auth responses and request MTU 512, but use the actually negotiated MTU in the chunk formula."
+            actor: "client"
+            expect: "All required characteristics are present; MTU 512 is a request, never an assumption."
+          - action: "Generate eight fresh phone-random bytes and complete the zero-IV CBC challenge/half-swap, then wait for the separate result with code zero."
+            actor: "client"
+            expect: "Decrypted plaintext is watch_nonce||the_exact_phone_nonce_sent; the response encrypts phone_nonce||watch_nonce. Result zero alone authorizes proceeding."
+          - action: "Keep both nonces secret-side in session memory, derive the upload IV and use one continuous AES-CTR stream for indexed packets."
+            actor: "client"
+            expect: "Chunked encryption equals encryption of the entire concatenated indexed stream; no chunk resets the cipher."
+          - action: "Stop immediately on any wrong type, nonce, handle, status, packet index, length or CRC and discard the session."
+            actor: "client"
+            expect: "No upload or later file command is attempted after failed verification or integrity validation."
+        troubleshooting:
+          - symptom: "A previously working key fails after firmware update or re-pairing."
+            causes:
+              - "The watch key changed. DN1.0.2.21r.v1 is specifically documented as invalidating an existing key; obtain a fresh owner export rather than trying candidate keys."
+          - symptom: "The watch rejects a large write on another host."
+            causes:
+              - "MTU 512 was requested but not granted. Recompute content bytes from the negotiated MTU and reserve the packet-index byte."
+          - symptom: "Decrypted file content is correct only in the first chunk."
+            causes:
+              - "CTR was reset at a packet boundary. Encrypt packet indices and content as one continuous stream, including non-block-aligned chunks."
+      - type: "cloud_account"
+        name: "Server-backed initial challenge, then local ECDH key derivation"
+        role: "alternative"
+        verified: false
+        description: >
+          Official and WatchAuthenticator flows first obtain a server pairing
+          value and complete a pre-shared-key challenge, including any watch
+          confirmation. Only then do they exchange public keys locally, derive
+          a shared secret and use its first 16 bytes as the working key. This
+          alternative records the trust boundary; it is not a complete backend
+          implementation or an offline reset recovery recipe.
+        cloud:
+          provider: "Fossil/Skagen vendor pairing-key service"
+          local_alternative: >
+            Ongoing verification/upload is local only with a still-valid exported
+            key. For a reset/unpaired watch without one, none known: the reviewed
+            new-key flow starts with the vendor-backed pre-shared-key challenge.
+            The later local ECDH phase is not a standalone alternative.
+        steps:
+          - action: "Use the official owner flow or a reviewed owner-authorized retrieval client with normal TLS validation; do not reuse another person's credentials or trust-all client."
+            actor: "user"
+            expect: "The vendor's account/device service authorizes the initial pairing-key phase."
+          - action: "Complete the server-backed pre-shared-key challenge and any required on-watch confirmation before sending public-key material."
+            actor: "client"
+            expect: "The initial server phase succeeds; direct unsolicited ECDH to a reset watch is not established."
+          - action: "Complete local ECDH, retain exactly the first 16 derived bytes and verify that key with a fresh type-1 challenge before storing it."
+            actor: "client"
+            expect: "The separate verification result is zero. Local derivation does not prove that the vendor server cache was updated."
+    factory_reset:
+      applicable: "unknown"
+      confidence: "low"
+      effect: >
+        Gadgetbridge reports factory reset invalidates the working watch key, so
+        later use requires a new server-backed initial pairing challenge. Exact
+        deletion of health/activity files, applications and settings is outside
+        this bounded protocol and not asserted.
+      description: >
+        No safe hardware reset sequence or protocol reset command is included.
+        Do not treat the generic caller-supplied file upload as a way to reset,
+        install recovery firmware or provision a key after reset.
+    rejoin:
+      in_place_supported: true
+      requires_factory_reset: false
+      notes: >
+        While the watch still accepts the key, reconnect and complete fresh nonce
+        verification; no backend is needed. After unpair/reset/key rotation, the
+        documented new-key route again begins with the server-backed challenge.
+      steps:
+        - action: "Load the still-valid owner key, confirm the exact model/service and complete a new verification with a newly generated phone nonce."
+          actor: "client"
+          expect: "Separate result code zero before any new upload session."
+        - action: "If verification fails, stop and establish key rotation; do not retry the old key or skip to ECDH without the initial server phase."
+          actor: "client"
+          expect: "A fresh owner-authorized provisioning decision rather than an offline bypass."
+    credentials:
+      wifi_passphrase_protection: "not_applicable"
+      stored_on_device:
+        - "16-byte per-watch working key (subject to reset/re-pairing/firmware invalidation)"
+        - "Owner watch settings/files; their full reset scope is outside this spec"
+      issued_to_client:
+        - "Owner-exported 16-byte working key"
+        - "Fresh eight-byte phone nonce and eight-byte watch nonce per verification; session values, not replacement long-term keys"
+      notes: >
+        Keep the key in platform secure storage and out of network traffic, logs,
+        fixtures, clipboard and source. The test key/nonces/file are invented.
+        WatchAuthenticator's no-op certificate-chain validation and secret logging
+        are client defects, not a provisioning solution; do not copy them. Current
+        vendor app cache formats are not promised to expose a plaintext key.
+  pairing:
+    required: true
+    confidence: "medium"
+    security_mode: "app_layer"
+    bonding: "none"
+    pin:
+      source: "derived"
+      notes: >
+        The credential is a per-watch 16-byte key, not a numeric BLE PIN. New-key
+        derivation starts with a server-backed pre-shared challenge and then uses
+        local ECDH; ordinary later sessions only verify the existing key.
+    exclusivity:
+      single_connection: "unknown"
+      single_bond: false
+      recovery: >
+        Close other companions before verification. If the key was invalidated by
+        unpair/reset/firmware, stop and complete owner-authorized reprovisioning;
+        no local arbitrary-key installation is documented.
+    enter_pairing_mode:
+      required: true
+      notes: >
+        This is an owner-authorized provisioning flow with a server-backed initial
+        challenge and possible on-watch confirmation, not an always-open pairing
+        window. This spec does not reproduce the backend or public-key negotiation.
+    unpair:
+      supported: true
+      requires_factory_reset: false
+      clears: "Vendor-app unpairing is reported to invalidate the working key; a new server-backed initial challenge is required to provision again."
+      notes: "Host-side forgetting alone is not asserted to erase watch files or reset the device."
+    notes: >
+      bonding: none means this app-layer proof does not require a persistent OS BLE
+      bond in the bounded source path; it does not mean no credential is required.
+      Exact OS-level behavior on every host/firmware remains unverified.
+
+services:
+  - uuid: "3dda0001-957f-7d4a-34a6-74696673696d"
+    name: "Fossil Hybrid HR authenticated file protocol"
+    initialization:
+      - characteristic: "3dda0005-957f-7d4a-34a6-74696673696d"
+        subscribe: true
+        notes: "Receive challenge and separate completion results here before any file request."
+      - characteristic: "3dda0003-957f-7d4a-34a6-74696673696d"
+        subscribe: true
+        notes: "Receive open, completion and close responses here; correlate handle and status for the one active upload."
+      - characteristic: "3dda0004-957f-7d4a-34a6-74696673696d"
+        subscribe: true
+        notes: "Bulk channel belongs to the encrypted file session. Upload uses writes only; download is deliberately not implemented."
+      - description: "After subscriptions, request MTU 512 and use the negotiated result in protocol_details.file_upload.chunk_formula. Complete key verification before any file command."
+    characteristics:
+      - uuid: "3dda0002-957f-7d4a-34a6-74696673696d"
+        name: "Basic request channel (outside this bounded spec)"
+        properties: ["write", "notify"]
+        role: "command"
+        notes: >
+          Present in the source service map but no basic request, notification,
+          configuration, activity, heart-rate or health command is declared here.
+          Do not reuse file-verification bytes on this characteristic.
+      - uuid: "3dda0003-957f-7d4a-34a6-74696673696d"
+        name: "Encrypted file control and responses"
+        properties: ["write", "notify"]
+        role: "command"
+        notes: >
+          Carries the 15-byte open, 3-byte close and their responses. No generic
+          characteristic commands are declared because the complete operation
+          requires verification, stream state and completion checks below.
+      - uuid: "3dda0004-957f-7d4a-34a6-74696673696d"
+        name: "Encrypted bulk file data"
+        properties: ["write", "notify"]
+        role: "bulk"
+        notes: >
+          Upload packets are index||chunk encrypted in one continuous AES-CTR
+          stream, index bytes included. The download marker/counter behavior is
+          unresolved and no download request is included.
+      - uuid: "3dda0005-957f-7d4a-34a6-74696673696d"
+        name: "Owner-key verification"
+        properties: ["write", "notify"]
+        role: "command"
+        notes: >
+          Carries the fresh-nonce CBC verification exchange only. Its zero IV is
+          NOT reused for file content and this exchange is not a general secure
+          session protocol. Require the separate result code zero before proceeding.
+
+protocol_details:
+  key_verification:
+    verification: "reported"
+    algorithm: "AES-128-CBC, no padding, exactly one 16-byte block per direction, 16-byte zero IV for verification only"
+    phone_nonce: {name: "P", length_bytes: 8, generation: "fresh cryptographically random for every verification; never a fixed production nonce"}
+    watch_nonce: {name: "W", length_bytes: 8, source: "first eight bytes of decrypted challenge plaintext"}
+    steps:
+      - "Send 02 01 01 || P on 3dda0005-957f-7d4a-34a6-74696673696d (11 bytes)."
+      - "Require a 20-byte type-1 challenge: 02 01 01 00 || ciphertext[16]. Decrypt with the owner key and zero IV."
+      - "Require plaintext W||P and compare the final eight bytes to the nonce just sent. Any type, length or nonce mismatch aborts before a response is sent."
+      - "Half-swap to P||W, encrypt with the same key and zero IV, then send 02 02 01 || ciphertext (19 bytes)."
+      - "Wait for a SEPARATE 3-byte completion 02 02 <result>. Only result 00 is success; do not report authentication or issue file operations before it, and stop on nonzero."
+    session_lifecycle: "Discard key material from working memory on failure/teardown and never reuse P for a later verification. Preserve P and W only for this session's derived upload IV."
+    synthetic_vector:
+      provenance: "Newly generated invented key/nonces, not an owner credential or capture."
+      key_hex: "000102030405060708090a0b0c0d0e0f"
+      phone_nonce_hex: "0001020304050607"
+      watch_nonce_hex: "08090a0b0c0d0e0f"
+      start_frame_hex: "0201010001020304050607"
+      challenge_plaintext_hex: "08090a0b0c0d0e0f0001020304050607"
+      challenge_ciphertext_hex: "3729a36cafe984ff46227042ee2483f6"
+      challenge_frame_hex: "020101003729a36cafe984ff46227042ee2483f6"
+      response_plaintext_hex: "000102030405060708090a0b0c0d0e0f"
+      response_ciphertext_hex: "0a940bb5416ef045f1c39458c653ea5a"
+      response_frame_hex: "0202010a940bb5416ef045f1c39458c653ea5a"
+      success_result_hex: "020200"
+      failure_result_example_hex: "020201"
+  file_upload:
+    verification: "reported"
+    execution: "advanced_attended_only; one caller-supplied file to one caller-supplied handle per verified session"
+    advanced: true
+    advanced_reason: "Writes opaque bytes to a watch-selected handle after key verification. Confirm the owner, handle and exact file, remain present, and stop on any status/handle/CRC failure; this is not an app or firmware installer."
+    parameters:
+      handle: {type: "uint16", endianness: "little", min: 0, max: 65535, source: "caller", notes: "No destination semantics are inferred"}
+      file_bytes: {type: "bytes", min_length: 0, max_length: 4294967279, source: "caller", notes: "Opaque bytes; no health/app/firmware content is supplied or interpreted"}
+      negotiated_mtu: {type: "integer", unit: "bytes", min: 1, source: "actual ATT negotiation, not the requested 512"}
+    prerequisites:
+      - "Complete key_verification with result zero and preserve that session's P and W."
+      - "Subscribe to control responses and use the actual negotiated MTU. Requesting 512 grants nothing by itself."
+      - "Do not start if another upload is active. Serialize the complete open/upload/complete/close lifecycle."
+    derived_iv:
+      algorithm: "Start with 16 zero bytes; iv[2:8]=P[0:6], iv[9:16]=W[0:7], iv[8]=0, then iv[7]=(iv[7]+1) mod 256. Thus P[5] is incremented and P[6:8], W[7] are unused."
+      layout: "00 00 P0 P1 P2 P3 P4 (P5+1 mod 256) 00 W0 W1 W2 W3 W4 W5 W6"
+      use: "Initial counter block for file AES-CTR only; not the verification CBC IV and not a download counter recipe."
+      test_vector_hex: "00000001020304060008090a0b0c0d0e"
+    ctr:
+      algorithm: "AES-128-CTR, no padding, standard big-endian counter increment from derived_iv"
+      continuity: "Encrypt index bytes and content as ONE continuous stream across all packets. Non-block-aligned packets advance the keystream position; doFinal-style updates must equal encrypting the concatenated packet stream."
+      prohibited: "Do not reset IV/cipher per chunk and do not substitute the download-side second-packet counter probing."
+    open_request:
+      length_bytes: 15
+      characteristic: "3dda0003-957f-7d4a-34a6-74696673696d"
+      fields:
+        - {offset: 0, length: 1, name: "request_type", type: "uint8", values: {3: "open upload"}}
+        - {offset: 1, length: 2, name: "handle", type: "uint16", endianness: "little"}
+        - {offset: 3, length: 4, name: "zero", type: "uint32", endianness: "little", values: {0: "required zero"}}
+        - {offset: 7, length: 4, name: "declared_length", type: "uint32", endianness: "little", unit: "bytes", formula: "file_length + 16"}
+        - {offset: 11, length: 4, name: "declared_length_repeat", type: "uint32", endianness: "little", unit: "bytes", formula: "same file_length + 16"}
+      open_response: "Require exactly five response bytes with low-nibble type 3 before sending bulk data; other open/response forms are outside the established subset."
+    plaintext_stream:
+      layout: "handle_le16 || 02 || 00 || uint32_le(0) || uint32_le(file_length) || file_bytes || uint32_le(CRC32C(file_bytes))"
+      header_length_bytes: 12
+      trailer_length_bytes: 4
+      total_length_formula: "file_length + 16"
+      fields:
+        - {offset: 0, length: 2, name: "handle", type: "uint16", endianness: "little"}
+        - {offset: 2, length: 1, name: "stream_type", type: "uint8", values: {2: "encrypted upload"}}
+        - {offset: 3, length: 1, name: "zero", type: "uint8", values: {0: "required zero"}}
+        - {offset: 4, length: 4, name: "offset_zero", type: "uint32", endianness: "little", values: {0: "required zero"}}
+        - {offset: 8, length: 4, name: "file_length", type: "uint32", endianness: "little", unit: "bytes"}
+        - {offset: 12, length: "file_length", name: "file_bytes", type: "bytes"}
+        - {offset: "12 + file_length", length: 4, name: "file_crc32c", type: "uint32", endianness: "little", algorithm: "CRC32C over file bytes only"}
+    crc_algorithms:
+      inner: {name: "CRC32C (Castagnoli)", parameters: "reflected polynomial 0x82f63b78, init/xorout 0xffffffff", coverage: "file_bytes only", check_vector: {input_ascii: "123456789", result_hex: "e3069283"}}
+      outer: {name: "CRC32 (ISO-HDLC/zlib)", coverage: "entire plaintext upload buffer: 12-byte header + file + 4-byte CRC32C trailer", check_vector: {input_ascii: "123456789", result_hex: "cbf43926"}}
+      rule: "They are not interchangeable. Both are serialized uint32 little-endian where carried."
+    chunk_formula:
+      att_write_payload: "min(512, max(23, negotiated_mtu) - 3)"
+      content_per_packet: "att_write_payload - 1"
+      reason: "Three ATT header bytes are removed, writes are capped at 512, and one additional byte per packet is reserved for its index."
+      examples:
+        - {negotiated_mtu: 23, att_write_payload: 20, content_per_packet: 19}
+        - {negotiated_mtu: 24, att_write_payload: 21, content_per_packet: 20}
+        - {negotiated_mtu: 26, att_write_payload: 23, content_per_packet: 22}
+        - {negotiated_mtu: 100, att_write_payload: 97, content_per_packet: 96}
+        - {negotiated_mtu: 515, att_write_payload: 512, content_per_packet: 511}
+        - {negotiated_mtu: 517, att_write_payload: 512, content_per_packet: 511}
+    packets:
+      layout: "packet_index:u8 || next(content_per_packet bytes of plaintext_stream)"
+      index_start: 0
+      ordering: "Ordered increasing indices; reassembly must reproduce the exact plaintext_stream before CRC validation. Reject missing, duplicate or out-of-order indices."
+      defensive_limit: "Reject a transfer requiring more than 256 packets rather than silently wrapping the one-byte index. This is a client-side ambiguity guard, not a claimed vendor file-size limit."
+      encryption: "Encrypt each complete indexed packet with the continuous CTR context; every write contains only ciphertext."
+    completion:
+      required: "Wait for low-nibble type 8 with at least 12 bytes, handle at offset 1 LE, result at offset 3 and outer CRC32 at offset 8 LE. Require result zero, expected handle and exact outer CRC32."
+      failure: "Any timeout/type/handle/result/CRC mismatch fails the upload; do not send close as though it succeeded."
+    close:
+      request_hex_template: "04 || handle_le16"
+      response: "Require exactly four bytes with low-nibble type 4, expected handle at offset 1 LE and result zero at offset 3. Only then report upload complete."
+    malformed_input:
+      - "Reject file_length > 0xffffffef so file_length+16 cannot wrap uint32, and reject >256 required packets before encryption."
+      - "Reject truncated open/completion/close responses, unexpected types, wrong handles, nonzero results and every CRC mismatch."
+      - "Never allocate from an unverified declared length or treat a type-8 completion without the full CRC field as success."
+    synthetic_vector:
+      provenance: "Invented key/nonces/handle/file with no app, firmware, health or personal content. scripts/test_fossil_hybrid_hr_spec.py independently rebuilds every value."
+      handle_decimal: 4660
+      handle_hex: "1234"
+      file_ascii_with_two_binary_bytes: "bounded fossil fixture || 00 ff"
+      file_hex: "626f756e64656420666f7373696c206669787475726500ff"
+      file_length: 24
+      negotiated_mtu: 23
+      content_per_packet: 19
+      open_request_hex: "033412000000002800000028000000"
+      plaintext_upload_hex: "341202000000000018000000626f756e64656420666f7373696c206669787475726500ff10a4c280"
+      file_crc32c_numeric_hex: "80c2a410"
+      file_crc32c_little_endian_hex: "10a4c280"
+      outer_crc32_numeric_hex: "39c10a55"
+      outer_crc32_little_endian_hex: "550ac139"
+      encrypted_packets_hex:
+        - "853f1c4aa5c14d2302586a5ad595f33ad9778334"
+        - "f3ffa35ec9a918964f5a49a6847dc860c8141970"
+        - "646ae0"
+      completion_frame_hex: "0834120000000000550ac139"
+      close_request_hex: "043412"
+      close_response_hex: "04341200"
+    out_of_scope:
+      - "File download/get, including its unusual second-packet counter search and 01/81 markers"
+      - "Watch-app installation, firmware update/DFU, recovery images and factory-reset commands"
+      - "Activity/health/heart-rate/SpO2 sync, notifications, configuration and the basic request channel"
+      - "Independent replacement key server, server-free post-reset enrollment or claims that local ECDH updates the vendor cache"
+
+local_access:
+  status: "native"
+  summary: >
+    A still-valid owner key enables local verification and encrypted upload with
+    no vendor connection. Fresh provisioning begins with a server-backed initial
+    challenge, and no independent replacement key service is established.
+    identify_only remains until a consumer implements this complete session.
+  covers:
+    - "Owner-key CBC verification with fresh nonces and result-zero gate"
+    - "Nonce-derived continuous AES-CTR, MTU-safe chunks, CRC32C/CRC32 and close lifecycle for caller-supplied upload"
+  not_covered:
+    - "Download, app installation, firmware, health/activity, notifications and basic requests"
+    - "Fresh server-free key issuance, replacement backend or portable cache extraction"
+
+evidence:
+  public_implementation: >
+    Gadgetbridge at d283919316880eb727d3c9e032597635e5c6846d supplied UUIDs,
+    verification, IV layout, upload framing, MTU calculation, both CRCs and
+    completion/close handling. It is AGPL; this spec derives facts and uses an
+    independent standard-library transcription rather than copying implementation.
+  provisioning_review: >
+    WatchAuthenticator at 3126ce12f3d598a128e4f0a87b286f19a369de23 and the
+    official-app source review establish a server-backed pre-shared phase before
+    local ECDH. Gadgetbridge documents owner key export and key-invalidation
+    boundaries. No account, cache or authenticated key-service request was used.
+  negative_findings: >
+    No public replacement key server or usable public firmware image was found
+    in the bounded research. Download counter behavior is not sufficiently
+    established and is deliberately omitted. Manual pages were blocked, so no
+    manual link is asserted.
+  open_questions: >
+    Per-model/firmware behavior, exact open-response status semantics, large-file
+    index handling, negotiated MTU behavior, safe error recovery, download counter
+    probing and current provisioning availability.
+  artifacts:
+    - type: "public_implementation"
+      artifact: "Freeyourgadget/Gadgetbridge at d283919316880eb727d3c9e032597635e5c6846d"
+      url: "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/commit/d283919316880eb727d3c9e032597635e5c6846d"
+      description: "Pinned authentication and encrypted-file source used for derived wire facts."
+    - type: "public_implementation"
+      artifact: "dakhnod/WatchAuthenticator at 3126ce12f3d598a128e4f0a87b286f19a369de23"
+      url: "https://github.com/dakhnod/WatchAuthenticator/tree/3126ce12f3d598a128e4f0a87b286f19a369de23"
+      description: "Server-backed initial challenge followed by local ECDH; trust-all and logging defects are not inherited."
+    - type: "public_research"
+      artifact: "Gadgetbridge Fossil Hybrid model and key guidance"
+      url: "https://gadgetbridge.org/gadgets/wearables/fossil/"
+      description: "Model identifiers, Gen 6 OLED exclusion, pairing and firmware key-rotation boundaries."
+
+remaining_unknowns:
+  - "Per-model/firmware verification, open-response status variants, negotiated MTU and upload recovery behavior on real watches."
+  - "Download counter increments/markers and all file-type/handle semantics; no download or installer is implementable from this spec."
+  - "Current vendor account/pairing-key success, on-watch confirmation details, and whether any owner-controlled replacement service can implement the complete protocol."
+  - "Exact reset deletion scope, key rotation across versions other than the documented example, and multi-client limits."
+  - "Activity/health/notification formats and any clinical interpretation are deliberately unestablished."
+
+helpful_urls:
+  - title: "Gadgetbridge Fossil wearable support"
+    url: "https://gadgetbridge.org/gadgets/wearables/fossil/"
+    kind: "vendor_support"
+    description: "Public model-family and Hybrid/Gen 6 support boundaries used for variant scope."
+  - title: "Gadgetbridge Fossil Hybrid internals"
+    url: "https://gadgetbridge.org/internals/specifics/fossil-hybrid/"
+    kind: "protocol_writeup"
+    description: "Public protocol/model notes and the specific firmware key-invalidation warning."
+  - title: "Gadgetbridge source (pinned)"
+    url: "https://codeberg.org/Freeyourgadget/Gadgetbridge/src/commit/d283919316880eb727d3c9e032597635e5c6846d"
+    kind: "implementation"
+    description: "Pinned AGPL implementation from which verification and encrypted-upload facts were derived."
+  - title: "Gadgetbridge Fossil server pairing guidance"
+    url: "https://gadgetbridge.org/basics/pairing/fossil-server/"
+    kind: "protocol_writeup"
+    description: "Owner key-export and unpair/reset key-invalidation boundaries; no current key-service success is implied."
+  - title: "WatchAuthenticator (pinned)"
+    url: "https://github.com/dakhnod/WatchAuthenticator/tree/3126ce12f3d598a128e4f0a87b286f19a369de23"
+    kind: "implementation"
+    description: "Independent owner-provisioning source showing server-backed challenge before local ECDH; its TLS/logging defects are not recommended."

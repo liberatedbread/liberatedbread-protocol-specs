@@ -1,0 +1,192 @@
+# Oura Ring Gen3 and Ring 4
+
+> **Status**: Spec Available (identify-only; untested here)
+> **Protocol**: BLE GATT with OS bonding and per-connection owner-key authentication
+> **Manufacturer**: Oura Health Oy
+> **Manufacturer Status**: Active
+
+## Overview
+
+Gen3 Heritage/Horizon and Ring 4 can provide battery, firmware, product and
+capability information plus a raw history-event stream without an Oura account
+once the owner has a valid 16-byte application key. The machine-readable spec is
+[`oura-ring.yaml`](../../device-specs/devices/oura-ring.yaml).
+
+This is deliberately a bounded profile. It does **not** promise universal live
+heart rate or SpO2, RData/raw waveforms, complete sleep summaries/staging, workout
+classification, or Readiness/Sleep/Activity/Stress scores. Unknown history bodies
+remain opaque wellness data, not clinical measurements. No real key, MAC, serial
+or personal history appears in the spec or its vectors.
+
+A dedicated consumer is still required for the authenticated session, strict
+multi-frame parsing and atomic cursor persistence, so the spec is
+`integration: identify_only` rather than an invitation to send isolated GATT
+writes from a generic renderer.
+
+## Initial Setup
+
+| Property | Value |
+|----------|-------|
+| Setup required | Yes: an existing owner key, or intentional post-reset key installation |
+| Primary method | Owner-approved existing local pairing and key export, then BLE bond |
+| Alternative | Destructive factory reset followed by installation of a newly generated key |
+| Advertised identity | Service `98ed0001-a541-11e4-b6a0-0002a5d5c51b`; local name may be blank after reset |
+| Passphrase protection | `not_applicable` (no Wi-Fi); protect the 16-byte key in platform secure storage |
+| Confidence | Medium from public implementations; no flow was run by this project |
+
+### Existing owner key (recommended)
+
+1. On a phone that already completed local ring onboarding, use open_oura's
+   owner-side Android database export. Account/cloud ring metadata alone is not
+   the app-auth key. The detailed upstream phone evidence is not a Gen3/Ring 4
+   verification performed by this project.
+2. Store exactly 16 bytes in secure storage, never in source, logs or fixtures.
+3. Find the custom service and complete the operating system's normal BLE
+   bonding/encryption flow. There is no universal numeric PIN.
+4. Subscribe to `98ed0003-a541-11e4-b6a0-0002a5d5c51b` and complete the nonce
+   exchange below. It repeats on every connection.
+5. Read every capability page before selecting a history dialect.
+
+### Intentional reset and key installation (destructive alternative)
+
+Reset erases the existing app-auth key, every BLE bond, on-ring history and the
+anthropometric profile. Synchronize first and get explicit owner confirmation.
+It is not a connection-repair trick for an already-provisioned ring.
+
+After reset, scan without requiring an `Oura` name, pair every intended host
+while the ring accepts new bonds, and reset the stored history cursor to zero.
+Generate a fresh random 16-byte key locally and write `24 10 <key>` only to the
+intentionally reset ring. Upstream's factory-reset evidence reports `25 01 00`
+as the success response. Official-app onboarding can install a different key
+and lock the independent client out again.
+
+**Factory reset with the Gen3/Ring 4 charging dock** (upstream-tested, not run
+here): remove the ring if seated, seat it for about two seconds, then flip the
+powered dock through these confirmations:
+
+1. upside down — wait for blue;
+2. upright — wait for red;
+3. upside down — wait for magenta/purple;
+4. upright — wait for yellow, which starts the reset.
+
+Blinking blue later indicates completion. This is not a Charging Case
+button-hold procedure. Yellow starts the erase; do not interrupt it casually.
+
+An already connected, bonded and app-authenticated host can instead send the
+advanced `1a 00` protocol reset. Upstream observed the Ring 4 link drop before a
+reply, so silence is not itself a success acknowledgement. Both reset paths
+require resetting the next-sync cursor to zero; the hardware path restarted
+event time near zero upstream, while the protocol path left it running.
+
+**Rebinding:** with the same valid key, a new host needs only its BLE bond and a
+fresh nonce authentication. Keep the history cursor across ordinary reconnects.
+Only an actual factory reset, or an intentionally independent deduplicated
+archive, resets it.
+
+## Pairing
+
+| Property | Value |
+|----------|-------|
+| Pairing required | Yes: encrypted BLE bond plus app-layer authentication |
+| Security mode | `app_layer` |
+| Bonding | Required; distinct from the app-auth key |
+| PIN source | Derived owner key; no universal PIN |
+| One central / bond at a time | Unknown; pair intended hosts while a reset ring is open |
+| Confidence | Medium; upstream public implementation, not a project hardware run |
+
+Forgetting a phone's OS bond does not rotate the ring's app-auth key or erase its
+history. Full removal of ring bonds and key is the destructive reset above.
+
+## Protocol Summary
+
+### GATT
+
+| UUID | Role |
+|------|------|
+| `98ed0001-a541-11e4-b6a0-0002a5d5c51b` | Custom service |
+| `98ed0002-a541-11e4-b6a0-0002a5d5c51b` | Requests |
+| `98ed0003-a541-11e4-b6a0-0002a5d5c51b` | Responses/notifications |
+
+Ordinary framing is `tag:u8 | payload_length:u8 | payload`, total length
+`payload_length + 2`. Extended operation tag `0x2f` puts the extended operation
+first in the payload and includes it in the length. Multi-byte integers are
+little-endian unless a field says otherwise. ATT handles and one observed MTU
+are not stable protocol constants.
+
+### Application authentication
+
+1. Send `2f 01 2b`.
+2. Require `2f 10 2c <15-byte nonce>`.
+3. Append `01` as PKCS7 padding and encrypt the one block with AES-128-ECB
+   under the 16-byte key. There is no IV and no CBC.
+4. Send `2f 11 2d <16-byte ciphertext>`.
+5. Only `2f 02 2e 00` is success. A wrong key returns `2f 02 2e 01`; other
+   failures can use `2f 02 2f 01`.
+
+The spec carries the public synthetic vector with ciphertext
+`a38a8772d3acb6db5c2b516dd56987c8`. `scripts/test_oura_ring_spec.py`
+independently reproduces it with standard-library AES and also checks the NIST
+AES primitive vector.
+
+### Metadata commands
+
+| Operation | Request | Response essentials |
+|-----------|---------|---------------------|
+| Firmware/API | `08 03 00 00 00` | Tag `09`: four version triplets, then six-byte MAC reversed for display; sanitize it |
+| Battery | `0c 00` | Tag `0d`, six-byte payload: percent, charging progress, recommendation, three unknown bytes |
+| Serial slot | `18 03 08 00 10` | Tag `19`: zero status then data; scrub serials |
+| Hardware slot | `18 03 18 00 10` | Same product-info envelope |
+| Product/design code | `18 03 28 00 09` | Same product-info envelope |
+| Capabilities page | `2f 02 01 <page>` | Extended tag `02`: page count and feature/value pairs; read all pages |
+
+Battery is app-authenticated on keyed rings. Exact authentication gates for
+other operations remain firmware-dependent.
+
+### History synchronization
+
+The legacy request is:
+
+```text
+10 09 <start_deciseconds:u32 LE> <max_events:u8> <flags:int32 LE = -1>
+```
+
+Each legacy event is `tag | length | ring_timestamp:u32 LE | body`; timestamps
+are **deciseconds** (100 ms ticks), not Unix seconds. History tags are `>= 0x41`.
+Multiple frames can be concatenated in one notification: walk all of them and
+reject a truncated trailing frame.
+
+Extended history is selected only when the unit's capability information
+establishes support. Its request is:
+
+```text
+2f 0c 41 <buffer_id = 0> <start_ms:u64 LE> <max_events:u16 LE>
+```
+
+Use `start_ms = canonical_cursor_deciseconds * 100`; 4096 is the recommended
+bounded batch size. Extended `0x43` envelopes use uint16-LE lengths and bundle
+`control | tag | ext_len | timestamp_varint | body` records. The first timestamp
+is absolute milliseconds and later small values are millisecond deltas. Normalize
+back to deciseconds for storage and cursor handling; do not mix the clock domains.
+
+A batch is complete only with its summary:
+
+- legacy tag `0x11`: event count, sleep progress, uint32-LE `bytes_left`;
+- extended tag `0x2f` / operation `0x42`: uint16-LE count, progress, uint32-LE
+  `bytes_left`, buffer id and result. Nonzero result fails even at zero bytes left.
+
+Commit raw events and `next_cursor = max_timestamp + 1` atomically only after a
+valid summary. Continue while `bytes_left > 0`. Drop replayed events older than
+the requested cursor, reject jumps over 180 days, and deduplicate on
+serial/tag/timestamp/body. Do not send the app's `GetEvent(max_events=0)`
+acknowledgement; upstream found it behaves as another fetch and can stall. After
+`bytes_left == 0`, allow at most three small (<32 event) live-tail batches, then
+stop and resume from the cursor next sync.
+
+Normal sync must not start RData. Unknown event bodies are stored raw, without
+invented health semantics or scores.
+
+## References
+
+- [open_oura (pinned implementation)](https://github.com/Th0rgal/open_oura/tree/e57c43ce5fe0cf9a646afa790bda3731be767507) — protocol, owner-key, sync and reset evidence
+- [ringverse Oura notes](https://github.com/ringverse/protocol/tree/main/oura) — Ring 4 packet context; not evidence for universal features
+- [Oura Ring 4 booklet (archived PDF)](https://web.archive.org/web/20260311041751/https://support.ouraring.com/hc/en-us/article_attachments/38066569084563) — official model safety/regulatory booklet, verified during spec preparation
