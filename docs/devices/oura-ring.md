@@ -10,7 +10,7 @@
 Gen3 Heritage/Horizon and Ring 4 can provide battery, firmware, product and
 capability information plus a raw history-event stream without an Oura account
 once the owner has a valid 16-byte application key. The machine-readable spec is
-[`oura-ring.yaml`](../../device-specs/devices/oura-ring.yaml).
+[`oura-ring.yaml`](https://github.com/liberatedbread/liberatedbread-protocol-specs/blob/main/device-specs/devices/oura-ring.yaml).
 
 This is deliberately a bounded profile. It does **not** promise universal live
 heart rate or SpO2, RData/raw waveforms, complete sleep summaries/staging, workout

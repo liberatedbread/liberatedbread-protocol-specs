@@ -9,7 +9,7 @@
 
 The Hybrid HR and Gen 6 Hybrid family can verify an existing 16-byte owner key
 and perform an encrypted caller-supplied file upload locally. The bounded spec
-is [`fossil-hybrid-hr.yaml`](../../device-specs/devices/fossil-hybrid-hr.yaml).
+is [`fossil-hybrid-hr.yaml`](https://github.com/liberatedbread/liberatedbread-protocol-specs/blob/main/device-specs/devices/fossil-hybrid-hr.yaml).
 It covers Hybrid HR 42 mm (`DN1.0`), 38 mm (`IV0.0`), Gen 6 Hybrid 44/45 mm and
 Skagen Jorn 42 mm (`VA0.0`), and Jorn 38 mm (`WA0.0`). Gen 6 OLED and older
 non-HR families are excluded; no Citizen compatibility is asserted.

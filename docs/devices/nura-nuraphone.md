@@ -9,7 +9,7 @@
 
 The original over-ear Nuraphone can continue local control with an existing
 16-byte device key, a Classic host bond and a fresh session nonce. The bounded
-spec is [`nura-nuraphone.yaml`](../../device-specs/devices/nura-nuraphone.yaml).
+spec is [`nura-nuraphone.yaml`](https://github.com/liberatedbread/liberatedbread-protocol-specs/blob/main/device-specs/devices/nura-nuraphone.yaml).
 Its command set is limited to operations Jura labels **CONFIRMED on original
 Nuraphone firmware 606**; those upstream results are not hardware verification
 by this project.
