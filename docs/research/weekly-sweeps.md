@@ -608,3 +608,41 @@ raw TCP, and a non-standard BLE fragment header (Coway).
   specs are unchanged.
 - **Eargo / Lexie**: still no coverage confirming the apps or cloud went
   off after 2026-10-22.
+
+## 2026-11-29
+
+### Added this week
+
+Two *Do these next* picks. Both specs are `testing: untested` and
+`integration: identify_only`: every command rides an encrypted session a
+generic renderer cannot open. Wire facts from open clients are `reported`.
+
+| Spec | Source | Notes |
+|---|---|---|
+| [GE Cync / C by GE Bluetooth mesh](../devices/ge-cync-ble-mesh.md) | #13 | BLE mesh only; the Wi-Fi cloud-impersonation path stays open. The Telink mesh service and its four characteristics, the login that proves the mesh name and password with byte-reversed AES, the session key from both randoms, per-packet encryption with a nonce built from the connected node's address and a 2-byte CBC-MAC, the Cync opcodes (on/off, brightness, colour temperature, RGB, status query) and the `0xdc` status record. Mesh credentials are a one-time owner export; the spec says what is lost without it (a reset of every node). Crypto agrees across four codebases, two independent; the Cync opcodes rest on one lineage. The Telink layer is written generically, so AwoX and EGLO could reuse it. `scripts/test_ge_cync_ble_mesh_spec.py`. |
+| [EcoFlow Power Stations (BLE)](../devices/ecoflow-ble.md) | #14 | Advertisement and serial-prefix identification for RIVER/DELTA/DELTA Pro, the ECDH (secp160r1) handshake, AES-128-CBC frames with CRC-8 and CRC-16, the account-user-ID auth token (the owner's own ID, looked up once), V3 protobuf status fields and V2 heartbeat offsets, and output and charge-limit commands. AC output and power-off are `advanced` under a warning `safety_advisory`. The vendor key table is described by shape only and not reproduced. The archived main RE repo derived its schemas from the app, so fields are named by role. `scripts/test_ecoflow_ble_spec.py`. |
+
+Schema gaps that came up, each in its spec's `protocol_details` or
+`remaining_unknowns`: no encryption algorithm for Telink's construction or
+for AES-128-CBC, no `format_match` that applies after decryption, no way to
+select one of several records in a notification by node address, and a new
+`telink_mesh` handler name no consumer implements yet (Cync); no framing
+scheme for a double frame, no CRC-16/ARC `auto` role, no protobuf field
+numbers or varint/float types in `payload_formats`, and no serial-prefix to
+model mapping in discovery (EcoFlow).
+
+### New candidates
+
+None worth a row this week. The searches turned up no new cloud shutdowns,
+bankruptcies or withdrawn apps dated since 2026-11-22.
+
+### Status changes to items already listed
+
+- **Roku smart home**: Roku said on 2026-11-11 that it will wind down sales of
+  its smart home hardware but keep supporting existing products and
+  services, so nothing is orphaned. The repo already has the Roku ECP spec
+  for its TVs and players.
+- **Google Nest app**: still set to end on 2027-01-25, with devices moving to
+  Google Home.
+- **Eargo / Lexie**: still no coverage confirming the apps or cloud went
+  off after 2026-10-22.

@@ -329,6 +329,8 @@ spec's `device.setup` block; the patterns are explained in
 | [Fossil Hybrid HR / Gen 6 Hybrid (Skagen, Citizen CZ)](fossil-hybrid-hr.md) | BLE (AES-keyed session, encrypted file transfer) | Identify-only (untested) | Owner-exported 16-byte watch key (high) | Fossil (abandoned smartwatches) |
 | [BGH Smart Control (Wi-Fi ACs and HPA-4911 kit)](bgh-smart-control.md) | WiFi (UDP 20910/20911) | Spec Available (untested) | Setup AP join frame, then IR pairing and codec learning (medium) | BGH (cloud shut down 2025-12-31) |
 | [Coway Airmega Wi-Fi Purifiers (local server)](coway-air-purifier-local.md) | WiFi (MQTT/TLS, fan-initiated; BLE or hotspot setup) | Spec Available (untested) | BLE or hotspot setup pointed at an owner-run server (high) | Coway (active) |
+| [GE Cync / C by GE Bluetooth lights, plugs and switches (Telink BLE mesh)](ge-cync-ble-mesh.md) | BLE (Telink mesh, AES session) | Identify-only (untested) | Owner-exported mesh name, password and node addresses; dedicated Telink handler (high) | GE Lighting / Savant (active) |
+| [EcoFlow Power Stations (BLE)](ecoflow-ble.md) | BLE (ECDH + AES-128-CBC session) | Identify-only (untested) | Owner's account user ID, looked up once; dedicated session handler (high) | EcoFlow (active) |
 
 ## Not everything here was liberated
 
