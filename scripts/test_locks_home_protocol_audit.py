@@ -5,6 +5,7 @@ are transcribed from the specs. PyYAML is used only to read the specification;
 no repository helper or client implementation is imported.
 """
 
+import hashlib
 import shutil
 import subprocess
 from pathlib import Path
@@ -570,3 +571,41 @@ def test_kevo_gen2_doc_matches_existing_ten_second_procedure():
     doc = (ROOT / "docs" / "devices" / "kwikset-kevo.md").read_text(encoding="utf-8")
     assert "Reset button on the back panel for **ten seconds**" in doc
     assert "~20 s" not in doc
+
+
+# Vendor-app internal names these lock specs used to carry. Listing them in
+# plain text would put them back in the repository, so each is kept as
+# (length, SHA-256 of the lowercased name) and every window of that length in
+# the lowercased text is hashed: a case-insensitive substring test.
+SCRUBBED_APP_LABELS = {
+    "ttlock-sciener-ble": (
+        (11, "1730e1012a8635d7e28b7e8bd5dd60d4a9e700225f9bdff57729d02a68714412"),
+    ),
+}
+
+
+def _scrubbed_label_hits(text, labels):
+    lowered = text.lower().encode("utf-8")
+    hits = []
+    for length, digest in labels:
+        for start in range(len(lowered) - length + 1):
+            if hashlib.sha256(lowered[start : start + length]).hexdigest() == digest:
+                hits.append((start, digest))
+    return hits
+
+
+def test_scrubbed_label_scanner_finds_a_planted_name():
+    planted = "ExampleFieldName"
+    label = (len(planted), hashlib.sha256(planted.lower().encode()).hexdigest())
+    assert _scrubbed_label_hits("a " + planted + " b", (label,)) == [(2, label[1])]
+    assert _scrubbed_label_hits("Example Field Name", (label,)) == []
+
+
+@pytest.mark.parametrize("name", sorted(SCRUBBED_APP_LABELS))
+def test_lock_vendor_app_internal_names_stay_scrubbed(name):
+    paths = [
+        ROOT / "device-specs" / "devices" / f"{name}.yaml",
+        ROOT / "docs" / "devices" / f"{name}.md",
+    ]
+    text = "".join(path.read_text(encoding="utf-8") for path in paths if path.exists())
+    assert _scrubbed_label_hits(text, SCRUBBED_APP_LABELS[name]) == []
