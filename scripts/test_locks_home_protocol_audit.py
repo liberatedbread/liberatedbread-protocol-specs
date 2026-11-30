@@ -457,20 +457,23 @@ def test_chamberlain_wired_generation_scope_keeps_no_pairing_requirement():
     assert "No learn-button press is needed" in setup_steps[-1]["action"]
 
 
-# Lock specs whose actuation is documented. Each carries a physical-safety
-# banner, and every characteristic command that can open the lock is advanced
-# with a reason: unlocking is the one thing a user must not trip into.
-# biokey-touchlock-fingerprint-lock and kwikset-kevo are not listed yet.
-LOCKS_WITH_SAFETY_ADVISORY = {
-    "danalock-v3-ble": (),
-    "fc-smarthome-lock": (),
-    "nuki-smart-lock": (),
-    "safetech-smart-padlock": ("unlock",),
+# Every lock-category spec carries a physical-safety banner, and every command
+# that can open the lock -- in a characteristic's `commands` or in
+# protocol_details.command_protocol.commands -- is advanced with a reason:
+# unlocking is the one thing a user must not trip into. Commands whose name
+# contains "unlock" or an "open" word are gated automatically; the tuples
+# below add the ones whose names do not say so.
+LOCK_SPECS = sorted(
+    path.stem
+    for path in (ROOT / "device-specs" / "devices").glob("*.yaml")
+    if (yaml.safe_load(path.read_text(encoding="utf-8")).get("device") or {}).get(
+        "category"
+    )
+    == "lock"
+)
+EXTRA_OPENING_COMMANDS = {
+    "kwikset-kevo": ("toggle",),
     "schlage-smart-locks": ("lock_unlock",),
-    "ttlock-sciener-ble": (),
-    "sesame-candyhouse-ble": (),
-    "wyze-lock-bolt": (),
-    "yale-august-ble": (),
 }
 
 
@@ -482,20 +485,52 @@ def _all_characteristic_commands(spec):
     return result
 
 
-@pytest.mark.parametrize("name", sorted(LOCKS_WITH_SAFETY_ADVISORY))
+def _protocol_detail_commands(spec):
+    commands = (
+        (spec.get("protocol_details") or {}).get("command_protocol") or {}
+    ).get("commands") or {}
+    return commands if isinstance(commands, dict) else {}
+
+
+def _opens_the_lock(command):
+    return "unlock" in command or "open" in command.split("_")
+
+
+def test_lock_catalogue_is_found():
+    # Guard against the glob silently matching nothing.
+    assert {"biokey-touchlock-fingerprint-lock", "kwikset-kevo", "nuki-smart-lock"} <= set(LOCK_SPECS)
+
+
+@pytest.mark.parametrize("name", LOCK_SPECS)
 def test_lock_specs_carry_a_safety_advisory_and_gate_unlock(name):
     path = ROOT / "device-specs" / "devices" / f"{name}.yaml"
     spec = SPECS.get(name) or yaml.safe_load(path.read_text(encoding="utf-8"))
     assert spec["device"]["category"] == "lock"
-    advisory = spec["device"]["safety_advisory"]
+    advisory = spec["device"].get("safety_advisory")
+    assert advisory, f"{name} has no device.safety_advisory"
     assert advisory["severity"] in ("warning", "danger")
     assert advisory["summary"].strip() and advisory["detail"].strip()
-    commands = _all_characteristic_commands(spec)
-    gated = set(LOCKS_WITH_SAFETY_ADVISORY[name])
-    gated |= {command for command in commands if "unlock" in command}
-    for command in gated:
-        assert commands[command].get("advanced") is True, f"{name}.{command}"
-        assert commands[command]["advanced_reason"].strip(), f"{name}.{command}"
+    extra = set(EXTRA_OPENING_COMMANDS.get(name, ()))
+    for where, commands in (
+        ("characteristic", _all_characteristic_commands(spec)),
+        ("protocol_details", _protocol_detail_commands(spec)),
+    ):
+        gated = {command for command in commands if _opens_the_lock(command)}
+        gated |= extra & set(commands)
+        for command in gated:
+            label = f"{name} {where}.{command}"
+            assert commands[command].get("advanced") is True, label
+            assert (commands[command].get("advanced_reason") or "").strip(), label
+
+
+def test_extra_opening_commands_exist():
+    # A renamed command must not silently drop out of the gate above.
+    for name, extra in EXTRA_OPENING_COMMANDS.items():
+        spec = yaml.safe_load(
+            (ROOT / "device-specs" / "devices" / f"{name}.yaml").read_text(encoding="utf-8")
+        )
+        known = set(_all_characteristic_commands(spec)) | set(_protocol_detail_commands(spec))
+        assert set(extra) <= known, name
 
 
 def test_yale_group_company_id_is_not_a_matcher():
