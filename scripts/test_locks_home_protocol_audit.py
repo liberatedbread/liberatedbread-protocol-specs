@@ -581,6 +581,11 @@ SCRUBBED_APP_LABELS = {
     "ttlock-sciener-ble": (
         (11, "1730e1012a8635d7e28b7e8bd5dd60d4a9e700225f9bdff57729d02a68714412"),
     ),
+    # A camelCase spelling of lock state 4 found in no cited source; the
+    # spec now uses the cited schlage-uweave PROTOCOL.md names instead.
+    "schlage-smart-locks": (
+        (11, "8d965de4d4a3139f19e6acbdcf90b2a934995fb2b517fc7c90423eaa495193ca"),
+    ),
 }
 
 
