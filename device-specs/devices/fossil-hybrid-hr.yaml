@@ -190,7 +190,7 @@ device:
             user_entered: true
             notes: "The owner's own watch key as 32 hex characters (16 bytes). Store it in a secret store. Never log, commit or share it."
         steps:
-          - action: "Close or unpair the vendor app on any phone currently connected to the watch, then provide the watch's 16-byte key."
+          - action: "Close the vendor app on any phone currently connected to the watch (do not unpair the watch there: Gadgetbridge's pairing guide says unpairing in the vendor app invalidates the key), then provide the watch's 16-byte key."
             actor: "user"
           - action: "Scan for 3dda0001-957f-7d4a-34a6-74696673696d, connect, enable notifications on 3dda0002-3dda0007, read 2a26 and confirm a Hybrid HR / Gen 6 firmware prefix."
             actor: "client"
@@ -224,14 +224,15 @@ device:
     factory_reset:
       applicable: true
       confidence: "low"
-      effect: "Reported to return the watch to its unprovisioned state; whether the stored key is cleared or kept is not established."
+      effect: "Returns the watch to its unprovisioned state and invalidates the pairing key (Gadgetbridge's Fossil pairing guide). A new key must be generated through the vendor app and key service."
       description: >
         Gadgetbridge's Hybrid HR support sends a factory-reset frame (inherited
-        from the Q-hybrid command set) on 3dda0002. No reviewed source says what
-        the watch clears, whether the key survives, or whether the watch can
-        afterwards be re-provisioned without the vendor app and key service.
-        On this product that is the difference between reset and permanent
-        loss of third-party use, so treat it as one-way. No physical button
+        from the Q-hybrid command set) on 3dda0002. Gadgetbridge's Fossil
+        pairing guide states that every factory reset invalidates the pairing
+        key, as does unpairing the watch in the vendor app, and that a new key
+        must then be generated and obtained again. Keys are issued only by
+        Fossil's servers, whose current state this project has not verified,
+        so treat a reset as possibly one-way for third-party use. No physical button
         procedure is documented in the sources reviewed.
       procedures:
         - name: "BLE factory-reset frame"
@@ -241,7 +242,7 @@ device:
           steps:
             - action: "Connect, then write 02 f1 23 ff ff ff ff ff to 3dda0002 (the factory_reset command on that characteristic)."
               actor: "client"
-            - action: "Before doing so, confirm that a key can still be obtained for this watch afterwards."
+            - action: "Before doing so, confirm that a new key can still be obtained for this watch afterwards; the reset invalidates the current one."
               actor: "user"
     rejoin:
       in_place_supported: true
@@ -269,7 +270,7 @@ device:
     unpair:
       supported: "unknown"
       requires_factory_reset: false
-      notes: "Delete the key from the client to withdraw it. No BLE command that removes a key or bond is documented."
+      notes: "Delete the key from the client to withdraw it. No BLE command that removes a key or bond is documented. Unpairing the watch in the vendor app invalidates the key itself (Gadgetbridge's Fossil pairing guide)."
     notes: >
       `required` means the application-layer key handshake, not an OS bond.
       Separately, Gadgetbridge asks the watch whether it is bonded to this phone
@@ -290,8 +291,9 @@ services:
       Shared by every Fossil hybrid generation. All six characteristics are
       notify sources; both clients subscribe to 3dda0002-3dda0007 at connect.
       The clients write with response on the request channels. File data is
-      chunked to the ATT payload (MTU - 3, at most 512) minus one sequence
-      byte. Hybridge reports that the watch does not handle ATT long writes,
+      chunked to min(512, max(23, negotiated_mtu) - 3) - 1 bytes: the ATT
+      payload, with the negotiated MTU clamped up to the 23-byte ATT minimum
+      and the payload clamped to 512, minus one sequence byte. Hybridge reports that the watch does not handle ATT long writes,
       so packets must fit one write.
     characteristics:
       - uuid: "3dda0002-957f-7d4a-34a6-74696673696d"
@@ -347,7 +349,7 @@ services:
             description: "Factory reset (Q-hybrid command frame, still issued by Gadgetbridge's Hybrid HR support)."
             value: [0x02, 0xF1, 0x23, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
             advanced: true
-            advanced_reason: "Erases the watch's settings and pairing. Whether the per-watch key survives is not known, and re-provisioning may need the vendor app and its key service, which may stop working. Export and keep the key first, and expect that recovery may not be possible."
+            advanced_reason: "Erases the watch's settings and pairing and invalidates the per-watch key (Gadgetbridge's Fossil pairing guide). A new key needs the vendor app and Fossil's key service, whose current state is unverified, so recovery may not be possible."
             verification: "reported"
         verification: "reported"
 
@@ -385,7 +387,7 @@ services:
                 description: "File type, e.g. 0x01 activity, 0x08 configuration, 0x15 watch apps."
             verification: "reported"
           file_put_open:
-            description: "Open an upload: 03, handle LE, offset u32 = 0, length u32, length u32 again. Wait for a 5-byte 03-type reply with status 0, stream the packets, wait for the 08-type CRC frame, then send file_close."
+            description: "Open an ordinary upload: 03, handle LE, offset u32 = 0, length u32, length u32 again. Wait for a 5-byte 03-type reply with status 0, stream the packets, wait for the 08-type CRC frame, then send file_close. Never use it for OTA handle 0x00ff; a firmware image goes through firmware_put_open."
             template: [0x03, "{handle}", 0x00, 0x00, 0x00, 0x00, "{length}", "{length}"]
             parameters:
               handle:
@@ -396,6 +398,17 @@ services:
                 type: "uint32"
                 endianness: "little"
                 description: "Bytes that will be streamed, i.e. the container length (plaintext length for an encrypted put)."
+            verification: "reported"
+          firmware_put_open:
+            description: "Open a firmware upload to OTA handle 0x00ff: 03 ff 00, offset u32 = 0, image length u32, image length u32 again. The same frame as file_put_open with the handle fixed, so the firmware path resolves to its own advanced command. Stream the raw image (no container, no session cipher), wait for the 08-type CRC frame, then file_close on 0x00ff; the watch applies the image and reboots."
+            template: [0x03, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, "{length}", "{length}"]
+            parameters:
+              length:
+                type: "uint32"
+                endianness: "little"
+                description: "Image length in bytes, from the image header (word 1)."
+            advanced: true
+            advanced_reason: "Replaces the watch firmware. A wrong or interrupted image may need recovery that no source documents, and the DN1.0.2.21r image is documented to invalidate the stored key, which ends third-party access until the owner obtains a new key. Use only an image captured for this watch's hardware prefix."
             verification: "reported"
           file_close:
             description: "Close an upload after a good CRC frame: 04, handle LE. Reply 04 <handle> <status> (4 bytes)."
@@ -585,14 +598,14 @@ features:
         notes: "Images are not public and not inside the vendor app. Gadgetbridge's users capture them from the vendor app's download or BLE traffic. Choose the image for the watch's hardware prefix (DN1.0, IV0.0, VA0.0, WA0.0). Whether the bootloader checks a signature is unknown. The 'encrypted: false' value means the clients send it without the session cipher; whether the image is encrypted at rest is unknown."
       enter:
         how: "in_place"
-        notes: "No bootloader command: the running firmware receives the image as a plain file put to OTA handle 0x00ff (file_put_open, packets, CRC frame, file_close). Hybridge reports that the watch applies it and reboots after a clean close, dropping the link."
+        notes: "No bootloader command: the running firmware receives the image as a plain file put to OTA handle 0x00ff (firmware_put_open, packets, CRC frame, file_close). Hybridge reports that the watch applies it and reboots after a clean close, dropping the link."
       dfu_mode:
         notes: "Not established. No distinct update-mode advertisement is documented."
       recovery:
         interrupted: "unknown"
         notes: "Not documented. Hybridge warns that a failed flash can need recovery and allows 90 s of silence during the post-upload CRC check. The DN1.0.2.21r image is documented to invalidate the stored key, so a firmware update can also cost third-party access."
       verification: "reported"
-      notes: "The upload must be file_put_open on handle 0x00ff with the image length, followed by the chunked stream. Consumers must treat the whole flow as advanced (file_put_open has no advanced flag of its own because the same command carries ordinary uploads)."
+      notes: "The upload starts with firmware_put_open (handle 0x00ff, advanced) with the image length, followed by the chunked stream. Ordinary uploads use file_put_open, which is not advanced; a consumer must not route handle 0x00ff through it. No packet-count limit applies to raw firmware uploads beyond the 64-wrap sequence byte."
 
 protocol_details:
   conventions:
@@ -638,7 +651,7 @@ protocol_details:
     upload_sequence:
       - "file_put_open with the container length."
       - "Reply low nibble 3, 5 bytes, status at byte 3. Hybridge stops on a non-zero status (e.g. 134 not enough memory), while Gadgetbridge streams regardless."
-      - "Write packets [index][payload] on 3dda0004, payload = min(MTU - 3, 512) - 1 bytes."
+      - "Write packets [index][payload] on 3dda0004, payload = min(512, max(23, negotiated_mtu) - 3) - 1 bytes. The max() clamp is defensive: a reported MTU below the ATT minimum of 23 is treated as 23 (19 payload bytes), never as a zero or negative chunk."
       - "Reply low nibble 8 (a 4-byte echo is ignored): status byte 3, CRC-32 of the streamed plaintext at bytes 8-11; it must match."
       - "file_close (04 handle). Reply low nibble 4, 4 bytes (a 9-byte echo is ignored), status at byte 3. Low nibble 9 at any point is a watch-side timeout."
     container: "A 'cooked' file is handle u16 LE, file version u16 LE, offset u32 LE (0), payload length u32 LE, payload, CRC-32C (Castagnoli) of the payload u32 LE: 12 + n + 4 bytes. The file version for plain puts comes from the device-info file. Encrypted puts use 0x0002. JSON puts, watch apps (already containers) and firmware are sent raw with no container added. The activity file is not this container (offset 8 is a timestamp)."
@@ -832,7 +845,7 @@ evidence:
     - "Bytes 0, 2 and 3 of the handshake challenge frame and bytes 4-7 of the transfer-complete frame."
     - "Which handles the watch refuses before authentication (result 140) and which plain puts work without a session."
     - "How the download IV step relates to MTU or packet size, rather than being searched for."
-    - "What the BLE factory reset clears and whether the watch can be re-provisioned afterwards without the vendor key service."
+    - "Beyond the key (which the reset invalidates), what the BLE factory reset clears, and whether the watch can be re-provisioned afterwards without the vendor key service."
     - "Firmware image signing and the behaviour of an interrupted update."
   artifacts:
     - type: "source_review"
@@ -851,11 +864,11 @@ evidence:
 remaining_unknowns:
   - "Every wire fact is client-derived (reported). Nothing was driven against a watch by this project."
   - "Characteristic properties (write vs write-without-response) per characteristic. The values above follow how the clients write, not a GATT dump."
-  - "Whether the key service still issues keys, and for how long. No shutdown date is known."
+  - "Whether the key service still issues keys, and for how long (unverified by this project). No shutdown date is known."
   - "Unmapped bytes in the handshake challenge and transfer-complete frames."
   - "Authentication requirements per file handle for plain puts."
   - "The download IV step's derivation, and whether a client can predict it instead of searching for it."
-  - "Factory-reset effect on the key, physical reset procedure, unbonding."
+  - "Physical reset procedure and unbonding. (A factory reset is documented to invalidate the key.)"
   - "Firmware signing, update-mode appearance and interrupted-update recovery."
   - "Citizen CZ Gen2 firmware prefix, name and any differences."
   - "Configuration item 0x14 length: Gadgetbridge declares 30 bytes but fills 24."

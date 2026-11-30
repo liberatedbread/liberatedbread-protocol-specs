@@ -3,7 +3,7 @@
 > **Status**: Spec available (derived from open clients; not tested on hardware here)
 > **Protocol**: BLE GATT vendor service, key-authenticated session, AES-128-CTR file transfer
 > **Manufacturer**: Fossil Group (Fossil, Skagen; Citizen CZ Smart hybrid)
-> **Manufacturer Status**: Abandoned (Fossil left smartwatches in 2024; the key service still runs)
+> **Manufacturer Status**: Abandoned (Fossil left smartwatches in 2024; whether the key service still issues keys is unverified here)
 
 ## Overview
 
@@ -25,8 +25,11 @@ in hand, everything on this page is local, and no cloud is involved again.
 **If you own one of these watches, export its key now.** Gadgetbridge
 documents a way for an owner to get their own watch's key from their own
 account. This page does not describe any account API. Keep the key in a
-password manager. Re-pairing with the vendor app can replace the key, and so
-can one firmware version (DN1.0.2.21r), so export it again after either.
+password manager. Gadgetbridge's
+[pairing guide](https://gadgetbridge.org/basics/pairing/fossil-server/) says
+that unpairing the watch in the vendor app and a factory reset each
+invalidate the key, and one firmware version (DN1.0.2.21r) replaces it too.
+Don't unpair in the vendor app, and export the key again after any of these.
 
 The machine-readable spec is
 [`device-specs/devices/fossil-hybrid-hr.yaml`](https://github.com/liberatedbread/liberatedbread-protocol-specs/blob/main/device-specs/devices/fossil-hybrid-hr.yaml).
@@ -71,9 +74,10 @@ switching. Later firmware moved functions into separately installed watch
 apps, and third parties cannot redistribute those.
 
 **Factory reset:** Gadgetbridge's Hybrid HR support sends a BLE reset frame,
-`02 f1 23 ff ff ff ff ff` on `3dda0002`. Nobody has established what it
-clears, whether the key survives, or whether the watch can be set up again
-without the vendor's key service. Treat it as possibly one-way. No button
+`02 f1 23 ff ff ff ff ff` on `3dda0002`. Gadgetbridge's pairing guide says
+every factory reset invalidates the key, so a new one must be generated
+through the vendor app and Fossil's key service, whose current state this
+project has not verified. Treat it as possibly one-way. No button
 procedure was found in the reviewed sources.
 
 **Rebinding:** a new phone needs the same key and a fresh handshake. No reset
@@ -144,8 +148,10 @@ Some majors: `0x01` activity, `0x05` JSON/UI (minor is a rolling index),
 | Delete | `0b <handle>` | `8b`: status |
 | Timeout | — | `9` |
 
-Data packets are `[flag][payload]`, sized to one ATT write (MTU − 3, at most
-512, minus the flag byte). Flag bits 0–5 are a sequence number that wraps at
+Data packets are `[flag][payload]`, sized to one ATT write:
+`min(512, max(23, negotiated_mtu) − 3) − 1` payload bytes. The `max` clamps an
+invalid MTU below the ATT minimum of 23 up to 23, so the chunk is never zero or
+negative. Flag bits 0–5 are a sequence number that wraps at
 64, and bit 7 marks the last packet of a download. The CRC-32 the watch
 reports is the standard zlib CRC over everything streamed.
 
@@ -201,8 +207,9 @@ and a hand move.
 
 ### Firmware update
 
-Firmware is streamed as an ordinary file to OTA handle `0x00ff`. There is no
-separate bootloader mode to enter. The images are not public, so Gadgetbridge
+Firmware is streamed raw to OTA handle `0x00ff`, opened with its own
+`firmware_put_open` command, which is marked advanced; ordinary uploads use
+`file_put_open`, which is not. There is no separate bootloader mode to enter. The images are not public, so Gadgetbridge
 users capture the vendor's own image. Whether the bootloader checks a
 signature, and what an interrupted update leaves behind, are unknown. The
 `DN1.0.2.21r` image is documented to invalidate the stored key. Choose
@@ -224,7 +231,7 @@ documented vocabulary for a dedicated handler.
   frame.
 - Which plain files the watch accepts before authentication.
 - How the download IV step is derived, rather than searched for.
-- What a factory reset does to the key.
+- What a factory reset clears besides the key.
 - Firmware signing and recovery from an interrupted update.
 
 ## Sources

@@ -204,6 +204,36 @@ def put_open(handle: int, length: int) -> bytes:
     return bytes([0x03]) + struct.pack("<HIII", handle, 0, length, length)
 
 
+def chunk_payload_bytes(negotiated_mtu: int) -> int:
+    """Upload payload per packet: min(512, max(23, mtu) - 3) - 1 index byte."""
+    return min(512, max(23, negotiated_mtu) - 3) - 1
+
+
+def parse_reply(frame: bytes, kind: int, handle: int, min_length: int) -> int:
+    """Validate a file-channel reply the way the spec says and return its status.
+
+    kind is the low nibble (3 put-open, 4 close, 8 transfer complete). A reply
+    for another handle is a late reply from an earlier transfer and is
+    rejected; so is a truncated frame or a non-zero status.
+    """
+    if len(frame) < min_length:
+        raise ValueError("truncated reply")
+    if frame[0] & 0x0F != kind:
+        raise ValueError("unexpected reply type")
+    if struct.unpack_from("<H", frame, 1)[0] != handle:
+        raise ValueError("reply for another handle")
+    status = frame[3]
+    if status != 0:
+        raise ValueError(f"status {status}: {DETAILS['result_codes'].get(status, 'unknown')}")
+    return status
+
+
+def check_completion(frame: bytes, handle: int, streamed: bytes) -> None:
+    parse_reply(frame, 0x08, handle, 12)
+    if struct.unpack_from("<I", frame, 8)[0] != zlib.crc32(streamed):
+        raise ValueError("CRC mismatch")
+
+
 def get_open(handle: int) -> bytes:
     return bytes([0x01]) + struct.pack("<HII", handle, 0, 0xFFFFFFFF)
 
@@ -322,7 +352,7 @@ def test_encrypted_set_time_put():
     blob = container(0x0800, 0x0002, item)
     assert blob.hex() == v["container_hex"]
     assert put_open(0x0800, len(blob)).hex() == v["put_open_hex"]
-    assert v["packet_payload_bytes"] == min(v["mtu"] - 3, 512) - 1
+    assert v["packet_payload_bytes"] == chunk_payload_bytes(v["mtu"])
     plain = packets(blob, v["packet_payload_bytes"])
     assert [p.hex() for p in plain] == v["plaintext_packets_hex"]
     iv = h(hs["file_iv_hex"])
@@ -477,3 +507,94 @@ def test_examples_use_invented_identifiers():
     )
     assert VECTORS["watch_key_hex"] in text
     assert VECTORS["watch_key_hex"] == "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+
+
+def test_upload_chunk_size_clamps_both_ends_of_the_mtu():
+    rule = "min(512, max(23, negotiated_mtu) - 3) - 1"
+    upload = DETAILS["file_transfer"]["upload_sequence"]
+    assert any(rule in step for step in upload)
+    vendor = next(s for s in SPEC["services"] if s["uuid"] == SERVICE)
+    assert "max(23, negotiated_mtu)" in vendor["notes"]
+    cases = {0: 19, 1: 19, 22: 19, 23: 19, 24: 20, 247: 243,
+             514: 510, 515: 511, 516: 511, 517: 511, 1000: 511}
+    for mtu, expected in cases.items():
+        assert chunk_payload_bytes(mtu) == expected, mtu
+        assert chunk_payload_bytes(mtu) > 0
+
+
+def test_firmware_upload_has_its_own_advanced_command():
+    file_cmds = characteristic(char_uuid(3))["commands"]
+    ordinary, firmware = file_cmds["file_put_open"], file_cmds["firmware_put_open"]
+    assert not ordinary.get("advanced")
+    assert "firmware_put_open" in ordinary["description"]
+    assert firmware["advanced"] is True and firmware["advanced_reason"]
+    assert set(firmware["parameters"]) == {"length"}
+    length = 0x0001F2A0
+    rendered = bytes(
+        b for part in firmware["template"]
+        for b in (struct.pack("<I", length) if part == "{length}" else [part])
+    )
+    assert rendered == put_open(0x00FF, length)
+    (feature,) = [f for f in SPEC["features"] if f["type"] == "firmware_update"]
+    assert "firmware_put_open" in feature["dfu"]["enter"]["notes"]
+    assert "firmware_put_open" in feature["dfu"]["notes"]
+    # No blanket packet cap on raw firmware: a large image just wraps the
+    # 6-bit sequence many times.
+    chunk = chunk_payload_bytes(512)
+    image = bytes(range(256)) * 600
+    stream = packets(image, chunk)
+    assert len(stream) > 256
+    assert all(p[0] & 0x3F == i & 0x3F for i, p in enumerate(stream))
+
+
+def test_reset_and_vendor_unpair_invalidate_the_key():
+    setup = SPEC["device"]["setup"]
+    assert "invalidates the pairing key" in setup["factory_reset"]["effect"]
+    assert "vendor app invalidates the key" in SPEC["device"]["pairing"]["unpair"]["notes"]
+    basic = characteristic(char_uuid(2))["commands"]
+    assert "invalidates the per-watch key" in basic["factory_reset"]["advanced_reason"]
+    doc = (Path(__file__).resolve().parent.parent / "docs" / "devices" / "fossil-hybrid-hr.md").read_text()
+    assert "still runs" not in doc
+    assert "unverified" in doc
+
+
+def test_handshake_failures_are_rejected():
+    v = VECTORS["handshake"]
+    phone = h(v["phone_random_hex"])
+    challenge = h(v["watch_challenge_hex"])
+    with pytest.raises(ValueError, match="not a handshake challenge"):
+        answer_challenge(KEY, challenge[:19], phone)
+    with pytest.raises(ValueError, match="not a handshake challenge"):
+        answer_challenge(KEY, challenge[:1] + b"\x02" + challenge[2:], phone)
+    with pytest.raises(ValueError, match="wrong key"):
+        answer_challenge(KEY, challenge, bytes(8))
+    for code, meaning in DETAILS["result_codes"].items():
+        result = bytes([0x03, 0x02, code])
+        assert result[1] == 0x02
+        assert (meaning == "success") == (code == 0)
+
+
+def test_file_replies_are_rejected_when_truncated_misrouted_or_failed():
+    handle = 0x0800
+    hl = struct.pack("<H", handle)
+    assert parse_reply(b"\x83" + hl + b"\x00\x00", 0x03, handle, 5) == 0
+    with pytest.raises(ValueError, match="truncated"):
+        parse_reply(b"\x83" + hl + b"\x00", 0x03, handle, 5)
+    with pytest.raises(ValueError, match="truncated"):
+        parse_reply(b"\x84" + hl, 0x04, handle, 4)
+    with pytest.raises(ValueError, match="another handle"):
+        parse_reply(b"\x84" + struct.pack("<H", 0x0B00) + b"\x00", 0x04, handle, 4)
+    with pytest.raises(ValueError, match="unexpected reply type"):
+        parse_reply(b"\x89" + hl + b"\x00", 0x04, handle, 4)
+    with pytest.raises(ValueError, match="not enough memory|status 134"):
+        parse_reply(b"\x83" + hl + bytes([134, 0]), 0x03, handle, 5)
+    streamed = h(VECTORS["set_time_encrypted_put"]["container_hex"])
+    good = b"\x88" + hl + b"\x00" + bytes(4) + struct.pack("<I", zlib.crc32(streamed))
+    check_completion(good, handle, streamed)
+    with pytest.raises(ValueError, match="truncated"):
+        check_completion(good[:11], handle, streamed)
+    corrupt = bytearray(streamed)
+    corrupt[14] ^= 0x01
+    with pytest.raises(ValueError, match="CRC mismatch"):
+        check_completion(good, handle, bytes(corrupt))
+    assert crc32c(bytes(corrupt)[12:-4]) != struct.unpack("<I", streamed[-4:])[0]
