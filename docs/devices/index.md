@@ -323,6 +323,8 @@ spec's `device.setup` block; the patterns are explained in
 | [Wyze Lock Bolt v1 (WLCKB1)](wyze-lock-bolt.md) | BLE (encrypted L1/L2) | Identify-only (untested) | Manual v1 selection + exported credentials + dedicated legacy handler | Wyze Labs |
 | [Danalock V3 (DMI BLE)](danalock-v3-ble.md) | BLE (DMI/RPD/TLS/AFI) | Identify-only (untested; BTZE author evidence only) | Cached unexpired token + dedicated validated-session handler | Danalock / Salto |
 | [FC SmartHome / Fingerchip BLE Locks](fc-smarthome-lock.md) | BLE (encrypted FC/FD) | Identify-only (untested) | Owner device record + dedicated session handler; read-only first | Fingerchip / Fingercrystal |
+| [Fitbit Aria FB201 (firmware v37)](fitbit-aria-fb201.md) | WiFi (scale-initiated cleartext HTTP) | Identify-only (capture-validated; untested here) | Scale-scoped DNS override + protocol-v3 replacement server; SoftAP/nonzero records community-only | Fitbit |
+| [Fitbit Aria Air FB203 H01/A16](fitbit-aria-air-fb203.md) | BLE (vendor AES-CCM indication) | Identify-only (capture-backed; untested here) | Existing/fresh per-scale key + strict revision checks + dedicated authenticated-indication handler | Fitbit |
 
 ## Not everything here was liberated
 
