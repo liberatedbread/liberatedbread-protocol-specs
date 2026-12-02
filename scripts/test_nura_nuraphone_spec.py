@@ -452,6 +452,58 @@ def decode_hearing_signature(data: bytes) -> dict:
 
 # --- Tests --------------------------------------------------------------------
 
+DAY_MICROSECONDS = 86_400_000_000
+
+
+def official_offline_age_accepted(age_microseconds: int) -> bool:
+    if age_microseconds >= 0:
+        in_days = age_microseconds // DAY_MICROSECONDS
+    else:
+        in_days = -((-age_microseconds) // DAY_MICROSECONDS)
+    return in_days <= 30
+
+
+def official_offline_mode_offered(
+    expiry_delta_microseconds: int | None,
+    persisted_user: bool = True,
+    auth_fields_present: bool = True,
+) -> bool:
+    return (
+        persisted_user
+        and auth_fields_present
+        and expiry_delta_microseconds is not None
+        and expiry_delta_microseconds > 0
+    )
+
+
+def test_official_android_offline_gate_boundaries(spec):
+    android = spec["protocol_details"]["official_android"]
+    gates = android["offline_gates"]
+    age = gates["last_online_age"]
+    assert age["predicate"] == "difference.inDays <= 30"
+    assert age["reject_from_age_microseconds"] == 31 * DAY_MICROSECONDS
+    assert age["accept_through_age_microseconds"] == 31 * DAY_MICROSECONDS - 1
+    for vector in age["test_vectors"]:
+        assert official_offline_age_accepted(vector["age_microseconds"]) is vector["accepted"], vector["name"]
+    assert official_offline_age_accepted(30 * DAY_MICROSECONDS) is True
+    assert official_offline_age_accepted(31 * DAY_MICROSECONDS - 1) is True
+    assert official_offline_age_accepted(31 * DAY_MICROSECONDS) is False
+    assert official_offline_age_accepted(31 * DAY_MICROSECONDS + 1) is False
+
+    for vector in gates["token_expiry"]["test_vectors"]:
+        assert official_offline_mode_offered(vector["expiry_delta_microseconds"]) is vector["offered"], vector["name"]
+    assert official_offline_mode_offered(None) is False
+    assert official_offline_mode_offered(1, persisted_user=False) is False
+    assert official_offline_mode_offered(1, auth_fields_present=False) is False
+
+    assert "active-session timer" in gates["scope"]
+    assert "before headset challenge/GMAC authentication succeeds" in age["timestamp_write"]
+    assert "non-portable" in android["storage"]["normal"]
+    assert "may survive" in android["storage"]["fallback"]
+    assert "reviewed third-party owner export" in android["storage"]["owner_export"]
+    assert "remains excluded" in android["profile_paths"]["local_delete"]
+    assert "Do not claim all profile management fails offline" in android["profile_paths"]["boundary"]
+
 
 def test_aes_and_standard_gcm_primitives():
     assert aes_encrypt_block(

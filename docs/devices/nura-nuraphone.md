@@ -95,11 +95,36 @@ socket that timed out.
   client is useful because opening control can interrupt A2DP.
 - **Windows:** reported compatible through Nura-Windows/NuraLib upstream.
 
-Official Android 4.5.4 stores its key through `EncryptedSharedPreferences` with
-an Android Keystore master key. A raw preferences file is not a portable
-plaintext export. Current OpenNura may persist keys/tokens in a mode-0600 JSON
-file instead of Keychain-only storage; Nura-Windows uses JSON, and Jura uses one
-Keychain item. Treat all exports, configs and debug logs as secrets.
+Official Android 4.5.4 normally stores its key and last-online value through
+`EncryptedSharedPreferences` with an Android Keystore master key. Those secure
+preferences are non-portable, not an owner export. A rare exception path can use
+separate ordinary plaintext SharedPreferences; secure-storage deletion does not
+clear that separate file, so a prior plaintext fallback may survive and remain
+usable. Trigger frequency and deletion success are unknown. Prefer a reviewed
+third-party export of your own key while provisioning is available rather than
+relying on app-preference backup/restore.
+
+Current OpenNura may persist keys/tokens in a mode-0600 JSON file instead of
+Keychain-only storage; Nura-Windows uses JSON, and Jura uses one Keychain item.
+Treat the plaintext fallback, all exports, configs and debug logs as secrets.
+
+### Official Android offline gates
+
+Static review of official Android 4.5.4 (build 1410) establishes two client-side
+gates, not active-session timers or firmware leases:
+
+- The server-set auth-token expiry controls whether offline mode is offered. It
+  must be in the future, with a persisted user and the required auth fields.
+- A new offline connection requires `difference.inDays <= 30` from the stored
+  last-online value. Integer day truncation means 30 days plus almost 24 hours is
+  accepted; rejection starts at exactly `31 × 24 hours`. Future timestamps pass.
+
+The last-online value is written after the server exchange and key write but
+before headset challenge/GMAC authentication succeeds. It is not proof of a
+successful online connection or authenticated headset session. Neither gate was
+shown to disconnect an active session, and the reviewed third-party local-connect
+path does not evaluate them. Token lifetime and firmware enforcement remain
+unknown.
 
 ## Protocol Summary
 
@@ -244,16 +269,18 @@ hearing measurement nor an audiometer flow. Real profile data is excluded from
 fixtures.
 
 Jura reports that sleep timeout persists across reconnects on firmware 606. ANC
-and immersion are per-profile. The manual excludes server-dependent
-personalisation and profile changes from offline mode, so local profile reads
-and selection do not prove offline profile creation or a portable preference
-export.
+and immersion are per-profile. Official Android static review found local profile
+selection and a local delete path without an offline gate. Their full UI/runtime
+outcome was not exercised; profile deletion remains excluded from this spec.
+Local reads and selection do not prove offline profile creation or a portable
+preference export, but the evidence does not support a blanket claim that all
+profile management fails offline.
 
 ## Independent vectors
 
 `scripts/test_nura_nuraphone_spec.py` uses only standard-library algorithms for
-AES/GHASH, framing, counters and codecs (plus the repository's normal YAML/test
-runner). It reproduces:
+AES/GHASH, framing, counters, codecs and official-app gate predicates (plus the
+repository's normal YAML/test runner). It reproduces:
 
 - public synthetic battery request tag/ciphertext
   `fcee78399b12e5f2668823950f63cf37e6f9` and the complete 26-byte GAIA frame;
@@ -262,7 +289,9 @@ runner). It reproduces:
   `09411ff71fb357a1b1a70402fd9136d9`;
 - the post-handshake counter-2 request;
 - normal/extended, split/coalesced and malformed frames, tag tampering, counter
-  overflow, timeout invalidation and malformed application payloads.
+  overflow, timeout invalidation and malformed application payloads;
+- token-expiry boundaries and exact offline-age acceptance through
+  `31 × 24 hours - 1 microsecond`, with rejection at `31 × 24 hours`.
 
 ## References
 

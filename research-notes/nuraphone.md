@@ -3,6 +3,8 @@
 Date researched: 2026-08-03. Researcher: BT-Classic audio swarm.
 Updated 2026-11-18 with the original-Nuraphone firmware-606 findings and the
 graduated [`nura-nuraphone` spec](../device-specs/devices/nura-nuraphone.yaml).
+Updated 2026-12-01 with official Android offline-gate, storage-fallback and
+local-profile-path boundaries.
 
 ## Verdict
 **Viable locally with an existing key; fresh recovery has a cloud caveat.**
@@ -29,10 +31,11 @@ capsense/fit, destructive, other-model and unconfirmed commands.
   still works but no new key can be recovered".
 - Existing hearing-profile slots are stored on the headphone and can be
   read/selected locally within the firmware-606 confirmed subset. That does
-  **not** establish offline profile creation: the official manual excludes
-  server-dependent personalisation and profile changes from offline mode, and
-  Jura found the firmware-606 audiometer result poll absent. The spec therefore
-  includes no audiometer, tone or fit commands and no portable-preference claim.
+  **not** establish offline profile creation, and Jura found the firmware-606
+  audiometer result poll absent. Official Android static review also found local
+  selection and a local delete path without an offline gate; their full UI/runtime
+  outcome was not exercised. The spec still exposes no audiometer, tone, fit or
+  profile-delete command, but does not claim all profile management fails offline.
 
 ## Companion app / APK provenance
 - **Package**: `com.nuraphone.android` ("nura")
@@ -87,17 +90,39 @@ success is not independently confirmed. **After a valid key is saved, ongoing
 local control is offline.** A second-hand unit without a usable key or backend
 access has no established fresh offline enrollment path.
 
-Key storage is not a portable plaintext promise:
+Official Android 4.5.4 adds two client-side gates to its own normal offline path:
 
-- Official Android 4.5.4 stores the key as hex text in encrypted preferences;
-  AES-256-SIV preference names and AES-256-GCM values are protected by an
-  Android Keystore master key. A raw SharedPreferences file is therefore not a
-  usable export, and no offline extraction was performed.
-- Current OpenNura can write keys and auth tokens into a mode-0600 JSON config
-  instead of keeping them only in Keychain. Nura-Windows also uses JSON and can
-  log secrets at Debug/Trace levels; Jura uses one Keychain item. Treat every
-  config, export and debug log as sensitive and keep normal logs at Information
-  or higher.
+- Server-set token expiry controls whether offline mode is offered; it must be in
+  the future with a persisted user and required auth fields.
+- A new offline connection requires `difference.inDays <= 30` from the stored
+  last-online value. Rejection starts at exactly `31 × 24 hours`, not immediately
+  after 30 days: `31 × 24 hours - 1 microsecond` still truncates to 30 days and is
+  accepted. Future timestamps pass.
+
+The last-online value is written after the server exchange and key write but
+before headset challenge/GMAC authentication succeeds, so it is not a verified
+successful-connection timestamp. Neither gate is a demonstrated active-session
+timer or firmware lease. The reviewed Nura-Windows local-connect path does not
+evaluate these official-app gates; that does not erase its separate NuraNow
+provisioning-refresh policy.
+
+Key storage and owner export:
+
+- Official Android normally stores the key and last-online value as hex/text in
+  Keystore-backed encrypted preferences, which are non-portable and not an owner
+  export. No offline extraction was performed.
+- A rare exception path can write/read the key in separate ordinary plaintext
+  SharedPreferences. Attempted secure-storage deletion does not clear that file,
+  so a prior plaintext fallback may survive and remain usable. Trigger frequency,
+  deletion success and restore behavior are unknown; this is not a portable
+  storage promise.
+- Prefer reviewed third-party export of your own key while provisioning remains
+  available rather than relying on preference backup/restore. Current OpenNura
+  can write keys and auth tokens into a mode-0600 JSON config instead of keeping
+  them only in Keychain. Nura-Windows also uses JSON and can log secrets at
+  Debug/Trace levels; Jura uses one Keychain item. Treat the plaintext fallback,
+  every config, export and debug log as sensitive and keep normal logs at
+  Information or higher.
 
 ## Safety
 - Both community projects warn about possible sudden loud output while

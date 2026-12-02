@@ -165,7 +165,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Original Nuraphone firmware 606 gains Classic SPP GAIA framing, direct-J0
   AES-GCM with directional counters, challenge validation, timeout invalidation
   and only its CONFIRMED battery/ANC/immersion/profile/name/personalisation/
-  sleep/button/hearing-signature operations plus raw cable/EU reads. Both are
+  sleep/button/hearing-signature operations plus raw cable/EU reads. Official
+  Android offline token/date gates, pre-authentication timestamp and plaintext
+  fallback boundaries are documented without enabling profile deletion. Both are
   identify-only and untested here, with advanced attended device writes, explicit
   provisioning boundaries and independent standard-library crypto, framing,
   malformed-input and session-lifecycle vectors. No universal live Oura

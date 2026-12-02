@@ -61,10 +61,11 @@ device:
     separate BLE path is outside this spec and is not claimed as MFi/iAP2 access.
 
     Do not generalize offline personalisation/profile creation from the existence
-    of local profile reads and selection. The manual excludes server-dependent
-    personalisation and profile changes from its offline mode. Existing on-device
-    profile slots can be read/selected within the confirmed subset; no audiometer,
-    tone, capsense/fit, reset, pairing-list, firmware or other-model command is exposed.
+    of local profile reads and selection. Official Android static review also found
+    local selection and a local delete path without an offline gate; their full
+    UI/runtime outcome is unverified, and profile deletion remains excluded here.
+    Do not claim every profile operation fails offline. No audiometer, tone,
+    capsense/fit, reset, pairing-list, firmware or other-model command is exposed.
   variants:
     - model: "Original Nuraphone, firmware 606 evidence"
       notes: "The only model/firmware combination for which Jura marks the included command set CONFIRMED. Other firmware needs read-only revalidation; other Nura models are not variants of this spec."
@@ -214,11 +215,14 @@ device:
         - "Fresh 12-byte session nonce and direction-specific counters, never long-term credentials"
       notes: >
         Keep keys in platform secure storage and do not log nonces, keys or auth tokens.
-        Official Android 4.5.4 uses EncryptedSharedPreferences protected by an Android
-        Keystore master key; a raw preferences file is not a portable plaintext export.
-        Current OpenNura can also persist keys/tokens in a mode-0600 JSON file rather
-        than Keychain-only storage, while Nura-Windows uses JSON and Jura uses a single
-        Keychain item. Treat every such config/log/export as sensitive.
+        Official Android 4.5.4 normally uses EncryptedSharedPreferences protected by
+        an Android Keystore master key; those secure preferences are non-portable.
+        A rare exception path can use separate plaintext SharedPreferences, which may
+        survive secure-storage deletion and remain usable. Prefer reviewed third-party
+        owner export over app-preference backup/restore. Current OpenNura can also
+        persist keys/tokens in a mode-0600 JSON file rather than Keychain-only storage,
+        while Nura-Windows uses JSON and Jura uses a single Keychain item. Treat the
+        plaintext fallback and every config/log/export as sensitive.
   pairing:
     required: true
     confidence: "medium"
@@ -348,6 +352,41 @@ bluetooth_classic:
   verification: "reported"
 
 protocol_details:
+  official_android:
+    verification: "reported"
+    version: "4.5.4 (build 1410)"
+    evidence: "Static app review only; no active-session, firmware, backup-restore or hardware behavior was exercised."
+    offline_gates:
+      scope: "Official-app offline-mode offering and new offline connection establishment only. Neither gate is a demonstrated active-session timer or firmware lease; the reviewed third-party local-connect path does not evaluate them."
+      token_expiry:
+        controls: "Whether offline mode is offered"
+        predicate: "token_expiry > now"
+        requires: "Persisted user and access token, client key and auth UID; expiry is server-set and its lifetime is unknown"
+        test_vectors:
+          - {name: "Future expiry", expiry_delta_microseconds: 1, offered: true}
+          - {name: "Expiry equals now", expiry_delta_microseconds: 0, offered: false}
+          - {name: "Past expiry", expiry_delta_microseconds: -1, offered: false}
+      last_online_age:
+        controls: "Whether a new offline connection may proceed"
+        predicate: "difference.inDays <= 30"
+        in_days: "Integer truncation toward zero of DateTime.difference microseconds divided by 86400000000"
+        accept_through_age_microseconds: 2678399999999
+        reject_from_age_microseconds: 2678400000000
+        boundary: "A nonnegative age of 30 days plus less than 24 hours is accepted; rejection begins at exactly 31 x 24 hours. Future timestamps pass."
+        timestamp_write: "Written after the server exchange and key write but before headset challenge/GMAC authentication succeeds; not evidence of a successful online connection or authenticated headset session."
+        test_vectors:
+          - {name: "30 days exactly", age_microseconds: 2592000000000, accepted: true}
+          - {name: "One microsecond before 31 days", age_microseconds: 2678399999999, accepted: true}
+          - {name: "31 days exactly", age_microseconds: 2678400000000, accepted: false}
+          - {name: "Future timestamp", age_microseconds: -1, accepted: true}
+    storage:
+      normal: "The key and last-online value use Keystore-backed EncryptedSharedPreferences and are non-portable; a raw secure preferences file is not an owner export."
+      fallback: "A rare exception path may write/read the key in separate ordinary plaintext SharedPreferences. Attempted secure-storage deletion does not clear that separate file, so a prior plaintext fallback may survive and remain usable; trigger frequency and deletion success are unknown."
+      owner_export: "Prefer reviewed third-party owner export while provisioning is available rather than relying on app-preference backup/restore. Treat the plaintext fallback and every exported config as sensitive."
+    profile_paths:
+      local_selection: "Present without an offline gate in static review; the spec's firmware-606 profile_set selection has separate upstream evidence."
+      local_delete: "A local delete path exists without an offline gate, but its full UI/runtime outcome is unverified and profile deletion remains excluded from this spec."
+      boundary: "Do not claim all profile management fails offline. Audiometer, personalisation/profile creation and server-dependent operations remain outside this spec."
   gaia_frame:
     verification: "reported"
     sof: 255
@@ -670,6 +709,12 @@ evidence:
     profile storage and hearing/offline-mode limits. Official reset guidance says
     profiles are removed but does not answer control-key persistence. Both URLs
     resolved during spec preparation.
+  official_app_static_review: >
+    Official Android 4.5.4 (build 1410) supplied the token-offering and exact
+    last-online-age gates, pre-authentication timestamp write, secure/plaintext
+    preference behavior, and local selection/delete paths. These are host-side
+    reported boundaries, not demonstrated active-session timers, firmware leases
+    or new enrollment/profile-delete capabilities.
   negative_findings: >
     No public offline persistent-key setter or replacement provisioning backend was
     established. Firmware-606 fit data is a static placeholder and capsense can
@@ -678,7 +723,9 @@ evidence:
   open_questions: >
     Reset key/bond behavior, other firmware, exact SDP/A2DP behavior, hearing-signature
     frequencies, raw cable/EU/charger/NTC fields, disputed immersion triplets and
-    long-term settings persistence.
+    long-term settings persistence. Official token lifetime, active-session or
+    firmware expiry enforcement, plaintext-fallback triggers and local-delete
+    UI/runtime outcomes remain unverified.
   artifacts:
     - type: "public_implementation"
       artifact: "CallumCarmicheal/Nura-Windows at 184d9204dd52786658472889a669e63a6a061a93"
