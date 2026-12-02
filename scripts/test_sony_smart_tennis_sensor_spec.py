@@ -282,7 +282,8 @@ def decode_motion_scalars(sample_bytes: bytes, mask: int, count: int, encoding: 
             values = [value[0] for value in struct.iter_unpack(">h", sample_bytes[offset : offset + 2 * scalars_per_time])]
             offset += 2 * scalars_per_time
             regular, auxiliary_values = values[:regular_count], values[regular_count:]
-        output.extend(value / 128 for value in regular)
+        regular_scale = 128 if encoding in (0, 1) else 32768
+        output.extend(value / regular_scale for value in regular)
         auxiliary_scale = 128 if encoding == 0 else 32768
         output.extend(value / auxiliary_scale for value in auxiliary_values)
     return output
@@ -493,6 +494,11 @@ def test_vibration_vector_and_motion_field_wise_normalization(vectors):
     assert decode_motion_scalars(mixed, mask=0x09, count=1, encoding=1)[3:] != [1 / 32768, 2 / 32768, 3 / 32768, 1000 / 32768]
     with pytest.raises(ValueError, match="sample length"):
         decode_motion_scalars(mixed[:-1], mask=0x09, count=1, encoding=1)
+
+
+def test_motion_encoding_two_regular_normalization():
+    samples = struct.pack(">3h", -32768, 0, 16384)
+    assert decode_motion_scalars(samples, mask=1, count=1, encoding=2) == [-1.0, 0.0, 0.5]
 
 
 def test_manual_link_and_evidence_boundaries(spec):
