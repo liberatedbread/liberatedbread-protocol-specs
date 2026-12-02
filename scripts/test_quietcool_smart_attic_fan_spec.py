@@ -92,6 +92,9 @@ def test_discovery_vectors_include_named_collision_negatives(spec, vectors):
         )
 
     by_name = {vector["name"]: vector for vector in vectors["discovery"]}
+    positive = by_name["named_controller_with_shared_uuids"]
+    assert positive["expected"] is True
+    assert matches_quietcool(positive["candidate"], methods) is True
     assert by_name["looi_shared_service_collision"]["expected"] is False
     assert by_name["spider_farmer_shared_service_collision"]["expected"] is False
     for name in (
@@ -125,6 +128,7 @@ class JsonReassembler:
     def __init__(self, maximum: int = 1024):
         self.maximum = maximum
         self.buffer = bytearray()
+        self.awaiting_object = False
         self.decoder = json.JSONDecoder(parse_constant=self.reject_constant)
 
     @staticmethod
@@ -133,6 +137,7 @@ class JsonReassembler:
 
     def reject(self, message: str) -> None:
         self.buffer.clear()
+        self.awaiting_object = False
         raise ValueError(message)
 
     def feed(self, data: bytes, *, final: bool = False) -> list[dict]:
@@ -140,7 +145,16 @@ class JsonReassembler:
         if len(self.buffer) > self.maximum:
             self.reject("receive buffer overflow")
         messages = []
-        while self.buffer:
+        while self.buffer or self.awaiting_object:
+            if self.awaiting_object:
+                if not self.buffer:
+                    if final:
+                        self.reject("QQ prefix without JSON")
+                    break
+                if self.buffer[0] != ord("{"):
+                    self.reject("QQ prefix is not followed by an object")
+                self.awaiting_object = False
+
             self.buffer = bytearray(bytes(self.buffer).lstrip(b" \t\r\n"))
             if not self.buffer:
                 break
@@ -152,10 +166,8 @@ class JsonReassembler:
                 if not self.buffer.startswith(b"QQ"):
                     self.reject("invalid response prefix")
                 del self.buffer[:2]
-                if not self.buffer:
-                    if final:
-                        self.reject("QQ prefix without JSON")
-                    break
+                self.awaiting_object = True
+                continue
             if self.buffer[0] != ord("{"):
                 self.reject("response is not a JSON object")
             try:
@@ -217,6 +229,18 @@ def test_incomplete_json_can_finish_but_final_input_is_strict(vectors):
             decode_chunks([raw.encode("utf-8")])
 
 
+def test_truncated_or_repeated_qq_is_fragmentation_independent(vectors):
+    for raw in (b"QQ", b"QQQQ{}", b'{"A":1}QQ'):
+        assert raw.decode("ascii") in vectors["invalid_json"]
+        with pytest.raises(ValueError):
+            decode_chunks([raw])
+        for split in range(len(raw) + 1):
+            with pytest.raises(ValueError):
+                decode_chunks([raw[:split], raw[split:]])
+        with pytest.raises(ValueError):
+            decode_chunks([bytes([byte]) for byte in raw])
+
+
 def test_invalid_utf8_nonfinite_json_and_overflow_fail_closed():
     with pytest.raises(ValueError):
         decode_chunks([b'{"Name":"\xff"}'])
@@ -253,6 +277,39 @@ def parse_login(raw: str) -> dict:
 def test_v1_v2_login_detection_vectors(vectors):
     for vector in vectors["login"]:
         assert parse_login(vector["raw"]) == vector["expected"], vector["name"]
+
+
+def enrollment_exchanges(pairing: dict, login_results: list[str]) -> list[dict]:
+    exchanges = []
+    attempts = pairing["attempt_order"]
+    assert len(login_results) == len(attempts)
+    for attempt, login_result in zip(attempts, login_results, strict=True):
+        exchanges.extend(pairing[attempt["dialect"]])
+        assert attempt["verify_connection"] == "fresh"
+        exchanges.append(pairing["fresh_login_request"])
+        if login_result == "Success":
+            break
+    return exchanges
+
+
+def test_new_phone_id_pair_attempts_verify_before_selecting_v2(details):
+    pairing = details["login"]["pairing"]
+    assert [attempt["dialect"] for attempt in pairing["attempt_order"]] == ["v1", "v2"]
+    v1_success = enrollment_exchanges(pairing, ["Success", "not reached"])
+    assert v1_success == [pairing["v1"][0], pairing["fresh_login_request"]]
+    assert not any(request.get("A") in {14, 15} for request in v1_success)
+
+    v2_success = enrollment_exchanges(pairing, ["Fail", "Success"])
+    assert v2_success == [
+        pairing["v1"][0],
+        pairing["fresh_login_request"],
+        pairing["v2"][0],
+        pairing["v2"][1],
+        pairing["fresh_login_request"],
+    ]
+    assert v2_success[2]["A"] == 15
+    assert v2_success[3]["A"] == 14
+    assert v2_success[1] == v2_success[4]
 
 
 def finite_number(value: object) -> float | None:
@@ -323,6 +380,14 @@ def test_v1_v2_work_state_vectors(details, vectors):
             assert decoded["humidity_percent"] == 23
             assert decoded["mode"] == "TH"
             assert decoded["range"] == "HIGH"
+
+
+def test_absent_optional_state_fields_decode_to_null(details, vectors):
+    vector = vectors["work_state"]["optional_absent"]
+    decoded = parse_work_state(vector["raw"], "v1", details)
+    assert decoded == vector["expected"]
+    assert decoded["range"] is None
+    assert decoded["sensor_state"] is None
 
 
 def test_invalid_measurements_are_unavailable_not_zero(details, vectors):
@@ -413,15 +478,42 @@ def build_set_mode(protocol: str, mode: str) -> dict:
     raise ValueError("unknown dialect")
 
 
+def is_set_time_success(protocol: str, response: object) -> bool:
+    if not isinstance(response, dict):
+        return False
+    if protocol == "v1":
+        return response.get("Result") == "Success" and response.get(
+            "Api", "SetTime"
+        ) == "SetTime"
+    if protocol == "v2":
+        return (
+            type(response.get("A")) is int
+            and response["A"] == 7
+            and response.get("F") == "TRUE"
+        )
+    raise ValueError("unknown dialect")
+
+
 def build_start_timer(
-    protocol: str, hours: int, minutes: int, speed: str, fan_type: object
+    protocol: str,
+    hours: int,
+    minutes: int,
+    speed: str,
+    fan_type: object,
+    set_time_response: object = None,
 ) -> list[dict]:
     save = build_save_timer(protocol, hours, minutes, speed, fan_type)
+    if not is_set_time_success(protocol, set_time_response):
+        return [save]
     return [save, build_set_mode(protocol, "Timer")]
 
 
 def test_timer_save_is_separate_from_gated_start(details, vectors):
     operations = details["operations"]
+    success_responses = {
+        "v1": {"Result": "Success"},
+        "v2": {"A": 7, "F": "TRUE"},
+    }
     for protocol in ("v1", "v2"):
         save = build_save_timer(protocol, 6, 30, "HIGH", "TWO")
         assert save == vectors["commands"][f"save_{protocol}"]
@@ -429,7 +521,9 @@ def test_timer_save_is_separate_from_gated_start(details, vectors):
         assert save.get("Api") != "SetMode"
         assert save.get("A") != 9
 
-        sequence = build_start_timer(protocol, 6, 30, "HIGH", "TWO")
+        sequence = build_start_timer(
+            protocol, 6, 30, "HIGH", "TWO", success_responses[protocol]
+        )
         assert sequence == [
             save,
             vectors["commands"][f"start_second_{protocol}"],
@@ -439,8 +533,42 @@ def test_timer_save_is_separate_from_gated_start(details, vectors):
         assert sequence[1].get("Mode", sequence[1].get("M")) == "Timer"
 
     gate = operations["start_timer"]["sequence"][0]["await"]
-    assert "successful" in gate.lower()
-    assert "settime" in gate.lower()
+    assert gate["timeout_seconds"] == 10
+    assert gate["v1"] == {
+        "correlation": {
+            "outstanding_operation": "SetTime",
+            "response_api": "SetTime when present; absence is the pinned V1 response shape",
+        },
+        "success": {"Result": "Success"},
+    }
+    assert gate["v2"] == {"correlation": {"A": 7}, "success": {"F": "TRUE"}}
+    assert is_set_time_success("v1", {"Api": "SetTime", "Result": "Success"})
+
+
+def test_set_time_failures_never_emit_timer_mode(details):
+    outcomes = {
+        "v1": {
+            "timeout": None,
+            "malformed": "{not json",
+            "failure": {"Api": "SetTime", "Result": "Fail"},
+            "wrong_operation": {"Api": "SetMode", "Result": "Success"},
+            "missing_result": {"PairState": "No"},
+        },
+        "v2": {
+            "timeout": None,
+            "malformed": "{not json",
+            "failure": {"A": 7, "F": "FALSE"},
+            "wrong_operation": {"A": 9, "F": "TRUE"},
+            "missing_correlation": {"F": "TRUE"},
+        },
+    }
+    for protocol, responses in outcomes.items():
+        expected_save = build_save_timer(protocol, 6, 30, "HIGH", "TWO")
+        for outcome, response in responses.items():
+            emitted = build_start_timer(protocol, 6, 30, "HIGH", "TWO", response)
+            assert emitted == [expected_save], f"{protocol} {outcome}"
+            assert emitted[0].get("Api") != "SetMode"
+            assert emitted[0].get("A") != 9
 
 
 def test_invalid_timer_values_emit_no_start(details):
@@ -527,6 +655,24 @@ def test_complete_threshold_write_and_h_cutout_l_trigger_mapping(details, vector
         build_thresholds("v2", **values)
     values["fan_type"] = "THREE"
     assert build_thresholds("v2", **values)["G"] == "MEDIUM"
+
+
+def test_humidity_trigger_allowed_set_excludes_101_through_254(commands):
+    parameter = commands["write_thresholds"]["parameters"]["hum_l_trigger"]
+    assert "min" not in parameter and "max" not in parameter
+    assert parameter["allowed"] == [*range(101), 255]
+
+    for rejected in (101, 254):
+        values = threshold_inputs()
+        values["hum_l_trigger"] = rejected
+        for protocol in ("v1", "v2"):
+            with pytest.raises(ValueError):
+                build_thresholds(protocol, **values)
+
+    values = threshold_inputs()
+    values["hum_l_trigger"] = 255
+    assert build_thresholds("v1", **values)["SetHum_L"] == 255
+    assert build_thresholds("v2", **values)["F"] == 255
 
 
 def humidity_decision(sample: int, cutout: int, trigger: int) -> str:

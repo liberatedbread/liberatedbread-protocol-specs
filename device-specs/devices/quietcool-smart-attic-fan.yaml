@@ -152,10 +152,10 @@ device:
         description: >
           For a client without a registered PhoneID. Generate a new random
           8-100 character ASCII alphanumeric/hyphen identifier, enter pairing
-          mode, use the dialect-appropriate Pair sequence, then prove
-          persistence with a fresh-connection Login. The owner guide supplies
-          the physical pairing route and the pinned integration supplies the
-          application messages; no step was replayed here.
+          mode, then follow the pinned V1 Pair attempt and fresh-connection
+          Login verification before trying V2 and verifying again. The owner
+          guide supplies the physical pairing route and the pinned integration
+          supplies the application messages; no step was replayed here.
         ble:
           pairing_required: false
           service_uuid: "000000ff-0000-1000-8000-00805f9b34fb"
@@ -168,12 +168,15 @@ device:
           - action: "Generate a cryptographically random new PhoneID locally and keep it in owner-controlled secret storage; never copy an example identifier."
             actor: "client"
             expect: "An 8-100 character ASCII alphanumeric/hyphen identifier not previously used by another client."
-          - action: "For V1 send Pair with PhoneID; for V2 send PairMode (A=15), then Pair (A=14) with the PhoneID in P. Serialize every exchange through the JSON handler."
+          - action: "Attempt V1 Pair with the new PhoneID, then reconnect and verify that same identifier with the common Login request before selecting any V2 operation."
+            actor: "client"
+            expect: "Fresh Result/R Success completes enrollment as V1 and suppresses all V2 Pair writes. Beyond is terminal. Any other V1 outcome permits the V2 attempt below."
+          - action: "Only after V1 fails fresh-login verification, attempt V2 PairMode (A=15), then Pair (A=14) with the new PhoneID in P. Serialize every exchange through the JSON handler."
             actor: "client"
             expect: "A Pair response or an expected V2 disconnect, neither of which alone proves enrollment."
-          - action: "Reconnect and send the common Login request with the same PhoneID; only a fresh Success response confirms persistence."
+          - action: "Reconnect again and send the common Login request with the same new PhoneID; only fresh Success confirms V2 persistence."
             actor: "client"
-            expect: "Result/R is Success. Beyond means the reported 50-PhoneID table is full; do not attempt a reset or other excluded recovery."
+            expect: "Result/R Success completes enrollment. Otherwise fail closed with no further Pair or control writes; never attempt reset or other excluded recovery."
     factory_reset:
       applicable: "unknown"
       confidence: "low"
@@ -335,7 +338,7 @@ services:
                 type: "string"
                 description: "LOW/HIGH on reported two-speed fans; MEDIUM only after exact live FanType THREE, for timer and humidity speed alike."
           start_timer:
-            description: "Advanced two-step start: send the selected SetTime, require its successful response, then send SetMode Timer. Never treat SetTime alone as start."
+            description: "Advanced two-step start: send SetTime, then require V1 Result=Success on the sole in-flight SetTime (any present Api must also match) or V2 A=7,F=TRUE before SetMode Timer. Failure, malformed, wrong-operation and timeout outcomes emit no Timer activation."
             advanced: true
             advanced_reason: "Starts a mains-powered fan at the selected speed and duration. Confirm the installation, current FanType and values, and keep ordinary Idle stop available for recovery."
             verification: "reported"
@@ -390,8 +393,7 @@ services:
                 description: "Humidity cutout: TH stops at or above this value; maps to SetHum_H in V1 and E in V2."
               hum_l_trigger:
                 type: "uint8"
-                min: 0
-                max: 255
+                allowed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 255]
                 unit: "%"
                 description: "Humidity trigger: TH runs above 0-100 percent values; 255 is the disable sentinel, not a percentage. Maps to SetHum_L in V1 and F in V2."
               hum_range:
@@ -421,14 +423,15 @@ protocol_details:
     method_semantics: >
       The two ble_scan methods are alternatives. Within the manufacturer
       method company_id and payload prefix are a conjunction. No service UUID
-      participates in either method.
+      participates in either method. ATTICFAN or company-plus-payload matches
+      independently even when the shared GATT UUIDs are also present.
     company_id: 24883
     company_id_hex: "0x6133"
     payload_prefix_ascii: "tticfan"
     payload_prefix_hex: "7474696366616e"
     reject:
-      - "000000ff-0000-1000-8000-00805f9b34fb alone, with any name, or together with 0000ff01-0000-1000-8000-00805f9b34fb"
-      - "0000ff01-0000-1000-8000-00805f9b34fb alone"
+      - "Using 000000ff-0000-1000-8000-00805f9b34fb alone or together with 0000ff01-0000-1000-8000-00805f9b34fb as the basis for selection; those UUIDs never add, remove or substitute for an independent ATTICFAN or company-plus-payload match"
+      - "0000ff01-0000-1000-8000-00805f9b34fb alone, or either shared UUID with an unrelated local name and no valid manufacturer signature"
       - "Company 0x6133 with missing, empty, short, differently cased or non-tticfan payload"
       - "ASCII tticfan under another company ID, or an ATTICFAN substring not at local-name offset zero"
   transport:
@@ -446,10 +449,11 @@ protocol_details:
     receive_rules:
       - "Append notification bytes in arrival order; notification boundaries have no message meaning."
       - "At each new logical message, remove JSON whitespace, then strip exactly one leading ASCII QQ if present. A lone Q waits for another byte; QQ inside a JSON string is data."
+      - "Retain an explicit QQ-consumed-awaiting-object state when a chunk ends after the prefix. Only '{' may continue that state; another Q is not a fresh prefix. Bare QQ, QQQQ{} and a trailing QQ after a complete object are malformed regardless of notification splits."
       - "Require the next non-whitespace byte to be '{'. Decode UTF-8 and use an incremental JSON raw decoder, not whole-buffer loads, so one complete object can be removed while trailing bytes remain buffered."
       - "Emit only JSON objects. After each object, resume prefix handling on the remainder so coalesced V1, V2, QQ-prefixed and unprefixed objects all work."
       - "An incomplete object or split UTF-8 sequence remains buffered. Invalid leading data, non-object JSON, malformed final input, invalid UTF-8, or a buffer over 1024 bytes rejects and clears the current reassembly state."
-      - "At the 10-second response deadline, reject any nonempty remainder as malformed/incomplete; never manufacture a response from a partial object."
+      - "At the 10-second response deadline, reject any nonempty remainder OR the QQ-consumed-awaiting-object state as malformed/incomplete; never manufacture a response from a partial object."
       - "These strict coalescing and final-error rules are the future handler's fail-closed contract. Synthetic vectors prove the transcription only; no owner capture establishes every such notification layout."
   dialects:
     v1:
@@ -471,8 +475,21 @@ protocol_details:
       - "A non-Success result with PairState/P is unauthenticated. Any other incomplete or unexpected response also fails closed as unauthenticated, never as a dialect fallback to success."
       - "Persist only the detected wire dialect for this connection and the privately stored PhoneID; no real session code is published or reused."
     pairing:
+      selection_strategy: "Pinned try V1, verify on a fresh Login, then try V2 only if V1 did not verify; no dialect choice is made before this sequence."
       v1: [{"Api": "Pair", "PhoneID": "TESTPHONE-0001"}]
       v2: [{"A": 15}, {"A": 14, "P": "TESTPHONE-0001"}]
+      fresh_login_request: {"Api": "Login", "PhoneID": "TESTPHONE-0001"}
+      attempt_order:
+        - dialect: "v1"
+          verify_connection: "fresh"
+          verify_success: "Result/R exactly Success with the same new PhoneID"
+          on_success: "Enrollment complete; do not send either V2 Pair operation"
+          on_failure: "Try V2, except Beyond is terminal and permits no further Pair write"
+        - dialect: "v2"
+          verify_connection: "fresh"
+          verify_success: "Result/R exactly Success with the same new PhoneID"
+          on_success: "Enrollment complete"
+          on_failure: "Fail closed; no further Pair or control write"
       verification_rule: "Pair Success alone is insufficient. A missing V2 PairMode/Pair response or disconnect is not fatal by itself; reconnect and require Login Success with the same PhoneID. Beyond reports a full 50-ID table."
   operations:
     get_fan_info:
@@ -489,10 +506,20 @@ protocol_details:
       v1: {"Api": "SetTime", "SetHour": 6, "SetMinute": 30, "SetTime_Range": "HIGH"}
       v2: {"A": 7, "H": 6, "M": 30, "R": "HIGH"}
     start_timer:
-      effect: "Start only after the SetTime response succeeds; SetTime itself never starts."
+      effect: "Start only after the correlated SetTime success below; SetTime itself never starts."
       sequence:
         - operation: "save_timer"
-          await: "Successful SetTime response before continuing"
+          await:
+            timeout_seconds: 10
+            v1:
+              correlation:
+                outstanding_operation: "SetTime"
+                response_api: "SetTime when present; absence is the pinned V1 response shape"
+              success: {"Result": "Success"}
+            v2:
+              correlation: {"A": 7}
+              success: {"F": "TRUE"}
+            otherwise: "Failure, malformed, wrong-operation and timeout outcomes emit no SetMode Timer and surface an error"
         - v1: {"Api": "SetMode", "Mode": "Timer"}
           v2: {"A": 9, "M": "Timer"}
     activate_th:
@@ -571,6 +598,7 @@ protocol_details:
       UDID, PhoneID, node ID, session code, serial or owner address is used.
     discovery:
       - {name: "named_controller", candidate: {local_name: "ATTICFAN_TEST", service_uuids: [], manufacturer_data: {}}, expected: true}
+      - {name: "named_controller_with_shared_uuids", candidate: {local_name: "ATTICFAN_TEST", service_uuids: ["000000ff-0000-1000-8000-00805f9b34fb"], characteristics: ["0000ff01-0000-1000-8000-00805f9b34fb"], manufacturer_data: {}}, expected: true}
       - {name: "nameless_controller", candidate: {local_name: null, service_uuids: [], manufacturer_data: {24883: "7474696366616e0001"}}, expected: true}
       - {name: "company_without_payload", candidate: {local_name: null, service_uuids: [], manufacturer_data: {24883: ""}}, expected: false}
       - {name: "company_with_wrong_payload", candidate: {local_name: null, service_uuids: [], manufacturer_data: {24883: "6e6f742d612d66616e"}}, expected: false}
@@ -601,6 +629,9 @@ protocol_details:
         expected: [{"Name": "QQ attic", "Model": "TEST-MODEL"}]
     invalid_json:
       - '{"A":1'
+      - 'QQ'
+      - 'QQQQ{}'
+      - '{"A":1}QQ'
       - 'QQ{"A":1,}'
       - 'not-json'
       - '{"A":1} trailing'
@@ -615,6 +646,9 @@ protocol_details:
       numeric_strings:
         raw: '{"Api":"GetWorkState","Temp_Sample":"908","Humidity_Sample":"23","Mode":"TH","Range":"HIGH"}'
         expected: {protocol: "v1", temperature_f: 90.8, humidity_percent: 23, mode: "TH", range: "HIGH", sensor_state: null}
+      optional_absent:
+        raw: '{"Api":"GetWorkState","Temp_Sample":908,"Humidity_Sample":23,"Mode":"Idle"}'
+        expected: {protocol: "v1", temperature_f: 90.8, humidity_percent: 23, mode: "Idle", range: null, sensor_state: null}
       invalid_measurements:
         - {raw: '{"Api":"GetWorkState","Temp_Sample":2001,"Humidity_Sample":101,"Mode":"Idle"}', temperature_f: null, humidity_percent: null}
         - {raw: '{"Api":"GetWorkState","Temp_Sample":-1,"Humidity_Sample":-1,"Mode":"Idle"}', temperature_f: null, humidity_percent: null}
@@ -622,6 +656,7 @@ protocol_details:
       invalid_states:
         - '{"Api":"GetWorkState","Temp_Sample":908,"Humidity_Sample":23,"Mode":"BROKEN"}'
         - '{"Api":"GetWorkState","Temp_Sample":908,"Humidity_Sample":23}'
+        - '{"Api":"GetWorkState","Temp_Sample":908,"Humidity_Sample":23,"Mode":"Idle","SensorState":"UNKNOWN"}'
         - '{"A":1,"T":908,"H":23,"M":"TH","R":"TURBO"}'
     commands:
       save_v1: {"Api": "SetTime", "SetHour": 6, "SetMinute": 30, "SetTime_Range": "HIGH"}

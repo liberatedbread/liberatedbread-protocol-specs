@@ -52,9 +52,14 @@ manufacturer value begins `33 61` followed by `tticfan`, which explains the
 `3atticfan` description in public research. A host normally exposes company
 `0x6133` separately and `tticfan...` as the payload.
 
-These are **not** matchers:
+The shared GATT UUIDs are **never a basis for selection**. Their presence does
+not, however, disqualify an independent valid matcher: `ATTICFAN` together with
+both shared UUIDs is a positive vector and still matches.
 
-- `000000ff-0000-1000-8000-00805f9b34fb` alone or with any other signal;
+These do **not** select QuietCool:
+
+- `000000ff-0000-1000-8000-00805f9b34fb` alone or together with
+  `0000ff01-0000-1000-8000-00805f9b34fb`, without an independent valid matcher;
 - `0000ff01-0000-1000-8000-00805f9b34fb` alone;
 - company `0x6133` with a missing, empty, short, or different payload;
 - `tticfan` under another company ID;
@@ -120,18 +125,23 @@ A V1 success example is `{"Result":"Success","PairState":"No"}`. A V2 success
 may arrive as `QQ{"A":13,"R":"Success","P":"No"}`. Strip the transport `QQ`
 before JSON parsing; it is not part of the JSON document.
 
-New-client Pair is dialect-specific:
+A new client must not select a Pair dialect before verification. Follow the
+pinned try-and-verify sequence:
 
-| Dialect | Pair sequence |
-|---------|---------------|
-| V1 | `{"Api":"Pair","PhoneID":"TESTPHONE-0001"}` |
-| V2 | `{"A":15}`, then `{"A":14,"P":"TESTPHONE-0001"}` |
+1. Send V1 `{"Api":"Pair","PhoneID":"TESTPHONE-0001"}`, then reconnect and send
+   the common Login with the same new ID. Fresh `Success` completes enrollment
+   as V1 and suppresses every V2 Pair write. `Beyond` is terminal. Any other V1
+   result permits the V2 attempt.
+2. Only after V1 fails that fresh-login verification, send V2 PairMode
+   `{"A":15}`, then `{"A":14,"P":"TESTPHONE-0001"}`.
+3. Reconnect again and require Login `Success` with the same new ID before
+   treating V2 enrollment as persistent. Otherwise fail closed with no further
+   Pair or control writes.
 
-A Pair acknowledgement alone does not prove persistence. Some V2 firmware is
-reported to time out or drop the connection. Reconnect and require Login
-`Success` with the same PhoneID. `Beyond` reports that the 50-ID table is full;
-this spec offers no reset-based recovery. No operation for removing one ID is
-established.
+A Pair acknowledgement alone never proves persistence. Some V2 firmware is
+reported to time out or drop the connection, which is why each fresh Login is
+the actual verdict. `Beyond` reports that the 50-ID table is full; this spec
+offers no reset-based recovery. No operation for removing one ID is established.
 
 ## Factory Reset and Rejoin
 
@@ -163,19 +173,24 @@ A receiver must:
 2. At each new logical message, remove JSON whitespace and then strip exactly
    one leading `QQ`. A lone `Q` waits for another byte; `QQ` inside a JSON
    string remains data.
-3. Require `{`, decode UTF-8, and use incremental JSON raw decoding. Whole-
+3. Preserve an explicit **QQ-consumed, awaiting-object** state when a chunk ends
+   after the prefix. Only `{` may continue it; another `Q` is not a new prefix.
+   Bare `QQ`, `QQQQ{}`, and trailing `{"A":1}QQ` are malformed regardless of
+   where notifications split those bytes.
+4. Require `{`, decode UTF-8, and use incremental JSON raw decoding. Whole-
    buffer `json.loads` cannot handle coalesced objects with trailing data.
-4. Emit only JSON objects and resume prefix handling on the remainder. This
+5. Emit only JSON objects and resume prefix handling on the remainder. This
    covers arbitrary fragmentation, coalesced V1/V2 objects, and a `QQ` prefix
    split across notifications.
-5. Buffer incomplete JSON or split UTF-8. Reject invalid leading data,
-   non-object JSON, malformed final input, invalid UTF-8, overflow, and any
-   nonempty remainder at the deadline. Never turn a partial object into a
-   default response.
+6. Buffer incomplete JSON or split UTF-8. Reject invalid leading data,
+   non-object JSON, malformed final input, invalid UTF-8, overflow, and either a
+   nonempty remainder **or awaiting-object state** at the deadline. Never turn
+   a partial object into a default response.
 
 The strict coalescing and final-error behavior is the future handler's
-fail-closed contract. Synthetic tests cover every byte boundary and coalesced
-objects; no claim is made that every layout was observed on real hardware.
+fail-closed contract. Synthetic tests cover every byte boundary, every two-chunk
+split of the malformed prefix cases, and coalesced objects; no claim is made
+that every layout was observed on real hardware.
 
 ## Dialects and Work State
 
@@ -204,8 +219,10 @@ follows:
 Both synthetic V1 and V2 vectors contain temperature raw `908`, humidity `23`,
 mode `TH`, and range `HIGH`: the result is **90.8 °F**, **23%**, **TH/HIGH**.
 Humidity is not divided by ten. Missing, nonnumeric, nonfinite, or out-of-range
-measurements become `null`, never zero. Missing or unknown modes/ranges/sensor
-states are rejected; an unknown mode must never silently become `Idle`.
+measurements become `null`, never zero. Missing `Mode` is rejected, as is an
+unknown value in a present `Mode`, `Range`, or `SensorState`; an unknown mode
+must never silently become `Idle`. Absent `Range` or `SensorState` yields
+`null`.
 
 ## Parameters, FanType, and Humidity
 
@@ -252,10 +269,18 @@ independent vectors.
 | Save only | `{"Api":"SetTime","SetHour":6,"SetMinute":30,"SetTime_Range":"HIGH"}` | `{"A":7,"H":6,"M":30,"R":"HIGH"}` |
 | Start, second write | `{"Api":"SetMode","Mode":"Timer"}` | `{"A":9,"M":"Timer"}` |
 
-A start sends the selected `SetTime`, requires its successful response, and
-only then sends `SetMode Timer`. Saving sends no `SetMode`. Hours are 0–23 and
-minutes 0–59 in the public client; actual cross-firmware acceptance still needs
-hardware checks. Validate FanType before any `MEDIUM` write.
+A start sends the selected `SetTime` and waits up to 10 seconds for an exact,
+correlated success response:
+
+- V1: `Result=Success` on the sole in-flight SetTime request; a present `Api`
+  must also be `SetTime`, while its absence is the pinned V1 response shape;
+- V2: `A=7` and `F=TRUE`.
+
+Only that response permits the `SetMode Timer` write. Failure, malformed,
+wrong-operation, and timeout outcomes emit no Timer activation and surface an
+error. Saving sends no `SetMode`. Hours are 0–23 and minutes 0–59 in the public
+client; actual cross-firmware acceptance still needs hardware checks. Validate
+FanType before any `MEDIUM` write.
 
 **TH activation** is `SetMode Mode=TH` in V1 or `{"A":9,"M":"TH"}` in V2.
 Read and verify current thresholds first: TH can run the fan automatically now
@@ -275,7 +300,8 @@ are:
 ```
 
 Temperature fields use the vendor-documented 20–140 °F setting range. Cutout is
-0–100%; trigger accepts 0–100% or sentinel 255. Read back after writing.
+0–100%; trigger accepts exactly 0–100% or sentinel 255, rejecting 101–254.
+Read back after writing.
 
 **Timer start, TH activation, and threshold writes are advanced operations.**
 They can energize a mains-powered fan or change later automatic behavior and
