@@ -187,7 +187,11 @@ class SessionCrypto:
         self._require_active()
         counter = self.counters[direction]
         steps = 1 + len(plaintext) // 16
-        next_counter = checked_advance(counter, steps)
+        try:
+            next_counter = checked_advance(counter, steps)
+        except ValueError:
+            self.drop()
+            raise
         j0 = counter_block(self.nonce, counter, direction == "in")
         ciphertext = ctr_crypt(self.key, j0, plaintext)
         tag = bytes(a ^ b for a, b in zip(aes_encrypt_block(self.key, j0), ghash(self.key, b"", ciphertext), strict=True))
@@ -219,7 +223,11 @@ class SessionCrypto:
     def gmac(self, direction: str, aad: bytes) -> bytes:
         self._require_active()
         counter = self.counters[direction]
-        next_counter = checked_advance(counter, 1)
+        try:
+            next_counter = checked_advance(counter, 1)
+        except ValueError:
+            self.drop()
+            raise
         j0 = counter_block(self.nonce, counter, direction == "in")
         tag = bytes(a ^ b for a, b in zip(aes_encrypt_block(self.key, j0), ghash(self.key, aad, b""), strict=True))
         self.counters[direction] = next_counter
@@ -588,10 +596,26 @@ def test_counter_lengths_direction_and_overflow():
         crypto = SessionCrypto(key, nonce)
         crypto.seal("out", bytes(length))
         assert crypto.counters["out"] == expected
+    seal_overflow = SessionCrypto(key, nonce, outbound=MAX_COUNTER - 1)
+    seal_before = dict(seal_overflow.counters)
     with pytest.raises(ValueError, match="counter exhausted"):
-        SessionCrypto(key, nonce, outbound=MAX_COUNTER - 1).seal("out", bytes(16))
+        seal_overflow.seal("out", bytes(16))
+    assert seal_overflow.active is False
+    assert seal_overflow.counters == seal_before
+    with pytest.raises(ValueError, match="discarded session"):
+        seal_overflow.seal("out", b"\x00")
+
+    challenge = CommandSession(key, nonce)
+    challenge.crypto.counters["out"] = MAX_COUNTER
+    challenge_before = dict(challenge.crypto.counters)
     with pytest.raises(ValueError, match="counter exhausted"):
-        SessionCrypto(key, nonce).seal("out", b"") if False else SessionCrypto(key, nonce, outbound=MAX_COUNTER).seal("out", b"")
+        challenge.validate_challenges()
+    assert challenge.active is False
+    assert challenge.crypto.counters == challenge_before
+    with pytest.raises(ValueError, match="discarded session"):
+        challenge.crypto.gmac("out", bytes(range(16)))
+    with pytest.raises(ValueError, match="discarded session"):
+        challenge.send_application()
 
 
 def test_normal_extended_split_coalesced_and_malformed_frames(spec):

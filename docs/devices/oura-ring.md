@@ -159,6 +159,33 @@ owner-approved recovery path; this spec does not provide a firmware updater.
 
 ### History synchronization
 
+When the unit establishes the reported app-style route, register history in this
+exact order before requesting events:
+
+| Order | Request | Registration meaning |
+|-------|---------|----------------------|
+| 1 | `16 01 02` | Register the application event stream |
+| 2 | `18 03 14 00 10` | Category `0x14`, mask `0x1000` |
+| 3 | `18 03 18 00 10` | Category `0x18`, mask `0x1000` |
+| 4 | `18 03 28 00 09` | Category `0x28`, mask `0x0900` |
+| 5 | `18 03 34 00 04` | Category `0x34`, mask `0x0400` |
+| 6 | `18 03 04 00 10` | Category `0x04`, mask `0x1000` |
+| 7 | `18 03 08 00 10` | Category `0x08`, mask `0x1000` |
+
+In registration context, `18 03 <category> <flags:u16 LE>` uses an opaque
+category selector and a category-specific enable/filter mask. Individual category
+names and flag bits are not inferred. The `0x18` tag and even complete requests
+can be identical to serial/hardware/product-code reads: dispatch by operation
+context, not tag alone. Those same bytes are product-info slot requests only in
+metadata context.
+
+This reported newer-ring setup is not a universal Gen3/Ring 4 requirement. Use
+the unit's capabilities to select app-style or legacy history. If the sequence or
+extended history is not established, use the unit's established legacy path rather
+than inventing category substitutes. Explicit unsupported extended status permits
+legacy fallback; timeout or malformed registration replies abort setup instead of
+becoming a successful fallback.
+
 The legacy request is:
 
 ```text
@@ -181,9 +208,23 @@ Use `start_ms = canonical_cursor_deciseconds * 100`; 4096 is the recommended
 bounded batch size. Extended `0x43` envelopes use uint16-LE lengths and bundle
 `control | tag | ext_len | timestamp_varint | body` records. Retain partial length
 prefixes, expected sizes and payload across notifications; a summary with an
-incomplete envelope aborts the batch. The first timestamp is absolute milliseconds
-and later small values are millisecond deltas. Normalize back to deciseconds for
-storage and cursor handling; do not mix the clock domains.
+incomplete envelope aborts the batch.
+
+Timestamp varints use unsigned little-endian base-128 groups with seven data bits
+per byte: group `i` contributes `(byte & 0x7f) << (7*i)`. Bit `0x80` means another
+group follows and the final byte has it clear. At most ten bytes are allowed; the
+tenth must be `0x00` or `0x01` with continuation clear. Reject truncated, overlong
+and overflowing encodings.
+
+The first record timestamp is absolute milliseconds. For each subsequent record,
+`encoded_ms < 100000000` is a delta added to the previous absolute timestamp;
+otherwise it is a new absolute timestamp. Normalize back to deciseconds for storage
+and cursor handling without mixing clock domains. The synthetic envelope
+`1200aa43026401aa43023202aa430580c2d72f03` covers absolute `100 ms`, delta `+50 ms`
+to `150 ms` (normalized to the next decisecond), then absolute `100000000 ms`
+encoded as `80 c2 d7 2f`. The similar `80 c2 d5 2f` encoding decodes to
+`99967232 ms`, so it is a delta in a subsequent record, not an alternative encoding
+of the absolute `100000000 ms` value.
 
 A batch is complete only with its summary:
 
@@ -208,6 +249,7 @@ invented health semantics or scores.
 
 ## References
 
-- [open_oura (pinned implementation)](https://github.com/Th0rgal/open_oura/tree/e57c43ce5fe0cf9a646afa790bda3731be767507) — protocol, owner-key, sync, reset and DFU-entry evidence
+- [open_oura (pinned implementation)](https://github.com/Th0rgal/open_oura/tree/e57c43ce5fe0cf9a646afa790bda3731be767507) — protocol, owner-key, sync, reset and DFU-entry request-shape evidence
+- Official Android app static review — separate evidence for the forced `0xff` DFU caller and exact accepted/low-battery/sleep-busy result mapping at raw frame offset 2
 - [ringverse Oura notes](https://github.com/ringverse/protocol/tree/main/oura) — Ring 4 packet context; not evidence for universal features
 - [Oura Ring 4 booklet (archived PDF)](https://web.archive.org/web/20260311041751/https://support.ouraring.com/hc/en-us/article_attachments/38066569084563) — official model safety/regulatory booklet, verified during spec preparation

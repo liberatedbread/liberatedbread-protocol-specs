@@ -479,9 +479,27 @@ protocol_details:
       - "Complete BLE bond and subscribe to responses."
       - "Complete owner-key app authentication."
       - "Read all capabilities pages and select legacy versus extended history without assuming model-wide support."
-      - "Register the app event stream 16 01 02 and required event categories; the documented category writes are 18 03 <category> <flags:u16 LE>, distinct from product-info requests despite sharing tag 0x18."
+      - "When the unit establishes the app-style route, send registration.sequence in exact order before history requests; apply registration.fallback per unit instead of requiring every newer-ring category."
       - "Synchronize the ring clock. Legacy request is 12 09 <unix:u64 LE> <signed timezone in 30-minute units:int8>; app-style counter request is 12 09 <token> <unix/256:u24 LE> 00 00 00 00 f6. Use only the shape supported by the unit."
       - "Optionally request sleep postprocessing with 28 01 00, which is also the data-flush shape. Do not claim that this emits a complete sleep summary or score."
+    registration:
+      verification: "reported"
+      evidence: "Reported app-style event-stream/category setup. It is not a universal requirement that every Gen3 or Ring 4 accept this identical newer-ring sequence."
+      stream_meaning: "16 01 02 registers the application event stream before category registration."
+      category_frame:
+        layout: "18 03 <category:u8> <flags:u16 LE>"
+        category_meaning: "Opaque event-category selector in this registration context; no health/event-name semantics are inferred from the numeric IDs."
+        flags_meaning: "Category-specific enable/filter bitmask. Preserve the exact reported mask; individual flag-bit semantics are not established."
+        product_info_distinction: "Tag 0x18 and even complete request bytes can be identical to get_product_serial/get_product_hardware/get_product_code. In this ordered registration context payload[0] is a category and payload[1:3] is a little-endian mask; in metadata context the same bytes are product-info slot requests. Dispatch by operation context, never by tag 0x18 alone."
+      sequence:
+        - {order: 1, request_hex: "160102", operation: "Register application event stream"}
+        - {order: 2, request_hex: "1803140010", category: 0x14, flags: 0x1000, operation: "Register category 0x14 with mask 0x1000"}
+        - {order: 3, request_hex: "1803180010", category: 0x18, flags: 0x1000, operation: "Register category 0x18 with mask 0x1000"}
+        - {order: 4, request_hex: "1803280009", category: 0x28, flags: 0x0900, operation: "Register category 0x28 with mask 0x0900"}
+        - {order: 5, request_hex: "1803340004", category: 0x34, flags: 0x0400, operation: "Register category 0x34 with mask 0x0400"}
+        - {order: 6, request_hex: "1803040010", category: 0x04, flags: 0x1000, operation: "Register category 0x04 with mask 0x1000"}
+        - {order: 7, request_hex: "1803080010", category: 0x08, flags: 0x1000, operation: "Register category 0x08 with mask 0x1000"}
+      fallback: "Use the unit's own capabilities to select the app-style or legacy route. If this sequence or extended history is not established for the unit, use its established legacy decisecond registration/history path rather than inventing category substitutes or requiring newer-ring categories. An explicit unsupported extended-history status permits legacy fallback; timeout or malformed registration replies abort setup and are not a successful fallback."
     canonical_cursor:
       unit: "deciseconds"
       tick_seconds: 0.1
@@ -515,7 +533,25 @@ protocol_details:
         example: {canonical_cursor_deciseconds: 1234, request_hex: "2f0c410008e20100000000000010"}
       bundle:
         outer: "2f ... 43 <length-prefixed envelope chunks>; each envelope begins with a uint16 LE length and may span notifications. Retain a partial length, expected size and accumulated payload across notifications, and require complete envelopes at summary."
-        event: "control:u8 | tag:u8 >= 0x41 | ext_len:u8 | timestamp_varint | body. First timestamp is absolute milliseconds; later small values are millisecond deltas. Body matches the legacy event body."
+        event: "control:u8 | tag:u8 >= 0x41 | ext_len:u8 | timestamp_varint | body. Body matches the legacy event body."
+        timestamp_varint:
+          encoding: "Unsigned little-endian base-128 groups with seven data bits per byte: group i contributes (byte & 0x7f) << (7*i)."
+          continuation: "Bit 0x80 means another group follows; the final byte has 0x80 clear. A continuation that runs out of record bytes is truncated."
+          maximum_bytes: 10
+          tenth_byte: "At most ten bytes; the tenth byte must be 0x00 or 0x01 with continuation clear. A tenth-byte continuation is overlong and any tenth value above 0x01 exceeds uint64."
+          discriminator: "The first record timestamp is absolute milliseconds. For subsequent records, encoded_ms < 100000000 is a delta added to the previous absolute timestamp; otherwise encoded_ms is a new absolute timestamp."
+          absolute_threshold_ms: 100000000
+          multi_record_vector:
+            envelope_hex: "1200aa43026401aa43023202aa430580c2d72f03"
+            expected_encoded_ms: [100, 50, 100000000]
+            expected_milliseconds: [100, 150, 100000000]
+            expected_deciseconds: [1, 2, 1000000]
+            expected_bodies_hex: ["01", "02", "03"]
+            absolute_100000000_encoding_hex: "80c2d72f"
+          below_threshold_example:
+            encoding_hex: "80c2d52f"
+            decoded_ms: 99967232
+            note: "This encoding is not 100000000 ms. In a subsequent record it is below the threshold and therefore a delta; the absolute 100000000 ms vector must use 80 c2 d7 2f."
         normalization: "timestamp_deciseconds = floor(timestamp_ms / 100). If a positive delta maps to the same or an earlier decisecond than the previous event, increment the previous decisecond by one to preserve event order. Reject malformed varints and truncated records; drop and count cursor-poisoning jumps without discarding valid events."
       summary:
         outer_tag: 47
@@ -594,9 +630,15 @@ evidence:
   public_implementation: >
     open_oura at e57c43ce5fe0cf9a646afa790bda3731be767507 supplied GATT framing,
     AES-ECB authentication, metadata parsers, strict history batches, cursor handling,
-    owner-key installation, reset behavior and the distinct DFU-entry request and
-    result codes. Its upstream hardware results are reported here rather than
-    relabeled as this project's tests.
+    owner-key installation, reset behavior and the distinct DFU-entry request shape
+    and protocol context. Its upstream hardware results are reported here rather
+    than relabeled as this project's tests.
+  official_app_static_review: >
+    A separate official Android app static review established the forced 0xff
+    DFU-entry caller and the exact result mapping at raw response-frame offset 2:
+    0 accepts mode entry, 1 reports low battery and 2 reports sleep-analysis busy.
+    These app-derived facts are reported, not hardware verification, and are not
+    attributed to open_oura.
   documentation_review: >
     ringverse supplied Ring 4 packet context; where its prose said CBC, the pinned
     implementation, capture-derived evidence and independent vector establish ECB.
@@ -611,7 +653,7 @@ evidence:
     - type: "public_implementation"
       artifact: "Th0rgal/open_oura at e57c43ce5fe0cf9a646afa790bda3731be767507"
       url: "https://github.com/Th0rgal/open_oura/tree/e57c43ce5fe0cf9a646afa790bda3731be767507"
-      description: "Protocol, sync orchestration, history validation, owner-key, factory-reset and DFU-entry sources; no upstream code is imported by this spec's tests."
+      description: "Protocol, sync orchestration, history validation, owner-key, factory-reset and DFU-entry request-shape sources; no upstream code is imported by this spec's tests."
     - type: "public_research"
       artifact: "ringverse/protocol Oura notes"
       url: "https://github.com/ringverse/protocol/tree/main/oura"

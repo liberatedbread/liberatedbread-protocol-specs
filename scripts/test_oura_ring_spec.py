@@ -149,6 +149,9 @@ def parse_frames(data: bytes) -> list[tuple[int, bytes]]:
     return packets
 
 
+ABSOLUTE_TIMESTAMP_THRESHOLD_MS = 100_000_000
+
+
 def read_varint(data: bytes, offset: int, limit: int) -> tuple[int, int]:
     value = 0
     for index in range(10):
@@ -156,6 +159,8 @@ def read_varint(data: bytes, offset: int, limit: int) -> tuple[int, int]:
             raise ValueError("truncated timestamp varint")
         byte = data[offset]
         offset += 1
+        if index == 9 and byte & 0x80:
+            raise ValueError("overlong timestamp varint")
         if index == 9 and byte > 1:
             raise ValueError("timestamp varint exceeds uint64")
         value |= (byte & 0x7F) << (index * 7)
@@ -188,9 +193,10 @@ def parse_extended_envelope(payload: bytes) -> list[dict]:
         if tag < 0x41 or record_end > len(payload):
             raise ValueError("malformed bundled event")
         encoded_ms, body_start = read_varint(payload, offset, record_end)
-        milliseconds = encoded_ms if previous_ms is None or encoded_ms >= 100_000_000 else previous_ms + encoded_ms
+        is_delta = previous_ms is not None and encoded_ms < ABSOLUTE_TIMESTAMP_THRESHOLD_MS
+        milliseconds = previous_ms + encoded_ms if is_delta else encoded_ms
         deciseconds = milliseconds // 100
-        if previous_ds is not None and encoded_ms > 0 and deciseconds <= previous_ds:
+        if is_delta and encoded_ms > 0 and deciseconds <= previous_ds:
             deciseconds = previous_ds + 1
         events.append({
             "tag": tag,
@@ -327,6 +333,80 @@ def extended_request(cursor_ds: int, maximum: int = 4096) -> bytes:
     if not 0 <= cursor_ds <= 0xFFFFFFFF or not 1 <= maximum <= 0xFFFF:
         raise ValueError("invalid extended history request")
     return b"\x2f\x0c\x41\x00" + struct.pack("<QH", cursor_ds * 100, maximum)
+
+
+def test_event_registration_order_and_product_info_aliases(spec):
+    history = spec["protocol_details"]["history_sync"]
+    registration = history["registration"]
+    sequence = registration["sequence"]
+    assert [item["order"] for item in sequence] == list(range(1, 8))
+    assert [item["request_hex"] for item in sequence] == [
+        "160102",
+        "1803140010",
+        "1803180010",
+        "1803280009",
+        "1803340004",
+        "1803040010",
+        "1803080010",
+    ]
+    assert [(item["category"], item["flags"]) for item in sequence[1:]] == [
+        (0x14, 0x1000),
+        (0x18, 0x1000),
+        (0x28, 0x0900),
+        (0x34, 0x0400),
+        (0x04, 0x1000),
+        (0x08, 0x1000),
+    ]
+    for item in sequence[1:]:
+        request = bytes.fromhex(item["request_hex"])
+        assert request[:2] == b"\x18\x03"
+        assert request[2] == item["category"]
+        assert int.from_bytes(request[3:5], "little") == item["flags"]
+
+    commands = spec["services"][0]["characteristics"][0]["commands"]
+    product_requests = {
+        name: bytes(commands[name]["value"])
+        for name in ("get_product_serial", "get_product_hardware", "get_product_code")
+    }
+    registration_requests = {bytes.fromhex(item["request_hex"]) for item in sequence[1:]}
+    assert set(product_requests.values()) == {
+        bytes.fromhex("1803080010"),
+        bytes.fromhex("1803180010"),
+        bytes.fromhex("1803280009"),
+    }
+    assert set(product_requests.values()) & registration_requests == set(product_requests.values())
+    assert "operation context" in registration["category_frame"]["product_info_distinction"]
+    assert "legacy" in registration["fallback"]
+    assert "timeout" in registration["fallback"]
+
+
+def test_extended_timestamp_varint_discriminator_and_bounds(spec):
+    bundle = spec["protocol_details"]["history_sync"]["extended"]["bundle"]
+    details = bundle["timestamp_varint"]
+    assert details["absolute_threshold_ms"] == ABSOLUTE_TIMESTAMP_THRESHOLD_MS
+    vector = details["multi_record_vector"]
+    envelope = bytes.fromhex(vector["envelope_hex"])
+    assert int.from_bytes(envelope[:2], "little") == len(envelope) - 2
+    events = parse_extended_envelope(envelope[2:])
+    assert [event["timestamp_milliseconds"] for event in events] == vector["expected_milliseconds"]
+    assert [event["timestamp_deciseconds"] for event in events] == vector["expected_deciseconds"]
+    assert [event["body"].hex() for event in events] == vector["expected_bodies_hex"]
+    assert events[1]["timestamp_deciseconds"] == events[0]["timestamp_deciseconds"] + 1
+    absolute_encoding = bytes.fromhex(vector["absolute_100000000_encoding_hex"])
+    assert absolute_encoding.hex() == "80c2d72f"
+    assert read_varint(absolute_encoding, 0, len(absolute_encoding)) == (100_000_000, 4)
+    below_threshold = details["below_threshold_example"]
+    assert read_varint(bytes.fromhex(below_threshold["encoding_hex"]), 0, 4) == (below_threshold["decoded_ms"], 4)
+    assert below_threshold["decoded_ms"] == 99_967_232 < ABSOLUTE_TIMESTAMP_THRESHOLD_MS
+    assert read_varint(b"\x80" * 9 + b"\x01", 0, 10) == (1 << 63, 10)
+    with pytest.raises(ValueError, match="truncated"):
+        read_varint(b"\x80", 0, 1)
+    with pytest.raises(ValueError, match="truncated"):
+        read_varint(b"\x80" * 9, 0, 9)
+    with pytest.raises(ValueError, match="overlong"):
+        read_varint(b"\x80" * 10, 0, 10)
+    with pytest.raises(ValueError, match="exceeds uint64"):
+        read_varint(b"\x80" * 9 + b"\x02", 0, 10)
 
 
 def test_request_vectors_and_concatenated_frames(spec):
@@ -475,6 +555,11 @@ def test_dfu_entry_command_feature_and_synthetic_results(spec):
     assert dfu["enter"] == {"how": "command", "command": "enter_dfu"}
     assert dfu["image"] == {"signing": "unknown", "algorithm": "unknown", "source": "unknown"}
     assert dfu["recovery"]["interrupted"] == "unknown"
+    evidence = spec["evidence"]
+    assert "request shape and protocol context" in evidence["public_implementation"]
+    assert "forced 0xff" in evidence["official_app_static_review"]
+    assert "exact result mapping" in evidence["official_app_static_review"]
+    assert "not attributed to open_oura" in evidence["official_app_static_review"]
 
 
 def test_metadata_vector_and_declared_boundaries(spec):
