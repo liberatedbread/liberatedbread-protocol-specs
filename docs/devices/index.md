@@ -331,6 +331,8 @@ spec's `device.setup` block; the patterns are explained in
 | [FC SmartHome / Fingerchip BLE Locks](fc-smarthome-lock.md) | BLE (encrypted FC/FD) | Identify-only (untested) | Owner device record + dedicated session handler; read-only first | Fingerchip / Fingercrystal |
 | [Fitbit Aria FB201 (firmware v37)](fitbit-aria-fb201.md) | WiFi (scale-initiated cleartext HTTP) | Identify-only (capture-validated; untested here) | Scale-scoped DNS override + protocol-v3 replacement server; SoftAP/nonzero records community-only | Fitbit |
 | [Fitbit Aria Air FB203 H01/A16](fitbit-aria-air-fb203.md) | BLE (vendor AES-CCM indication) | Identify-only (capture-backed; untested here) | Existing/fresh per-scale key + strict revision checks + dedicated authenticated-indication handler | Fitbit |
+| [Oura Ring Gen3 and Ring 4](oura-ring.md) | BLE GATT (owner-key auth/history) | Identify-only (untested) | Existing owner key + BLE bond; dedicated authenticated sync handler | Oura Health Oy |
+| [Nura Nuraphone (original over-ear)](nura-nuraphone.md) | Bluetooth Classic RFCOMM/SPP | Identify-only (untested) | Existing 16-byte key + Classic bond; dedicated encrypted-session handler | Nura Operations Pty Ltd |
 
 ## Not everything here was liberated
 

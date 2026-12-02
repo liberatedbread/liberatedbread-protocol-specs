@@ -156,6 +156,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   rendered feature-loss/AI/Cam Plus/interruption warnings, official archive and
   inner-binary SHA-256 values, and opaque app-generated full URLs rather than
   invented ports or paths. Both remain reported/untested and identify-only.
+- **Personal-device crypto sessions: Oura and Nura.** Oura Ring Gen3 and Ring 4
+  gain owner-key AES-128-ECB authentication, metadata and strict raw history sync
+  with decisecond cursors, capability-selected millisecond bundles,
+  summary-required atomic batches, destructive-reset/key-install recovery and an
+  advanced DFU-entry-only operation with synthetic result parsing. Firmware image
+  transfer, bootloader layout and interrupted-update recovery remain unknown.
+  Original Nuraphone firmware 606 gains Classic SPP GAIA framing, direct-J0
+  AES-GCM with directional counters, challenge validation, timeout invalidation
+  and only its CONFIRMED battery/ANC/immersion/profile/name/personalisation/
+  sleep/button/hearing-signature operations plus raw cable/EU reads. Official
+  Android offline token/date gates, pre-authentication timestamp and plaintext
+  fallback boundaries are documented without enabling profile deletion. Both are
+  identify-only and untested here, with advanced attended device writes, explicit
+  provisioning boundaries and independent standard-library crypto, framing,
+  malformed-input and session-lifecycle vectors. No universal live Oura
+  HR/SpO2/RData/scores or Nura tone/fit/destructive/other-model commands are
+  claimed. The older Nura note's offline-profile and key-storage claims and the
+  missing-device Oura live-HR claim are corrected.
 - **November 15 audit follow-up: Anova Mini and Nano protocols.** Separate,
   model-scoped specs and owner guides cover the Mini's JSON/Base64 GATT commands
   and the Nano's distinct COBS/proto2 TX/RX transport, with independent
