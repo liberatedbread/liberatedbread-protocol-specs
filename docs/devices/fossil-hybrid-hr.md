@@ -125,6 +125,12 @@ All multi-byte integers are little-endian, except the CTR counter.
 | 3 | phone → watch | `02 02 01` + AES-128(key, `phone_random ‖ watch_random`) |
 | 4 | watch → phone | `03 02 <result>`. 0 is success |
 
+Inbound framing stays loose: do not require a `02…` prefix. A challenge whose
+byte 0 is `02` is valid; only byte 1 and the marked fields matter. For the
+result, require at least three bytes, byte 1 = `02`, and result byte 2 = 0;
+reject every nonzero result from `01` through `ff`, including unlisted codes.
+Byte 0 and trailing bytes remain uninterpreted.
+
 AES here is a single 16-byte block. The clients call it CBC with a zero IV,
 which for one block is the same as ECB. Decrypting step 2 must give back
 `phone_random` in its second half. If it does not, the key is wrong. Keep both

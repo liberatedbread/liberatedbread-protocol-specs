@@ -152,8 +152,9 @@ device:
         0xB5B5. Whether that is a Bluetooth SIG assignment to EcoFlow is not
         established; treat it as the family's marker, not proof of vendor.
         The payload starts with a version byte (0x13 in every matcher
-        ha-ef-ble ships) followed by the 16-character ASCII serial, whose
-        first four characters name the model (protocol_details.serial_prefixes).
+        ha-ef-ble ships) followed by the 16-character ASCII serial. Match its
+        exact two-to-four-character prefix through protocol_details.serial_match
+        and protocol_details.serial_prefixes.
     notes: >
       Identify a unit by the serial in the manufacturer data, never by the
       local name. ha-ef-ble notes that the advertised name can change to a
@@ -164,31 +165,31 @@ device:
     - model: "RIVER 2 family (V2 binary)"
       identification:
         local_name_prefix: "EF-R2"
-      notes: "Serial prefixes R601/R603 (RIVER 2), R611/R613 (RIVER 2 Max), R621/R623 (RIVER 2 Pro)."
+      notes: "R601/R603: RIVER 2; R611/R613: RIVER 2 Max; R621/R623: RIVER 2 Pro."
     - model: "DELTA 2 family (V2 binary)"
       identification:
         local_name_prefix: "EF-R3"
-      notes: "Serial prefixes R331/R335 (DELTA 2, local name EF-R33…), R351/R354 (DELTA 2 Max, EF-R35…), R701 (DELTA 2 black edition, EF-R70…)."
+      notes: "R331/R335: DELTA 2 (EF-R33…); R351/R354: DELTA 2 Max (EF-R35…); R701: DELTA 2 black edition (EF-R70…)."
     - model: "DELTA Pro (V2, auth address 0x32)"
       identification:
         local_name_prefix: "EF-DC"
-      notes: "Serial prefixes DCA, DCC, DCE, DCF, DCG, DCJ, DCK, DCS, DCT, DCU, Z1, R511. The auth packets go to address 0x32 instead of 0x35. Its heartbeat layouts differ from the DELTA 2's and are not transcribed."
+      notes: "Auth packets go to address 0x32 instead of 0x35, AC commands to 0x04 instead of 0x05, and R511's 12 V commands to 0x07. Its heartbeat layouts differ from the DELTA 2's and are not transcribed."
     - model: "RIVER 3 family (V3 protobuf)"
       identification:
         local_name_prefix: "EF-R3"
-      notes: "Serial prefixes R651/R653 (RIVER 3), R654/R655 (RIVER 3 UPS), R631/R634/R635 (RIVER 3 Plus)."
+      notes: "R651/R653: RIVER 3; R654/R655: RIVER 3 UPS; R631/R634/R635: RIVER 3 Plus."
     - model: "DELTA 3 family (V3 protobuf)"
       identification:
         local_name_prefix: "EF-D3"
-      notes: "Serial prefixes P231 (DELTA 3), P321/P322 (DELTA 3 Classic, EF-P3…), P351 (DELTA 3 Plus), D3N1 (DELTA 3 Max), D3M1 (DELTA 3 Max Plus), D751 (DELTA 3 Ultra), D511 (DELTA 3 Ultra Plus, EF-D5…), PR11/PR12/PR21 (DELTA 3 Air, EF-PR…). D361/D365 (DELTA 3 1500) use the V2 binary payloads despite the name."
+      notes: "P231: DELTA 3; P321/P322: Classic; P351: Plus; D3N1/D3M1: Max/Max Plus; D751: Ultra; D511: Ultra Plus; PR11/PR12/PR21: Air (PR12 is the 10 ms UPS model). D361/D365 (DELTA 3 1500) use V2 binary payloads despite the name."
     - model: "DELTA Pro 3 (V3 protobuf)"
       identification:
         local_name_prefix: "EF-DP3"
-      notes: "Serial prefixes MR51/MR54. Its AC output is two switches (high- and low-voltage outlets) rather than one; see protocol_details.v3_protobuf."
+      notes: "Its AC output is two switches (high- and low-voltage outlet banks) rather than one; use fields 15 and 16, not generic field 76."
     - model: "DELTA Pro Ultra (V3 protobuf, own messages)"
       identification:
         local_name_prefix: "EF-YJ"
-      notes: "Serial prefix Y711. Uses its own report messages (command set 0x02, ids 0x01-0x04) that this spec does not transcribe, and XOR-masked payloads."
+      notes: "Uses its own report messages (command set 0x02, ids 0x01-0x04) that this spec does not transcribe, and XOR-masked payloads."
   discovery:
     methods:
       - type: "ble_scan"
@@ -197,7 +198,7 @@ device:
             company_id: 46517
             match: "prefix"
             pattern: "13"
-            description: "Version byte 0x13, then the 16-character ASCII serial. Map the serial's first four characters through protocol_details.serial_prefixes."
+            description: "Version byte 0x13, then the 16-character ASCII serial. Apply protocol_details.serial_match to the exact two-to-four-character rows in protocol_details.serial_prefixes."
           local_name:
             match: "prefix"
             value: "EF-"
@@ -244,7 +245,7 @@ device:
           - action: "Scan for company ID 0xB5B5, read the serial and the encryption type from the manufacturer data, connect, request a larger MTU and enable notifications on 00000003-0000-1000-8000-00805f9b34fb."
             actor: "client"
             expect: "A serial whose prefix is in protocol_details.serial_prefixes; otherwise do not write."
-          - action: "Run the session in protocol_details.session for the advertised encryption type, then send auth_status_request and authenticate."
+          - action: "Run the session in protocol_details.session for the advertised encryption type, then send the model-specific status and authenticate commands selected by protocol_details.session.authentication."
             actor: "client"
             expect: "An auth reply (command set 0x35, id 0x86) whose payload is 00. Any other code is in protocol_details.session.auth_result_codes."
           - action: "If the unit asks for the time (command set 0x01, id 0x52, empty payload), answer as protocol_details.session.time_sync says. Then read status reports as they arrive."
@@ -306,7 +307,7 @@ device:
       authentication, not an OS bond. No reviewed client bonds.
 
 initialization:
-  - description: "Dedicated handler only: enable notifications on 00000003-0000-1000-8000-00805f9b34fb, run protocol_details.session for the advertised encryption type, then send auth_status_request and authenticate. Nothing else is meaningful before the auth reply."
+  - description: "Dedicated handler only: enable notifications on 00000003-0000-1000-8000-00805f9b34fb, run protocol_details.session for the advertised encryption type, then send the model-specific status and authenticate commands selected by protocol_details.session.authentication. Nothing else is meaningful before the auth reply."
     when: "connect"
     notes: "No fixed write: the first frame carries a fresh ephemeral public key."
 
@@ -335,47 +336,106 @@ services:
           trailing {crc16} parameter is CRC-16/ARC over every preceding byte of
           the packet. The schema has no auto role for that CRC yet, so it is
           spelled out here; an encoder fills it and never shows it as a
-          control. V2 commands suit RIVER 2 / DELTA 2 class units; V3 commands
-          suit RIVER 3 / DELTA 3 / DELTA Pro 3 class units.
+          control. Select authentication by packet version and model, and apply
+          each command_index model/prefix scope exactly: DELTA Pro has its own
+          V2 routes, R511 has its own 12 V route, and DELTA Pro 3 never uses
+          generic AC field 76.
         commands:
-          auth_status_request:
-            description: "Session step: ask for the auth state (command set 0x35, id 0x89, empty payload) before authenticating. V3 framing shown; V2 units take the same fields with version 0x02 and no dsrc/ddst bytes, and DELTA Pro units address 0x32."
-            value: [0xAA, 0x03, 0x00, 0x00, 0xDE, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x35, 0x01, 0x01, 0x35, 0x89, 0x30, 0xE4]
+          v2_auth_status_request:
+            description: "V2 units other than DELTA Pro: ask for the auth state (version 0x02, destination 0x35, set 0x35, id 0x89, empty payload, no dsrc/ddst)."
+            value: [0xAA, 0x02, 0x00, 0x00, 0xB5, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x35, 0x35, 0x89, 0xC5, 0x84]
             verification: "reported"
-          authenticate:
-            description: "Session step: prove the account binding (command set 0x35, id 0x86). Payload is the 32 ASCII characters of the UPPERCASE hex MD5 of the user ID followed by the serial (one product, the 320 W DC charger with serial prefix P521, wants lowercase). The reply carries a one-byte result code."
-            template: [0xAA, 0x03, 0x20, 0x00, 0x70, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x35, 0x01, 0x01, 0x35, 0x86, "{auth_token}", "{crc16}"]
+          v2_authenticate:
+            description: "V2 units other than DELTA Pro: prove the account binding (version 0x02, destination 0x35, set 0x35, id 0x86). Emit uppercase hex MD5(user_id || serial) as 32 ASCII bytes; the reply carries a one-byte result code."
+            template: [0xAA, 0x02, 0x20, 0x00, 0x1B, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x35, 0x35, 0x86, "{auth_token}", "{crc16}"]
             parameters:
-              auth_token:
+              user_id: &v2_auth_user_id
+                type: "string"
+                min_length: 1
+                max_length: 32
+                source: "credential:user_id"
+                description: "Token derivation input only: the owner's own EcoFlow account user ID as decimal ASCII; do not emit it directly."
+              serial: &v2_auth_serial
+                type: "string"
+                min_length: 16
+                max_length: 16
+                description: "Token derivation input only: the unit's exact 16-character ASCII serial from manufacturer data; do not emit it directly."
+              auth_token: &v2_auth_token
                 type: "bytes"
                 min_length: 32
                 max_length: 32
                 source: "credential:user_id"
-                description: "Computed from the owner's own EcoFlow account user ID, looked up once: ASCII of upper-case hex MD5(user_id || serial), both as ASCII. Not the user ID itself."
-              crc16:
+                description: "Encoder-filled from user_id and serial: ASCII uppercase hex MD5(user_id || serial), both inputs as ASCII. Not the raw user ID."
+              crc16: &v2_auth_crc16
                 type: "uint16"
                 endianness: "little"
                 description: "CRC-16/ARC over bytes 0..n-3 of this packet, low byte first; encoder-filled, never a control."
             verification: "reported"
+          v3_auth_status_request:
+            description: "V3 units: ask for the auth state (version 0x03, destination 0x35, set 0x35, id 0x89, empty payload, dsrc/ddst 01 01)."
+            value: [0xAA, 0x03, 0x00, 0x00, 0xDE, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x35, 0x01, 0x01, 0x35, 0x89, 0x30, 0xE4]
+            verification: "reported"
+          v3_authenticate:
+            description: "V3 units: prove the account binding (version 0x03, destination 0x35, set 0x35, id 0x86). Emit uppercase hex MD5(user_id || serial) as 32 ASCII bytes. The out-of-scope 320 W DC charger (P521) is the known lowercase exception."
+            template: [0xAA, 0x03, 0x20, 0x00, 0x70, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x35, 0x01, 0x01, 0x35, 0x86, "{auth_token}", "{crc16}"]
+            parameters:
+              user_id: *v2_auth_user_id
+              serial: *v2_auth_serial
+              auth_token: *v2_auth_token
+              crc16: *v2_auth_crc16
+            verification: "reported"
+          delta_pro_auth_status_request:
+            description: "DELTA Pro only: ask for the auth state (version 0x02, destination 0x32, set 0x35, id 0x89, empty payload, no dsrc/ddst)."
+            value: [0xAA, 0x02, 0x00, 0x00, 0xB5, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x32, 0x35, 0x89, 0x74, 0x45]
+            verification: "reported"
+          delta_pro_authenticate:
+            description: "DELTA Pro only: prove the account binding (version 0x02, destination 0x32, set 0x35, id 0x86). Emit uppercase hex MD5(user_id || serial) as 32 ASCII bytes; the reply carries a one-byte result code."
+            template: [0xAA, 0x02, 0x20, 0x00, 0x1B, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x32, 0x35, 0x86, "{auth_token}", "{crc16}"]
+            parameters:
+              user_id: *v2_auth_user_id
+              serial: *v2_auth_serial
+              auth_token: *v2_auth_token
+              crc16: *v2_auth_crc16
+            verification: "reported"
           v2_ac_output_on:
-            description: "V2: switch the AC inverter output on. Address 0x05, set 0x20, id 0x42, payload [01, FF×6]: enable, X-Boost, output voltage u32, output frequency, where FF leaves a setting unchanged."
+            description: "V2 RIVER 2 / DELTA 2 class units, not DELTA Pro: switch AC on at destination 0x05, set 0x20, id 0x42. Payload [01, FF×6]: enable, X-Boost, output voltage u32, output frequency; FF leaves a setting unchanged."
             value: [0xAA, 0x02, 0x07, 0x00, 0xDE, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x05, 0x20, 0x42, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x6B, 0x11]
             advanced: true
             advanced_reason: "Energises the unit's mains AC sockets. Anything plugged in starts, and the sockets become live. Recover by sending v2_ac_output_off or pressing the AC button on the front panel."
             verification: "reported"
           v2_ac_output_off:
-            description: "V2: switch the AC inverter output off (same frame with enable 00)."
+            description: "V2 RIVER 2 / DELTA 2 class units, not DELTA Pro: switch AC off with the same destination-0x05 frame and enable 00."
             value: [0xAA, 0x02, 0x07, 0x00, 0xDE, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x05, 0x20, 0x42, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7B, 0xD1]
             advanced: true
             advanced_reason: "Cuts mains power to every AC load plugged into the unit. Recover by sending v2_ac_output_on or pressing the AC button on the front panel."
             verification: "reported"
+          v2_delta_pro_ac_output_on:
+            description: "DELTA Pro only: switch AC on at destination 0x04 (not the generic V2 destination 0x05), set 0x20, id 0x42, payload [01, FF×6]."
+            value: [0xAA, 0x02, 0x07, 0x00, 0xDE, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x04, 0x20, 0x42, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x3A, 0xD4]
+            advanced: true
+            advanced_reason: "Energises the DELTA Pro's mains AC sockets. Recover by sending v2_delta_pro_ac_output_off or pressing the AC button on the front panel."
+            verification: "reported"
+          v2_delta_pro_ac_output_off:
+            description: "DELTA Pro only: switch AC off with the same destination-0x04 frame and enable 00."
+            value: [0xAA, 0x02, 0x07, 0x00, 0xDE, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x04, 0x20, 0x42, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x2A, 0x14]
+            advanced: true
+            advanced_reason: "Cuts mains power to every DELTA Pro AC load. Recover by sending v2_delta_pro_ac_output_on or pressing the AC button on the front panel."
+            verification: "reported"
           v2_dc_12v_output_on:
-            description: "V2: switch the 12 V car-socket output on (address 0x05, set 0x20, id 0x51, payload 01)."
+            description: "V2 units except R511: switch the 12 V car-socket output on (destination 0x05, set 0x20, id 0x51, payload 01). R511 uses v2_r511_dc_12v_output_on instead."
             value: [0xAA, 0x02, 0x01, 0x00, 0xA0, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x05, 0x20, 0x51, 0x01, 0x32, 0xC2]
             verification: "reported"
           v2_dc_12v_output_off:
-            description: "V2: switch the 12 V car-socket output off (payload 00)."
+            description: "V2 units except R511: switch the 12 V car-socket output off (destination 0x05, payload 00)."
             value: [0xAA, 0x02, 0x01, 0x00, 0xA0, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x05, 0x20, 0x51, 0x00, 0xF3, 0x02]
+            verification: "reported"
+          v2_r511_dc_12v_output_on:
+            description: "DELTA Pro R511 only: switch the 12 V car-socket output on at destination 0x07 (not generic 0x05), set 0x20, id 0x51, payload 01."
+            value: [0xAA, 0x02, 0x01, 0x00, 0xA0, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x07, 0x20, 0x51, 0x01, 0x33, 0x7A]
+            verification: "reported"
+          v2_r511_dc_12v_output_off:
+            description: "DELTA Pro R511 only: switch the 12 V car-socket output off at destination 0x07, payload 00."
+            value: [0xAA, 0x02, 0x01, 0x00, 0xA0, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x07, 0x20, 0x51, 0x00, 0xF2, 0xBA]
             verification: "reported"
           v2_usb_output_on:
             description: "V2: switch the USB outputs on (address 0x02, set 0x20, id 0x22, payload 01). On a DELTA 2 this is the panel's USB/DC button."
@@ -414,16 +474,40 @@ services:
                 description: "CRC-16/ARC over bytes 0..n-3, low byte first; encoder-filled, never a control."
             verification: "reported"
           v3_ac_output_on:
-            description: "V3: switch the AC output on. Settings write (address 0x02, set 0xFE, id 0x11, version 0x13) whose protobuf payload is field 76 = true."
+            description: "V3 RIVER 3 / DELTA 3 class units, not DELTA Pro 3: switch AC on with a settings write (destination 0x02, set 0xFE, id 0x11, version 0x13) whose protobuf payload is generic field 76 = true."
             value: [0xAA, 0x13, 0x03, 0x00, 0x43, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x02, 0x01, 0x01, 0xFE, 0x11, 0xE0, 0x04, 0x01, 0x32, 0x42]
             advanced: true
             advanced_reason: "Energises the unit's mains AC sockets. Anything plugged in starts, and the sockets become live. Recover by sending v3_ac_output_off or pressing the AC button on the front panel."
             verification: "reported"
           v3_ac_output_off:
-            description: "V3: switch the AC output off (field 76 = false)."
+            description: "V3 RIVER 3 / DELTA 3 class units, not DELTA Pro 3: switch AC off with generic field 76 = false."
             value: [0xAA, 0x13, 0x03, 0x00, 0x43, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x02, 0x01, 0x01, 0xFE, 0x11, 0xE0, 0x04, 0x00, 0xF3, 0x82]
             advanced: true
             advanced_reason: "Cuts mains power to every AC load plugged into the unit. Recover by sending v3_ac_output_on or pressing the AC button on the front panel."
+            verification: "reported"
+          v3_delta_pro_3_ac_high_voltage_on:
+            description: "DELTA Pro 3 only: switch the high-voltage AC outlet bank on with bank-specific field 15 = true; do not substitute generic field 76."
+            value: [0xAA, 0x13, 0x02, 0x00, 0x56, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x02, 0x01, 0x01, 0xFE, 0x11, 0x78, 0x01, 0xCC, 0x52]
+            advanced: true
+            advanced_reason: "Energises the DELTA Pro 3 high-voltage mains outlet bank. Recover by sending v3_delta_pro_3_ac_high_voltage_off or pressing the AC button on the front panel."
+            verification: "reported"
+          v3_delta_pro_3_ac_high_voltage_off:
+            description: "DELTA Pro 3 only: switch the high-voltage AC outlet bank off with bank-specific field 15 = false."
+            value: [0xAA, 0x13, 0x02, 0x00, 0x56, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x02, 0x01, 0x01, 0xFE, 0x11, 0x78, 0x00, 0x0D, 0x92]
+            advanced: true
+            advanced_reason: "Cuts mains power to the DELTA Pro 3 high-voltage outlet bank. Recover by sending v3_delta_pro_3_ac_high_voltage_on or pressing the AC button on the front panel."
+            verification: "reported"
+          v3_delta_pro_3_ac_low_voltage_on:
+            description: "DELTA Pro 3 only: switch the low-voltage AC outlet bank on with bank-specific field 16 = true; do not substitute generic field 76."
+            value: [0xAA, 0x13, 0x03, 0x00, 0x43, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x02, 0x01, 0x01, 0xFE, 0x11, 0x80, 0x01, 0x01, 0x31, 0x0C]
+            advanced: true
+            advanced_reason: "Energises the DELTA Pro 3 low-voltage mains outlet bank. Recover by sending v3_delta_pro_3_ac_low_voltage_off or pressing the AC button on the front panel."
+            verification: "reported"
+          v3_delta_pro_3_ac_low_voltage_off:
+            description: "DELTA Pro 3 only: switch the low-voltage AC outlet bank off with bank-specific field 16 = false."
+            value: [0xAA, 0x13, 0x03, 0x00, 0x43, 0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x02, 0x01, 0x01, 0xFE, 0x11, 0x80, 0x01, 0x00, 0xF0, 0xCC]
+            advanced: true
+            advanced_reason: "Cuts mains power to the DELTA Pro 3 low-voltage outlet bank. Recover by sending v3_delta_pro_3_ac_low_voltage_on or pressing the AC button on the front panel."
             verification: "reported"
           v3_dc_12v_output_on:
             description: "V3: switch the 12 V car-socket output on (field 18 = true)."
@@ -589,8 +673,10 @@ local_access:
   summary: "Phone-direct BLE with the owner's user ID: telemetry, AC/DC/USB switching and charge limits, fully offline."
   covers:
     - "Battery percentage, input/output power, per-port power"
-    - "AC, 12 V DC and USB output switching"
-    - "Charge and discharge limits"
+    - "RIVER 2 / DELTA 2 AC switching at destination 0x05; DELTA Pro AC switching separately at 0x04"
+    - "RIVER 3 / DELTA 3 AC switching through generic field 76; DELTA Pro 3 high-/low-voltage banks separately through fields 15 / 16"
+    - "12 V DC switching at destination 0x05, except R511 at 0x07; V3 12 V switching through field 18"
+    - "USB output switching and charge/discharge limits on the documented V2/V3 routes"
   not_covered:
     - "Binding a new unit to an account, and the one-time user ID lookup"
     - "Firmware updates"
@@ -620,13 +706,14 @@ protocol_details:
       addresses:
         0x02: "Power-distribution board: V3 settings writes and status reports; V2 USB switch and main heartbeat."
         0x03: "Battery management (V2 charge limits, battery heartbeats)."
-        0x04: "Inverter (V2 inverter heartbeat)."
-        0x05: "MPPT/DC board (V2 AC switch, 12 V switch, AC charging power)."
+        0x04: "Inverter: V2 inverter heartbeat and DELTA Pro AC switch (not the generic V2 AC route)."
+        0x05: "MPPT/DC board: RIVER 2 / DELTA 2 V2 AC switch, 12 V switch except R511, and AC charging power."
+        0x07: "R511 MPPT/DC destination, including its 12 V switch and heartbeat."
         0x0B: "Destination of the time-sync protobuf."
         0x20: "Client, as the source of V3 settings writes."
         0x21: "Client, as the source of everything else."
-        0x32: "Auth endpoint on DELTA Pro units (serials DC…, R511, Z0…)."
-        0x35: "Auth and link endpoint on every other unit."
+        0x32: "Auth endpoint on DELTA Pro units (DC…, R511 and Z1 serial prefixes)."
+        0x35: "Auth and link endpoint on every other covered unit."
     crc8:
       name: "CRC-8/SMBUS"
       polynomial: "0x07"
@@ -659,18 +746,35 @@ protocol_details:
       gy: "23a628553168947d59dcc912042351377ac5fb32"
       n: "0100000000000000000001f4c8f927aed3ca752257"
       point_encoding: "Raw X || Y, each 20 bytes big-endian (40 bytes), no 04 prefix."
+      private_scalar_validation: "Require an integer in 1..n-1 before multiplication; reject zero, n and larger values."
+      peer_point_validation: "Require exactly 40 bytes, X and Y each in 0..p-1, and y² = x³ + ax + b mod p. Reject an off-curve point, the point at infinity, and a shared result at infinity before deriving keys. Raw X || Y has no infinity encoding; do not accept a shortened, prefixed or all-zero substitute."
     steps:
-      - "Generate an ephemeral secp160r1 key pair. Send outer type 0 with body 01 00 || public key (42 bytes)."
-      - "The unit answers outer type 0 with body 01 | status | curve code | its public key. Clients read the key size from the curve code (1 → 52 bytes, 2 → 56, otherwise 40) but only secp160r1 (40 bytes) is implemented anywhere. The values of status and curve code that units send are not recorded in the sources."
-      - "Shared secret = X coordinate of (own private × unit public), 20 bytes big-endian. IV = MD5(all 20 bytes). Temporary key = first 16 bytes."
+      - "Generate an ephemeral secp160r1 key pair only after private_scalar_validation passes. Send outer type 0 with body 01 00 || public key (42 bytes)."
+      - "The unit answers outer type 0 with body 01 | status | curve code | its public key. Select secp160r1 only and apply peer_point_validation before using the key. Other curve-code sizes (52 or 56 bytes) are not implemented and must not be truncated to 40 bytes. The values of status and curve code that units send are not recorded in the sources."
+      - "After validating the peer point, shared secret = X coordinate of (own private × unit public), 20 bytes big-endian; reject the point at infinity. IV = MD5(all 20 bytes). Temporary key = first 16 bytes."
       - "Send outer type 0 with body 02. The unit answers outer type 0 with body 02 || AES-128-CBC(temporary key, IV) of a 16-byte random srand and a 2-byte seed (32 ciphertext bytes, PKCS#7)."
-      - "Session key = MD5(16 key-table bytes at offset seed[0] × 16 + ((seed[1] − 1) mod 256) × 256 || srand). The IV stays MD5(shared secret) for the whole session."
+      - "Validate seed and table bounds under key_table.validation before reading. Session key = MD5(key_table[offset .. offset+16) || srand), where offset = seed[0] × 16 + (seed[1] − 1) × 256. The IV stays MD5(shared secret) for the whole session."
       - "Every later frame: inner packet, PKCS#7, AES-128-CBC under the session key and IV, restarting from the IV for every frame (no chaining across frames), inside an outer type-1 frame. On receive, decrypt only whole 16-byte blocks."
-      - "Send auth_status_request, then authenticate. The reply to authenticate (src = auth address, set 0x35, id 0x86) carries the result code. ha-ef-ble also treats the first data packet as success when no reply comes."
+      - "Select delta_pro_auth_status_request / delta_pro_authenticate for DELTA Pro serials, v3_auth_status_request / v3_authenticate for payload-v3 rows, otherwise v2_auth_status_request / v2_authenticate. The reply to authenticate (src = selected auth address, set 0x35, id 0x86) carries the result code. ha-ef-ble also treats the first data packet as success when no reply comes."
     key_table:
       size_bytes: 65280
       shape: "255 rows of 256 bytes; seed[1] picks the row (1-255) and seed[0] (0-15) picks a 16-byte slot in it."
+      validation:
+        seed_length_bytes: 2
+        seed_0_range: [0, 15]
+        seed_1_range: [1, 255]
+        offset: "seed[0] × 16 + (seed[1] − 1) × 256; no modulo or wraparound."
+        bounds: "Require a 65,280-byte table and offset + 16 <= 65280 before reading. Reject seed[0] > 15 or seed[1] = 0 rather than wrapping to row 255."
       origin: "A fixed constant embedded in the vendor app's native library, the same for every unit and user. Open clients ship a copy as base64. It is a vendor asset: this spec does not reproduce it, and the test vectors use one invented 16-byte entry instead."
+    authentication:
+      token: "ASCII uppercase hex MD5(user_id ASCII || serial ASCII), exactly 32 bytes. The serial is the exact 16-character value from manufacturer data."
+      inputs:
+        user_id: {source: "credential:user_id", encoding: "decimal ASCII"}
+        serial: {source: "advertisement serial", length_bytes: 16, encoding: "ASCII"}
+      packets:
+        v2: {version: 0x02, destination: 0x35, dsrc_ddst: "absent", status_command: "v2_auth_status_request", auth_command: "v2_authenticate", scope: "V2 rows except DELTA Pro"}
+        v3: {version: 0x03, destination: 0x35, dsrc_ddst: "01 01", status_command: "v3_auth_status_request", auth_command: "v3_authenticate", scope: "V3 rows"}
+        delta_pro: {version: 0x02, destination: 0x32, dsrc_ddst: "absent", status_command: "delta_pro_auth_status_request", auth_command: "delta_pro_authenticate", scope: "Every DELTA Pro serial-prefix row"}
     auth_result_codes:
       0: "Success."
       1: "Account token needs refreshing in the vendor app."
@@ -701,6 +805,15 @@ protocol_details:
     status_byte: "ha-ef-ble reads bit 7 as an 'active' flag. npike/ha-ecoflow-ble reads the whole byte as battery percent. Both may be right if the low seven bits are the percentage; that is a hypothesis."
     capability_flags: "bit 0 encrypted, bit 1 supports verification, bit 2 verified, bits 3-5 encryption type (protocol_details.session.encryption_types)."
     example_address: "00:00:5e:00:53:3c"
+  serial_match: "A row matches when the serial starts with its exact prefix; prefixes are two to four characters. If rows ever overlap, choose the longest matching prefix, never a fixed first-four lookup."
+  variant_serial_prefixes:
+    "RIVER 2 family (V2 binary)": ["R601", "R603", "R611", "R613", "R621", "R623"]
+    "DELTA 2 family (V2 binary)": ["R331", "R335", "R351", "R354", "R701"]
+    "DELTA Pro (V2, auth address 0x32)": ["DCA", "DCC", "DCE", "DCF", "DCG", "DCJ", "DCK", "DCS", "DCT", "DCU", "Z1", "R511"]
+    "RIVER 3 family (V3 protobuf)": ["R651", "R653", "R654", "R655", "R631", "R634", "R635"]
+    "DELTA 3 family (V3 protobuf)": ["P231", "P321", "P322", "P351", "D3N1", "D3M1", "D751", "D511", "PR11", "PR12", "PR21", "D361", "D365"]
+    "DELTA Pro 3 (V3 protobuf)": ["MR51", "MR54"]
+    "DELTA Pro Ultra (V3 protobuf, own messages)": ["Y711"]
   serial_prefixes:
     - {prefix: "R601", model: "RIVER 2", payload: "v2"}
     - {prefix: "R603", model: "RIVER 2", payload: "v2"}
@@ -716,9 +829,17 @@ protocol_details:
     - {prefix: "D361", model: "DELTA 3 1500", payload: "v2"}
     - {prefix: "D365", model: "DELTA 3 1500", payload: "v2"}
     - {prefix: "DCA", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
+    - {prefix: "DCC", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
+    - {prefix: "DCE", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
     - {prefix: "DCF", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
+    - {prefix: "DCG", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
     - {prefix: "DCJ", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
-    - {prefix: "R511", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
+    - {prefix: "DCK", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
+    - {prefix: "DCS", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
+    - {prefix: "DCT", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
+    - {prefix: "DCU", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
+    - {prefix: "Z1", model: "DELTA Pro", payload: "v2", auth_address: 0x32}
+    - {prefix: "R511", model: "DELTA Pro", payload: "v2", auth_address: 0x32, dc_12v_destination: 0x07}
     - {prefix: "R651", model: "RIVER 3 (245 Wh)", payload: "v3"}
     - {prefix: "R653", model: "RIVER 3 (230 Wh)", payload: "v3"}
     - {prefix: "R654", model: "RIVER 3 UPS (230 Wh)", payload: "v3"}
@@ -735,40 +856,68 @@ protocol_details:
     - {prefix: "D751", model: "DELTA 3 Ultra", payload: "v3"}
     - {prefix: "D511", model: "DELTA 3 Ultra Plus", payload: "v3"}
     - {prefix: "PR11", model: "DELTA 3 1000 Air", payload: "v3"}
+    - {prefix: "PR12", model: "DELTA 3 1000 Air (10 ms UPS)", payload: "v3"}
     - {prefix: "PR21", model: "DELTA 3 2000 Air", payload: "v3"}
     - {prefix: "MR51", model: "DELTA Pro 3", payload: "v3"}
     - {prefix: "MR54", model: "DELTA Pro 3", payload: "v3"}
     - {prefix: "Y711", model: "DELTA Pro Ultra", payload: "v3"}
   serial_prefix_notes: >
-    From ha-ef-ble's device modules and its model table. The DELTA Pro rows
-    are a sample; its module also lists DCC, DCE, DCG, DCK, DCS, DCT, DCU and
-    Z1. The same transport serves EcoFlow's other BLE products (Smart Home
-    Panel 2 HD31, Smart Home Panel 3 HR6x, PowerStream HW51, STREAM BK…,
-    WAVE 2 KT21, WAVE 3 AC71, Smart Generator, PowerPulse C…, alternator
-    charger F37x), which are out of scope here. First-generation RIVER and
-    DELTA units (two-letter prefixes such as R7, D5, DA) use an older V1
-    protocol nobody has documented for BLE.
+    From ha-ef-ble's device modules and its model table. These rows are the
+    complete set for the covered variants. An omitted auth_address means 0x35;
+    an omitted dc_12v_destination means 0x05. The same transport serves
+    EcoFlow's other BLE products (Smart Home Panel 2 HD31, Smart Home Panel 3
+    HR6x, PowerStream HW51, STREAM BK…, WAVE 2 KT21, WAVE 3 AC71, Smart
+    Generator, PowerPulse C…, alternator charger F37x), which are out of scope
+    here. First-generation RIVER and DELTA units (two-letter prefixes such as
+    R7, D5, DA) use an older V1 protocol nobody has documented for BLE.
   command_index:
-    auth_status_request: {version: 0x03, src: 0x21, dst: 0x35, cmd_set: 0x35, cmd_id: 0x89, payload_hex: ""}
-    authenticate:
+    v2_auth_status_request: {version: 0x02, src: 0x21, dst: 0x35, cmd_set: 0x35, cmd_id: 0x89, payload_hex: "", payload: "v2", exclude_models: ["DELTA Pro (V2, auth address 0x32)"]}
+    v2_authenticate:
+      version: 0x02
+      src: 0x21
+      dst: 0x35
+      cmd_set: 0x35
+      cmd_id: 0x86
+      payload: "v2"
+      exclude_models: ["DELTA Pro (V2, auth address 0x32)"]
+      example: {user_id: "1234500000000000001", serial: "R331ZZ0000000001", auth_token: "3938373133423335314230423934434531363843323833324331364643324433", payload_hex: "3938373133423335314230423934434531363843323833324331364643324433"}
+    v3_auth_status_request: {version: 0x03, src: 0x21, dst: 0x35, cmd_set: 0x35, cmd_id: 0x89, payload_hex: "", payload: "v3"}
+    v3_authenticate:
       version: 0x03
       src: 0x21
       dst: 0x35
       cmd_set: 0x35
       cmd_id: 0x86
-      example:
-        auth_token: "3938373133423335314230423934434531363843323833324331364643324433"
-        payload_hex: "3938373133423335314230423934434531363843323833324331364643324433"
-    v2_ac_output_on: {version: 0x02, src: 0x21, dst: 0x05, cmd_set: 0x20, cmd_id: 0x42, payload_hex: "01ffffffffffff"}
-    v2_ac_output_off: {version: 0x02, src: 0x21, dst: 0x05, cmd_set: 0x20, cmd_id: 0x42, payload_hex: "00ffffffffffff"}
-    v2_dc_12v_output_on: {version: 0x02, src: 0x21, dst: 0x05, cmd_set: 0x20, cmd_id: 0x51, payload_hex: "01"}
-    v2_dc_12v_output_off: {version: 0x02, src: 0x21, dst: 0x05, cmd_set: 0x20, cmd_id: 0x51, payload_hex: "00"}
+      payload: "v3"
+      example: {user_id: "1234500000000000001", serial: "R651ZZ0000000003", auth_token: "3243304432374246413339374137464442303131383530413344313032374434", payload_hex: "3243304432374246413339374137464442303131383530413344313032374434"}
+    delta_pro_auth_status_request: {version: 0x02, src: 0x21, dst: 0x32, cmd_set: 0x35, cmd_id: 0x89, payload_hex: "", payload: "v2", models: ["DELTA Pro (V2, auth address 0x32)"]}
+    delta_pro_authenticate:
+      version: 0x02
+      src: 0x21
+      dst: 0x32
+      cmd_set: 0x35
+      cmd_id: 0x86
+      payload: "v2"
+      models: ["DELTA Pro (V2, auth address 0x32)"]
+      example: {user_id: "1234500000000000001", serial: "DCAZZ00000000001", auth_token: "3630323132433836393339363937334137343830414634463632303832333738", payload_hex: "3630323132433836393339363937334137343830414634463632303832333738"}
+    v2_ac_output_on: {version: 0x02, src: 0x21, dst: 0x05, cmd_set: 0x20, cmd_id: 0x42, payload_hex: "01ffffffffffff", models: ["RIVER 2 family (V2 binary)", "DELTA 2 family (V2 binary)"]}
+    v2_ac_output_off: {version: 0x02, src: 0x21, dst: 0x05, cmd_set: 0x20, cmd_id: 0x42, payload_hex: "00ffffffffffff", models: ["RIVER 2 family (V2 binary)", "DELTA 2 family (V2 binary)"]}
+    v2_delta_pro_ac_output_on: {version: 0x02, src: 0x21, dst: 0x04, cmd_set: 0x20, cmd_id: 0x42, payload_hex: "01ffffffffffff", models: ["DELTA Pro (V2, auth address 0x32)"]}
+    v2_delta_pro_ac_output_off: {version: 0x02, src: 0x21, dst: 0x04, cmd_set: 0x20, cmd_id: 0x42, payload_hex: "00ffffffffffff", models: ["DELTA Pro (V2, auth address 0x32)"]}
+    v2_dc_12v_output_on: {version: 0x02, src: 0x21, dst: 0x05, cmd_set: 0x20, cmd_id: 0x51, payload_hex: "01", models: ["RIVER 2 family (V2 binary)", "DELTA 2 family (V2 binary)", "DELTA Pro (V2, auth address 0x32)"], exclude_serial_prefixes: ["R511"]}
+    v2_dc_12v_output_off: {version: 0x02, src: 0x21, dst: 0x05, cmd_set: 0x20, cmd_id: 0x51, payload_hex: "00", models: ["RIVER 2 family (V2 binary)", "DELTA 2 family (V2 binary)", "DELTA Pro (V2, auth address 0x32)"], exclude_serial_prefixes: ["R511"]}
+    v2_r511_dc_12v_output_on: {version: 0x02, src: 0x21, dst: 0x07, cmd_set: 0x20, cmd_id: 0x51, payload_hex: "01", serial_prefixes: ["R511"]}
+    v2_r511_dc_12v_output_off: {version: 0x02, src: 0x21, dst: 0x07, cmd_set: 0x20, cmd_id: 0x51, payload_hex: "00", serial_prefixes: ["R511"]}
     v2_usb_output_on: {version: 0x02, src: 0x21, dst: 0x02, cmd_set: 0x20, cmd_id: 0x22, payload_hex: "01"}
     v2_usb_output_off: {version: 0x02, src: 0x21, dst: 0x02, cmd_set: 0x20, cmd_id: 0x22, payload_hex: "00"}
     v2_set_max_charge_soc: {version: 0x02, src: 0x21, dst: 0x03, cmd_set: 0x20, cmd_id: 0x31, example: {percent: 90, payload_hex: "5a"}}
     v2_set_min_discharge_soc: {version: 0x02, src: 0x21, dst: 0x03, cmd_set: 0x20, cmd_id: 0x33, example: {percent: 10, payload_hex: "0a"}}
-    v3_ac_output_on: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "e00401", v3_field: "ac_output", v3_value: 1}
-    v3_ac_output_off: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "e00400", v3_field: "ac_output", v3_value: 0}
+    v3_ac_output_on: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "e00401", v3_field: "ac_output", v3_value: 1, models: ["RIVER 3 family (V3 protobuf)", "DELTA 3 family (V3 protobuf)"], exclude_serial_prefixes: ["D361", "D365"]}
+    v3_ac_output_off: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "e00400", v3_field: "ac_output", v3_value: 0, models: ["RIVER 3 family (V3 protobuf)", "DELTA 3 family (V3 protobuf)"], exclude_serial_prefixes: ["D361", "D365"]}
+    v3_delta_pro_3_ac_high_voltage_on: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "7801", v3_field: "ac_output_high_voltage", v3_value: 1, models: ["DELTA Pro 3 (V3 protobuf)"]}
+    v3_delta_pro_3_ac_high_voltage_off: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "7800", v3_field: "ac_output_high_voltage", v3_value: 0, models: ["DELTA Pro 3 (V3 protobuf)"]}
+    v3_delta_pro_3_ac_low_voltage_on: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "800101", v3_field: "ac_output_low_voltage", v3_value: 1, models: ["DELTA Pro 3 (V3 protobuf)"]}
+    v3_delta_pro_3_ac_low_voltage_off: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "800100", v3_field: "ac_output_low_voltage", v3_value: 0, models: ["DELTA Pro 3 (V3 protobuf)"]}
     v3_dc_12v_output_on: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "900101", v3_field: "dc_12v_output", v3_value: 1}
     v3_dc_12v_output_off: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "900100", v3_field: "dc_12v_output", v3_value: 0}
     v3_usb_output_on: {version: 0x13, src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, payload_hex: "980101", v3_field: "usb_output", v3_value: 1}
@@ -779,7 +928,7 @@ protocol_details:
   v3_protobuf:
     status_route: {src: 0x02, cmd_set: 0xFE, cmd_id: 0x15}
     settings_route: {src: 0x20, dst: 0x02, cmd_set: 0xFE, cmd_id: 0x11, version: 0x13}
-    agreement: "The field numbers below are identical in the RIVER 3, DELTA 3 and DELTA Pro 3 message definitions the reviewed clients use. The DELTA Pro Ultra uses different messages."
+    agreement: "The shared status fields below agree across RIVER 3, DELTA 3 and DELTA Pro 3. Generic config field 76 applies only to RIVER 3 / DELTA 3; DELTA Pro 3 uses bank-specific fields 15 and 16 instead. DELTA Pro Ultra uses different messages."
     status_report:
       input_power_total: {number: 3, type: "float", unit: "W"}
       output_power_total: {number: 4, type: "float", unit: "W"}
@@ -804,9 +953,19 @@ protocol_details:
       max_charge_soc: {number: 33, type: "uint32"}
       min_discharge_soc: {number: 34, type: "uint32"}
       ac_charge_power_limit: {number: 54, type: "uint32", note: "Watts. Values above 127 need a multi-byte varint, so no fixed template is given."}
-      ac_output: {number: 76, type: "bool"}
-      ac_output_high_voltage: {number: 15, type: "bool", note: "DELTA Pro 3: the 230/120 V outlets."}
-      ac_output_low_voltage: {number: 16, type: "bool", note: "DELTA Pro 3: the low-voltage outlet bank."}
+      ac_output: {number: 76, type: "bool", models: "RIVER 3 / DELTA 3 V3 rows, not DELTA Pro 3"}
+      ac_output_high_voltage: {number: 15, type: "bool", models: "DELTA Pro 3 only", note: "The high-voltage outlet bank."}
+      ac_output_low_voltage: {number: 16, type: "bool", models: "DELTA Pro 3 only", note: "The low-voltage outlet bank."}
+    decoder:
+      unknown_fields: "Skip every unknown field after validating its complete wire value; do not reject a report merely because a field number is unknown."
+      wire_types:
+        0: "Read one bounded varint, then retain it only if the field number is known."
+        1: "Require and skip exactly 8 bytes (fixed64)."
+        2: "Read a bounded length varint, require length <= remaining bytes, then skip exactly length bytes."
+        5: "Require 4 bytes; decode a known float field or skip an unknown fixed32 field."
+      rejected_wire_types: [3, 4, 6, 7]
+      varint_limit: "At most 10 bytes and at most an unsigned 64-bit value for keys, values and lengths; reject overlong, overflowing or unterminated encodings."
+      truncation: "Reject a truncated key, value, fixed32/fixed64, length or length-delimited body rather than slicing a short value or reading the next report."
     write_reply: "The unit confirms a settings write with a packet on the same command set; the reviewed clients do not parse it and rely on the next status report."
   v2_binary:
     byte_order: "Little-endian throughout."
@@ -886,15 +1045,33 @@ protocol_details:
       invented_table_entry_hex: "4c6f72656d497073756d44756d6d7921"
       device_reply_frame_hex: "5a5a0001230002b884d859c6eda6b6c231c186f027dcba7bfdd9ae685a84c2ae40ed357fd9258a67be"
       session_key_hex: "063c2417ff2528a938c4abdd0999941f"
-    auth:
+    auth_v2:
       user_id: "1234500000000000001"
       serial: "R331ZZ0000000001"
+      version: 0x02
+      destination: 0x35
       token_ascii: "98713B351B0B94CE168C2832C16FC2D3"
+      auth_status_packet_hex: "aa020000b50d00000000000021353589c584"
+      auth_packet_hex: "aa0220001b0d0000000000002135358639383731334233353142304239344345313638433238333243313646433244330c88"
+    auth_v3:
+      user_id: "1234500000000000001"
+      serial: "R651ZZ0000000003"
+      version: 0x03
+      destination: 0x35
+      token_ascii: "2C0D27BFA397A7FDB011850A3D1027D4"
       auth_status_packet_hex: "aa030000de0d00000000000021350101358930e4"
-      auth_packet_hex: "aa032000700d0000000000002135010135863938373133423335314230423934434531363843323833324331364643324433093a"
-      auth_frame_hex: "5a5a100142002e9d1650da2e8a12663b672c92d3fec48b736f220b56217aa15b6f3b449b566eb8300b83094b90634a93275254bd0f62008f576363c3cbe0b5a2de3672b88d0de4a6"
+      auth_packet_hex: "aa032000700d000000000000213501013586324330443237424641333937413746444230313138353041334431303237443400e5"
+      auth_frame_hex: "5a5a100142002e9d1650da2e8a12663b672c92d3fec44834c9260fe7423906d68fe350de4ff004e9268235006f8cabc64269a45f7015a13edc6876d60d74123c6ca1460252329f7c"
       auth_reply_packet_hex: "aa030100cb0d00000000000035210101358600326e"
       auth_reply_note: "Product byte 0D in the reply is illustrative."
+    auth_delta_pro:
+      user_id: "1234500000000000001"
+      serial: "DCAZZ00000000001"
+      version: 0x02
+      destination: 0x32
+      token_ascii: "60212C869396973A7480AF4F62082378"
+      auth_status_packet_hex: "aa020000b50d000000000000213235897445"
+      auth_packet_hex: "aa0220001b0d000000000000213235863630323132433836393339363937334137343830414634463632303832333738ca3f"
     v3_ac_on_frame:
       frame_hex: "5a5a10012200f782371748b4861b34bf94607eea405d6e4ac747e01a0b984d40b955f99f5906f0a9"
     v3_status:
@@ -910,6 +1087,12 @@ protocol_details:
         dc_12v_output_state: 0
         max_charge_soc: 90
         min_discharge_soc: 10
+    protobuf_unknown_fields:
+      payload_hex: "a1060102030405060708aa0603deadbeb0069601bd06aabbccdd88025a1d00805443"
+      skipped_fields: [100, 101, 102, 103]
+      expected_varint: {field: 33, value: 90}
+      expected_float: {field: 3, value: 212.5}
+      note: "Unknown fixed64, length-delimited, varint and fixed32 fields precede known values."
     v2_heartbeat:
       packet_hex: "aa022900a60d000000000000022120020000000000000000000000000000397b002c01000000000001000000000000000000000000000000006d93"
       expected:
@@ -922,8 +1105,8 @@ protocol_details:
       serial: "R601ZZ0000000002"
       key_hex: "ea3cdd03aa1078f4343f30ab8bcd97fc"
       iv_hex: "dc6055dea31af65703ed3235ae8d954c"
-      frame_hex: "aa030000defade9e873607441501c1a50521e72b3d"
-      note: "auth_status_request under encryption type 1: 5 clear bytes, then 16 encrypted."
+      frame_hex: "aa020000b50afa674f26e781686002f7dfe114641a"
+      note: "V2 auth_status_request under encryption type 1: 5 clear bytes, then 16 encrypted."
     advertisement:
       payload_hex: "13523635315a5a30303030303030303033400100000039"
       serial: "R651ZZ0000000003"

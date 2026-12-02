@@ -177,6 +177,18 @@ def answer_challenge(key: bytes, frame: bytes, phone_random: bytes) -> tuple[byt
     return reply, watch_random
 
 
+def validate_authentication_result(frame: bytes) -> int:
+    if len(frame) < 3:
+        raise ValueError("truncated authentication result")
+    if frame[1] != 0x02:
+        raise ValueError("not an authentication result")
+    result = frame[2]
+    if result != 0:
+        meaning = DETAILS["result_codes"].get(result, "unknown")
+        raise ValueError(f"authentication failed with result {result}: {meaning}")
+    return result
+
+
 def file_iv(phone_random: bytes, watch_random: bytes) -> bytes:
     iv = bytearray(16)
     iv[2:8] = phone_random[:6]
@@ -320,8 +332,12 @@ def test_handshake_frames_rebuild_from_the_stated_rule():
     assert recovered == watch
     assert reply.hex() == v["auth_reply_hex"]
     assert len(reply) == 19
+    loose_challenge = b"\x02" + challenge[1:]
+    loose_reply, loose_random = answer_challenge(KEY, loose_challenge, phone)
+    assert loose_random == watch
+    assert loose_reply == reply
     result = h(v["result_success_hex"])
-    assert result[1] == 0x02 and DETAILS["result_codes"][result[2]] == "success"
+    assert validate_authentication_result(result) == 0
     assert file_iv(phone, watch).hex() == v["file_iv_hex"]
 
 
@@ -568,10 +584,15 @@ def test_handshake_failures_are_rejected():
         answer_challenge(KEY, challenge[:1] + b"\x02" + challenge[2:], phone)
     with pytest.raises(ValueError, match="wrong key"):
         answer_challenge(KEY, challenge, bytes(8))
-    for code, meaning in DETAILS["result_codes"].items():
-        result = bytes([0x03, 0x02, code])
-        assert result[1] == 0x02
-        assert (meaning == "success") == (code == 0)
+    for code in range(1, 256):
+        with pytest.raises(ValueError, match=f"result {code}"):
+            validate_authentication_result(bytes([0x03, 0x02, code]))
+    for truncated in (b"", b"\x03", b"\x03\x02"):
+        with pytest.raises(ValueError, match="truncated authentication result"):
+            validate_authentication_result(truncated)
+    with pytest.raises(ValueError, match="not an authentication result"):
+        validate_authentication_result(b"\x03\x01\x00")
+    assert validate_authentication_result(b"\x02\x02\x00trailing") == 0
 
 
 def test_file_replies_are_rejected_when_truncated_misrouted_or_failed():

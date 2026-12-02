@@ -66,8 +66,11 @@ exporter. The export contains:
   **device type**.
 
 The spec treats these as owner-supplied values: `credential:mesh_name`,
-`credential:mesh_password` and `credential:node_address`. Run the export
-again after adding or replacing a device. Nothing afterwards needs the cloud.
+`credential:mesh_password`, `credential:ble_address`, `credential:device_type`
+and `credential:node_address`. The BLE address selects the connected entry node
+and supplies its packet nonce; device type selects the controls it can offer.
+Run the export again after adding or replacing a device. Nothing afterwards
+needs the cloud.
 
 ### When the export is no longer possible
 
@@ -182,7 +185,9 @@ in clear. Let the nonce be `N = A[0:3] ‖ D[0:5]`. Decrypt bytes 7 onward with
 `TE(SK, 00 ‖ N)`. To check the MAC, compute `TE(SK, N ‖ len)` with
 `len = len(D) − 7`, XOR it with the plaintext, and encrypt again. The first
 two bytes must equal `D[5:7]`. The AwoX client checks this; the Cync clients
-do not.
+do not. A client implementing this spec **must** verify it before accepting
+the packet or changing consumer state. Drop a mismatch without interpreting
+its opcode or either status record; merely logging the mismatch is not enough.
 
 **Status report, opcode `0xdc`**: two 4-byte records at bytes 10–13 and
 14–17.

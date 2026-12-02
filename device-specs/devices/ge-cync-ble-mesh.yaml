@@ -157,6 +157,12 @@ device:
           mesh_password:
             user_entered: true
             notes: "ASCII, at most 16 bytes, zero-padded to 16. Use it exactly as the export prints it (the decimal digits as text). Treat it as a secret: with the name it opens every light on the mesh."
+          ble_address:
+            user_entered: true
+            notes: "Per device: its six-octet BLE address from the export. Selects the node to connect to and, reversed, supplies packet_crypto.address_bytes for that connection."
+          device_type:
+            user_entered: true
+            notes: "Per device: the export's numeric device type. Resolve capabilities through protocol_details.device_types before offering controls."
           node_address:
             user_entered: true
             notes: "Per device: its 16-bit mesh address (1-255 in every export seen). The destination of every command aimed at that device."
@@ -218,6 +224,8 @@ device:
       issued_to_client:
         - "mesh_name (from the owner's export)"
         - "mesh_password (from the owner's export)"
+        - "ble_address, per device (from the owner's export; connected-node nonce input)"
+        - "device_type, per device (from the owner's export; capability selection)"
         - "node_address, per device (from the owner's export)"
       notes: >
         WHEN THE EXPORT IS NO LONGER POSSIBLE (the account is lost, the cloud
@@ -305,15 +313,16 @@ services:
         notes: >
           Encrypted 20-byte packets from the mesh: bytes 0-2 sequence, 3-4
           source mesh address (little-endian), 5-6 MAC, 7-19 ciphertext.
-          Decrypt per protocol_details.packet_crypto.notification; the
-          plaintext is opcode (byte 7), vendor 11 02 (bytes 8-9), parameters
-          (bytes 10-19). The enum value aes-128-ctr is the nearest the
+          Decrypt per protocol_details.packet_crypto.notification and require
+          its MAC check before accepting the plaintext or updating state; drop
+          mismatches. The plaintext is opcode (byte 7), vendor 11 02 (bytes
+          8-9), parameters (bytes 10-19). The enum value aes-128-ctr is the nearest the
           schema offers: the real scheme is a Telink CCM-like construction
           over byte-reversed AES-128 (see schema gaps).
         format_match:
           offset: 7
           value: 0xdc
-          notes: "Applies to the DECRYPTED packet only. Opcode 0xdc, the mesh status report; layout in payload_formats.Status_Report_DC."
+          notes: "Applies only after decryption AND notification-MAC verification; never match ciphertext or an unverified plaintext. Opcode 0xdc layout is payload_formats.Status_Report_DC."
         format:
           - {offset: 10, length: 1, name: "record1_node", type: "uint8", notes: "Mesh address (low byte) of the first device in this report."}
           - {offset: 11, length: 1, name: "record1_online", type: "uint8", notes: "0 means the record is empty or the device is offline; skip it."}
@@ -486,7 +495,8 @@ payload_formats:
       - {index: 10, name: "parameters", description: "10 bytes."}
     parse_rules:
       - "cync2mqtt ignores notifications shorter than 19 bytes."
-      - "Decrypt bytes 7 to the end with the keystream built from the connected node's address, bytes 0-2 and bytes 3-4."
+      - "Decrypt bytes 7 to the end with the keystream built from the connected node's credential:ble_address, bytes 0-2 and bytes 3-4."
+      - "Verify packet_crypto.notification.mac_check before interpreting the opcode or updating any consumer state. Drop the whole packet on mismatch; do not pass it to Status_Report_DC or the characteristic format decoder."
   Status_Report_DC:
     description: "Opcode 0xdc: up to two device records of 4 bytes each, at bytes 10-13 and 14-17."
     fields:
@@ -528,9 +538,9 @@ protocol_details:
     reply_bytes_9_16: "Present in the reply; no open client checks them. Telink's scheme suggests a device-side proof; unverified."
     session_key: "SK = TE(np, R_c || R_d)"
   packet_crypto:
-    address_bytes: >
-      A = the six bytes of the CONNECTED node's BLE address, least-significant
-      first (aa:bb:cc:dd:ee:ff gives ff ee dd cc bb aa).
+    address_bytes:
+      source: "credential:ble_address"
+      rule: "A = the six bytes of the CONNECTED node's BLE address, least-significant first (aa:bb:cc:dd:ee:ff gives ff ee dd cc bb aa). Use the connected entry node's credential, not the command destination's address."
     command:
       auth_block: "A[0:4] || 01 || P[0:3] || 0f || 00 x 7   (0x0f = 15, the encrypted length)"
       mac: "T = TE(SK, auth_block); T[0:15] ^= P[5:20]; M = TE(SK, T); P[3:5] = M[0:2]"
@@ -545,7 +555,10 @@ protocol_details:
         T = TE(SK, N || len || 00 x 7) with len = len(D) - 7 (13 for a
         20-byte packet); T[0:len] ^= plaintext[7:]; M = TE(SK, T); expect
         M[0:2] == D[5:7]. The AwoX client checks this and drops mismatches;
-        the Cync clients do not check. A client may check and log.
+        the Cync clients do not check. A conforming client MUST verify this
+        MAC before accepting the packet or any of its status into consumer
+        state. On mismatch, drop the whole notification without parsing its
+        opcode or records; logging a mismatch is not a substitute for dropping it.
     sequence: >
       Bytes 0-2 of every command. Open clients keep a 16-bit counter starting
       at a random value, write it low byte first into bytes 0-1, leave byte 2
@@ -671,9 +684,9 @@ entities:
       One entity per exported device, addressed by its node_address. Offer
       only the controls its exported device type supports
       (protocol_details.device_types): plugs and plain switches get on/off
-      only. State comes from decrypted 0xdc records whose node byte matches
-      (payload_formats.Status_Report_DC), not from a plain read; level 0
-      means off.
+      only. State comes from notification-MAC-verified decrypted 0xdc records
+      whose node byte matches (payload_formats.Status_Report_DC), never from a
+      plain read or an unverified packet; level 0 means off.
 
 local_access:
   status: "native"

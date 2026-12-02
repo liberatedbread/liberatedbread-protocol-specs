@@ -616,10 +616,18 @@ protocol_details:
     algorithm: "AES-128 single block under the 16-byte watch key. The clients call CBC with an all-zero IV on one 16-byte block, which is identical to ECB."
     steps:
       - "Phone generates phone_random (8 random bytes) and writes 02 01 01 || phone_random to 3dda0005."
-      - "Watch notifies on 3dda0005 a frame whose byte 1 is 01. Bytes 4-19 are C = AES-encrypt(key, watch_random || phone_random). The clients read nothing else from bytes 0, 2 or 3."
+      - "Watch notifies on 3dda0005 a frame whose byte 1 is 01. Bytes 4-19 are C = AES-encrypt(key, watch_random || phone_random). The clients read nothing else from bytes 0, 2 or 3. Keep that loose inbound framing: byte 0 = 0x02 is valid, and no 02… prefix check may be added."
       - "Decrypt C. The first 8 bytes are watch_random. The last 8 MUST equal phone_random. Hybridge rejects a mismatch as a wrong key, while Gadgetbridge does not check."
       - "Write 02 02 01 || AES-encrypt(key, phone_random || watch_random) to 3dda0005 (the halves swapped)."
-      - "Watch notifies a frame with byte 1 = 02 and byte 2 = result code. 0 is success. Keep phone_random and watch_random for this session's file IV."
+      - "Watch notifies a frame with byte 1 = 02 and byte 2 = result code. Require at least 3 bytes, byte 1 = 0x02 and byte 2 = 0 before accepting authentication; reject every nonzero value 0x01-0xff. Byte 0 and any trailing bytes stay uninterpreted. Keep phone_random and watch_random for this session's file IV."
+    result_validation:
+      min_length: 3
+      type_offset: 1
+      type_value: 0x02
+      result_offset: 2
+      success_value: 0
+      nonzero_results: "Reject every value 0x01-0xff, including values not listed in result_codes."
+      framing: "Do not inspect byte 0; accept trailing bytes. Challenge parsing likewise requires only byte 1 = 0x01 and the ciphertext at bytes 4-19, so byte 0 = 0x02 remains valid."
     failure: "A non-zero result, a missing reply or a phone-random mismatch means a wrong or stale key. Do not retry in a loop; ask the owner for the current key."
   encrypted_files:
     cipher: "AES-128-CTR, key = watch key, no padding, 128-bit big-endian counter block."

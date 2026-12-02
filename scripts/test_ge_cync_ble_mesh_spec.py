@@ -158,6 +158,11 @@ def decrypt_notification(sk, mac, wire):
     return wire[0:7] + body, check[0:2] == wire[5:7]
 
 
+def accept_notification(sk, mac, wire):
+    plain, mac_ok = decrypt_notification(sk, mac, wire)
+    return plain if mac_ok else None
+
+
 def plain_command(sequence, inner):
     packet = bytearray(20)
     packet[0:3] = sequence.to_bytes(3, "little")
@@ -280,18 +285,22 @@ def test_nonce_uses_the_connected_node_address():
 
 def test_notification_decrypts_and_its_mac_checks():
     vector = VECTORS["notification_dc"]
-    plain, mac_ok = decrypt_notification(
+    plain = accept_notification(
         session_key(), VECTORS["connected_mac"], bytes.fromhex(vector["wire_hex"])
     )
+    assert plain is not None
     assert plain.hex() == vector["plain_hex"]
-    assert mac_ok
 
 
-def test_tampered_notification_fails_the_mac_check():
+def test_tampered_notification_is_dropped_before_status_acceptance():
     wire = bytearray.fromhex(VECTORS["notification_dc"]["wire_hex"])
     wire[12] ^= 0x01
     _, mac_ok = decrypt_notification(session_key(), VECTORS["connected_mac"], bytes(wire))
     assert not mac_ok
+    assert accept_notification(session_key(), VECTORS["connected_mac"], bytes(wire)) is None
+    mac_check = DETAILS["packet_crypto"]["notification"]["mac_check"]
+    assert "MUST verify" in mac_check
+    assert "without parsing" in mac_check
 
 
 def parse_dc(plain):
@@ -387,11 +396,24 @@ def test_status_fields():
 
 
 def test_credentials_are_owner_supplied():
+    expected = {"mesh_name", "mesh_password", "ble_address", "device_type", "node_address"}
     issued = SPEC["device"]["setup"]["methods"][0]["issues_credentials"]
-    assert set(issued) == {"mesh_name", "mesh_password", "node_address"}
+    assert set(issued) == expected
     assert all(c["user_entered"] for c in issued.values())
+    issued_to_client = SPEC["device"]["setup"]["credentials"]["issued_to_client"]
+    assert all(any(name in entry for entry in issued_to_client) for name in expected)
     assert "credential:mesh_name" in DETAILS["login"]["inputs"]
     assert "credential:mesh_password" in DETAILS["login"]["inputs"]
+
+    address = DETAILS["packet_crypto"]["address_bytes"]
+    assert address["source"] == "credential:ble_address"
+    credential_store = {"ble_address": VECTORS["connected_mac"]}
+    connected_mac = credential_store[address["source"].removeprefix("credential:")]
+    assert address_bytes(connected_mac).hex() == "2a53005e0000"
+    wire = bytes.fromhex(VECTORS["notification_dc"]["wire_hex"])
+    assert accept_notification(session_key(), connected_mac, wire) is not None
+    wrong_node = connected_mac[:-1] + "b"
+    assert accept_notification(session_key(), wrong_node, wire) is None
 
 
 def test_addressing_values():
