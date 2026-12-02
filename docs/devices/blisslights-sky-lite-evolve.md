@@ -13,10 +13,11 @@ LAN protocol—not the legacy Telink GATT session.
 
 The machine-readable spec is
 `device-specs/devices/blisslights-sky-lite-evolve.yaml`. It adds only an exact
-product discovery rule and product-specific datapoint contract, referencing the
-existing generic Tuya transport rather than duplicating its framing or session
-cryptography. This repository ships no protocol-3.5 session handler or owner
-credential store, so integration remains `identify_only`.
+product discovery rule and product-specific datapoint contract. The in-repository
+`tuya-generic-device` spec is **discovery-only** and has no control surface;
+the verified external **tinytuya/tuya-local** implementations are the protocol
+3.5 transport/session references. This repository ships no protocol-3.5 session
+handler or owner credential store, so integration remains `identify_only`.
 
 Third-party tuya-local contributors supplied live DP mappings and report all
 functions working with **protocol 3.5**. Those reports are not project hardware
@@ -87,8 +88,9 @@ re-pairing; do not use a guessed reset as connection troubleshooting.
 
 ## Discovery and identity
 
-Listen for the ordinary Tuya UDP 6667 discovery response. Decrypt it with the
-existing generic Tuya implementation and require:
+Listen for the ordinary Tuya UDP 6667 discovery response. Use the
+discovery-only `tuya-generic-device` contract for platform discovery and
+fallback selection, then require:
 
 ```text
 json:productKey == "jteg9ktrhbxtiicz"
@@ -131,10 +133,12 @@ semantics are not invented.
 
 ## Local and firmware boundaries
 
-The pinned tuya-local implementation is the executable reference. This spec
-does not restate Tuya discovery keys, 0x55aa framing, protocol-3.5 negotiation,
-or DP query/set mechanics; those belong to the existing generic Tuya protocol
-implementation. Owner inputs remain device ID, local key and LAN IP/hostname.
+The in-repository generic Tuya spec is used only for its discovery contract.
+The pinned **tuya-local** implementation, together with **tinytuya**, is the
+verified external reference for 0x55aa control framing, protocol-3.5 session
+negotiation and DP query/set mechanics. This spec restates none of those
+transport algorithms. Owner inputs remain device ID, local key and LAN
+IP/hostname.
 
 No model-specific firmware image, safe target selection, rollback or recovery
 path is established. This spec declares **no firmware upload or OTA action**.

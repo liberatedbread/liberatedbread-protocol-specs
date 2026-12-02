@@ -26,6 +26,11 @@ EVOLVE = yaml.safe_load(
         encoding="utf-8"
     )
 )
+TUYA_GENERIC = yaml.safe_load(
+    (ROOT / "device-specs" / "devices" / "tuya-generic-device.yaml").read_text(
+        encoding="utf-8"
+    )
+)
 DETAILS = LEGACY["protocol_details"]
 VECTORS = DETAILS["test_vectors"]
 
@@ -483,7 +488,70 @@ def test_evolve_negative_dp_vectors() -> None:
             assert vector["wire_base64"] not in theme_options
 
 
-def test_evolve_is_exact_product_and_reuses_generic_tuya_transport() -> None:
+def _matches_product_key(method: dict, product_key: str) -> bool:
+    for condition in method.get("response_match", []):
+        assert condition["source"] == "json:productKey"
+        assert condition["match"] == "exact"
+        if product_key != condition["value"]:
+            return False
+    return True
+
+
+def _select_tuya_discovery_spec(product_key: str, port: int = 6667) -> str:
+    matches = []
+    for spec_id, document in (
+        ("blisslights-sky-lite-evolve", EVOLVE),
+        ("tuya-generic-device", TUYA_GENERIC),
+    ):
+        for entry in document["device"]["discovery"]["methods"]:
+            if entry["type"] != "udp_broadcast":
+                continue
+            method = entry["udp_broadcast"]
+            if method["port"] == port and _matches_product_key(method, product_key):
+                matches.append((spec_id, method.get("platform_fallback", False)))
+    exact = [spec_id for spec_id, fallback in matches if not fallback]
+    if exact:
+        assert len(exact) == 1
+        return exact[0]
+    fallback = [spec_id for spec_id, is_fallback in matches if is_fallback]
+    assert len(fallback) == 1
+    return fallback[0]
+
+
+def test_generic_tuya_udp_methods_are_platform_fallbacks() -> None:
+    methods = {
+        entry["udp_broadcast"]["port"]: entry["udp_broadcast"]
+        for entry in TUYA_GENERIC["device"]["discovery"]["methods"]
+        if entry["type"] == "udp_broadcast"
+    }
+    assert methods[6666]["platform_fallback"] is True
+    assert methods[6667]["platform_fallback"] is True
+
+
+def test_exact_product_key_selects_evolve_and_other_keys_reach_generic() -> None:
+    assert _select_tuya_discovery_spec("jteg9ktrhbxtiicz") == "blisslights-sky-lite-evolve"
+    assert _select_tuya_discovery_spec("okyhahmixunjmbca") == "tuya-generic-device"
+    assert _select_tuya_discovery_spec("not-an-evolve-product") == "tuya-generic-device"
+
+
+def test_legacy_provisioning_assigns_client_and_owner_steps() -> None:
+    method = next(
+        entry
+        for entry in LEGACY["device"]["setup"]["methods"]
+        if entry["type"] == "ble_provisioning"
+    )
+    mesh_index = next(
+        index
+        for index, step in enumerate(method["steps"])
+        if "replace the factory/old mesh record" in step["action"]
+    )
+    assert method["steps"][mesh_index]["actor"] == "client"
+    credential_step = method["steps"][mesh_index + 1]
+    assert "Export or record" in credential_step["action"]
+    assert credential_step["actor"] == "user"
+
+
+def test_evolve_is_exact_product_and_scopes_tuya_references() -> None:
     assert EVOLVE["device"]["integration"] == "identify_only"
     assert "commands" not in EVOLVE and "entities" not in EVOLVE
     assert len(EVOLVE["device"]["variants"]) == 1
@@ -499,7 +567,12 @@ def test_evolve_is_exact_product_and_reuses_generic_tuya_transport() -> None:
     ]
     transport = EVOLVE["protocol_details"]["tuya_transport"]
     assert transport["reference_spec"] == "tuya-generic-device"
+    assert transport["reference_scope"] == "discovery_only"
+    assert transport["external_transport_references"] == ["tinytuya", "tuya-local"]
     assert transport["protocol_version"] == "3.5"
+    exclusivity = EVOLVE["device"]["pairing"]["exclusivity"]
+    assert exclusivity["single_connection"] == "unknown"
+    assert exclusivity["recovery"].startswith("Close BlissHome")
     assert {dp["id"] for dp in EVOLVE["protocol_details"]["datapoints"]} == {
         20,
         52,
