@@ -107,10 +107,10 @@ def validate_configuration(payload: dict, expected_model: str) -> dict:
 
 
 def route_firmware(payload: dict, model: str, monitor: dict) -> str:
-    if model == "surface":
+    if "omni" in payload or model == "surface":
         backplate = payload.get("surface-mount")
         if not isinstance(backplate, dict) or not isinstance(backplate.get("eth_fw_version"), str):
-            raise ValueError("Surface route needs surface-mount.eth_fw_version")
+            raise ValueError("nested route needs surface-mount.eth_fw_version")
         return backplate["eth_fw_version"]
     firmware = monitor.get("fw_version")
     if not isinstance(firmware, str):
@@ -162,6 +162,8 @@ def read_validated_configuration(
             failures.append(f"{path}: HTTP {error.code}")
             continue
         monitor = validate_configuration(payload, model)
+        if model in {"element", "r2"}:
+            return payload, monitor, path
         actual_firmware = route_firmware(payload, model, monitor)
         if path != configuration_path(model, actual_firmware):
             raise ValueError("configuration firmware does not agree with its path")
@@ -319,6 +321,36 @@ def test_legacy_omni_falls_back_only_after_404_and_stays_unauthenticated():
 
     assert selected_path == OLD_CONFIG_PATH
     assert monitor["fw_version"] == "1.3.0"
+    assert_no_auth_requests(server)
+    assert [request["path"] for request in server.requests] == [NEW_CONFIG_PATH, OLD_CONFIG_PATH]
+
+
+def test_element_without_fw_version_uses_fixed_config_path():
+    fixture = load_fixture("element")
+    del fixture["config"]["fw_version"]
+    with fake_awair(fixture) as (base_url, server):
+        payload, monitor, selected_path = read_validated_configuration(base_url, "element")
+
+    assert selected_path == OLD_CONFIG_PATH
+    assert payload == fixture["config"]
+    assert "fw_version" not in monitor
+    assert_no_auth_requests(server)
+    assert [request["path"] for request in server.requests] == [OLD_CONFIG_PATH]
+
+
+@pytest.mark.parametrize("model", ["surface", "omni"])
+def test_nested_backplate_version_selects_legacy_path(model):
+    fixture = load_fixture("backplate")
+    fixture["firmware"] = "1.0.0"
+    fixture["config_path"] = OLD_CONFIG_PATH
+    fixture["config"]["surface-mount"]["eth_fw_version"] = "1.0.0"
+    assert fixture["config"]["omni"]["fw_version"] == "1.3.1"
+    with fake_awair(fixture) as (base_url, server):
+        _, monitor, selected_path = read_validated_configuration(base_url, model)
+
+    assert selected_path == OLD_CONFIG_PATH
+    assert route_firmware(fixture["config"], model, monitor) == "1.0.0"
+    assert monitor["fw_version"] == "1.3.1"
     assert_no_auth_requests(server)
     assert [request["path"] for request in server.requests] == [NEW_CONFIG_PATH, OLD_CONFIG_PATH]
 
