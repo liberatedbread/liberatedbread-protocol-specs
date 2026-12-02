@@ -642,6 +642,75 @@ def test_group_bitmap_derivation_is_fail_closed():
             derive_tank_group(invalid)
 
 
+def run_capability_exchange(responses: list[bytes | Exception], calls: list[int]):
+    """Exercise only the documented 0x20 -> 0x25 EntryNotFound fallback."""
+    def send(opcode: int) -> bytes:
+        calls.append(opcode)
+        response = responses[len(calls) - 1]
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    response = parse_frame(send(0x20))
+    assert response["op_group"] == 0xDF and response["op_code"] == 0x20
+    try:
+        return decode_capability_response(response["payload"], wide=True)
+    except FsciStatusError as error:
+        if error.status != 255:
+            raise
+
+    response = parse_frame(send(0x25))
+    assert response["op_group"] == 0xDF and response["op_code"] == 0x25
+    return decode_capability_response(response["payload"], wide=False)
+
+
+def test_capability_exchange_retries_only_entry_not_found(details):
+    def response(opcode: int, message_id: int, payload: bytes) -> bytes:
+        return build_frame(0xDF, opcode, message_id, b"\x00\x00", payload)
+
+    entry_not_found = response(0x20, 1, b"\xff")
+    narrow_success = response(
+        0x25,
+        2,
+        bytes.fromhex(
+            details["attribute_codec"]["response_vectors"]["capability_narrow"]["payload_hex"]
+        ),
+    )
+    calls = []
+    decoded = run_capability_exchange([entry_not_found, narrow_success], calls)
+    assert calls == [0x20, 0x25]
+    assert decoded == details["attribute_codec"]["response_vectors"]["capability_narrow"]["expected"]
+
+    calls = []
+    with pytest.raises(FsciStatusError) as fallback_failure:
+        run_capability_exchange([entry_not_found, response(0x25, 2, b"\x07")], calls)
+    assert fallback_failure.value.status == 7
+    assert calls == [0x20, 0x25]
+
+    calls = []
+    with pytest.raises(FsciStatusError) as unsupported:
+        run_capability_exchange([response(0x20, 1, b"\x07")], calls)
+    assert unsupported.value.status == 7
+    assert calls == [0x20]
+
+    calls = []
+    with pytest.raises(TimeoutError):
+        run_capability_exchange([TimeoutError("no response")], calls)
+    assert calls == [0x20]
+
+    bad_crc = bytearray(entry_not_found)
+    bad_crc[-1] ^= 0x01
+    calls = []
+    with pytest.raises(ValueError, match="CRC"):
+        run_capability_exchange([bytes(bad_crc)], calls)
+    assert calls == [0x20]
+
+    calls = []
+    with pytest.raises(ValueError, match="header"):
+        run_capability_exchange([response(0x20, 1, bytes.fromhex("00 04 00"))], calls)
+    assert calls == [0x20]
+
+
 def test_thread_peer_filter_rejects_zero_serial_and_malformed_entries(details):
     vector = details["attribute_codec"]["peer_decoding"]["synthetic_vector"]
     prefix = bytes.fromhex(vector["prefix_hex"])
@@ -650,9 +719,23 @@ def test_thread_peer_filter_rejects_zero_serial_and_malformed_entries(details):
     assert zero_serial != bytes(28)
     assert zero_serial[8:14] != bytes(6)
     assert zero_serial[14:28] == b"00000000000000"
-    invalid_serial = valid[:14] + b"\x01" + valid[15:]
-    entries = [zero_serial, bytes(28), valid[:-1], invalid_serial, valid, valid]
-    peers = decode_thread_peers(prefix, entries)
+
+    embedded_nul = bytearray(valid)
+    embedded_nul[18] = 0
+    negative_entries = {
+        "zero serial sentinel with nonzero metadata": zero_serial,
+        "all-zero entry": bytes(28),
+        "short entry": valid[:-1],
+        "overlong entry": valid + b"\x00",
+        "control-character serial": valid[:14] + b"\x01" + valid[15:],
+        "high-byte non-ASCII serial": valid[:14] + b"\x80" + valid[15:],
+        "embedded NUL serial": bytes(embedded_nul),
+        "all-NUL serial with nonzero metadata": zero_serial[:14] + bytes(14),
+    }
+    for name, entry in negative_entries.items():
+        assert decode_thread_peers(prefix, [entry]) == [], name
+
+    peers = decode_thread_peers(prefix, [*negative_entries.values(), valid, valid])
     assert peers == [
         {
             "serial": vector["expected"]["serial"],
@@ -660,9 +743,11 @@ def test_thread_peer_filter_rejects_zero_serial_and_malformed_entries(details):
             "age_ms": vector["expected"]["age_ms"],
             "address": bytes.fromhex(vector["expected"]["address_hex"]),
         }
-    ]
+    ], "only the first instance of the valid duplicate serial survives"
     with pytest.raises(ValueError, match="prefix"):
         decode_thread_peers(prefix[:-1], [valid])
+    with pytest.raises(ValueError, match="prefix"):
+        decode_thread_peers(prefix + b"\x00", [valid])
 
 
 def test_relay_content_and_empty_proxy_error_vectors(details):
