@@ -284,3 +284,7 @@ def test_only_invented_identifiers(spec):
         assert mac.startswith("00:00:5e:00:53:") or mac == "ff:ff:ff:ff:ff:ff", mac
     for vector in spec["protocol_details"]["bgh_udp"]["test_vectors"]["frames"]:
         assert bytes.fromhex(vector["hex"])[1:7] == UNIT_MAC
+
+
+def test_async_climate_state_requires_identify_only(spec):
+    assert spec["device"]["integration"] == "identify_only"

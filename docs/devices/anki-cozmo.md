@@ -1,6 +1,6 @@
 # Anki / Digital Dream Labs Cozmo Robot
 
-> **Status**: Research (transport and core messages transcribed from pycozmo; untested against hardware)
+> **Status**: Identify-only documentary spec (dedicated selective-repeat ARQ session handler required; untested against hardware)
 > **Protocol**: WiFi (robot-hosted access point; binary UDP on port 5551 with selective-repeat ARQ)
 > **Manufacturer**: Anki (assets later Digital Dream Labs)
 > **Manufacturer Status**: Shutdown (Anki closed in 2019; the app now comes from Digital Dream Labs)
@@ -165,7 +165,7 @@ rebooted robots or sent them back to factory firmware.
 | 0x36 | SetLiftHeight | f32 height mm (32–92), f32 max speed, f32 accel, f32 duration, u8 action id |
 | 0x37 | SetHeadAngle | f32 angle rad (−25° to 44.5°), f32 max speed, f32 accel, f32 duration, u8 action id |
 | 0x3B | StopAllMotors | — |
-| 0x60 | EnableStopOnCliff | bool |
+| 0x60 | EnableStopOnCliff | `01` enable (ordinary); `00` disable (separate `advanced` command) |
 | 0x97 | DisplayImage | u16 length + run-length-encoded 128×32 image (structure only) |
 | 0x8E / 0x8F | OutputAudio / OutputSilence | 744 u-law samples / — |
 | 0x64 | SetRobotVolume | u16 0–65535 |
@@ -174,7 +174,10 @@ rebooted robots or sent them back to factory firmware.
 **Safety**: the treads keep turning until the next drive command or
 `StopAllMotors`. Cozmo usually sits on a table, and it will drive off the edge
 unless cliff stop is on or the client watches the `CLIFF_DETECTED` flag. The
-spec marks the drive and spin commands `advanced`.
+spec marks drive, spin, all four head/lift motion commands, and cliff-stop
+disable `advanced`. Head/lift reasons cover end-stop and pinch risk and name
+`stop_all_motors` as recovery. Cliff-stop enable and `stop_all_motors` itself
+remain non-advanced.
 
 **Face and speaker**: the 128×64 OLED is used as a 128×32 image, because
 alternate rows are interleaved to limit burn-in. Images use a column-wise

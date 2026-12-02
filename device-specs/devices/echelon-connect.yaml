@@ -33,6 +33,7 @@ device:
   transport: "ble-gatt"
   category: "fitness"
   type: "exercise-bike-and-treadmill-telemetry"
+  integration: "identify_only"
   notes: >
     Echelon is an active company still selling Connect bikes, Stride
     treadmills and rowers; it is listed as active for that reason. The
@@ -82,32 +83,31 @@ device:
 
   identification:
     local_name_prefixes: ["ECH", "STRIDE"]
-    service_uuids:
-      - "0bf669f0-45f2-11e7-9598-0800200c9a66"
     notes: >
-      Echelon machines advertise service 0bf669f0-45f2-11e7-9598-0800200c9a66
-      (Gymnasticon scans for it; QZ lists it as a fitness-machine service)
-      and connect on 0bf669f1-…. Require that service together with a name:
-      the bare prefix ECH also matches unrelated machines such as Rogue's
-      ECHO_BIKE_ units. Test the more specific names first, as QZ does:
-      ECH-EC-SPT is the stair climber (out of scope); ECH-STRIDE, ECH-UK-,
-      ECH-FR-, ECH-SD-SPT, STRIDE and STRIDE6S- are treadmills; ECH-ROW,
-      ROWSPORT and ROW-S are rowers (out of scope); any other ECH name is a
-      Connect bike. Whether the treadmills also advertise 0bf669f0 is not
-      confirmed by either source.
+      Echelon bikes advertise service 0bf669f0-45f2-11e7-9598-0800200c9a66 and
+      connect on 0bf669f1-…. That service is deliberately NOT an operative
+      matcher: local_name and service_uuids are OR, not AND, so including it
+      would activate this spec for an arbitrary service-only device. Activation
+      is by local name only. Longest-prefix variant selection then excludes
+      ECHO_BIKE (Rogue, not Echelon), STRIDE4, ECH-ROW and ECH-EC-SPT into
+      unsupported variants with no controls; ROWSPORT and ROW-S do not match
+      the top-level name prefixes at all. Supported treadmill prefixes are
+      ECH-STRIDE, ECH-UK-, ECH-FR-, ECH-SD-SPT, STRIDE and STRIDE6S-. Any
+      other ECH name selects Connect bike. Whether the treadmills advertise
+      0bf669f0 is not confirmed by either source.
 
   discovery:
     methods:
       - type: "ble_scan"
         ble:
-          service_uuids:
-            - "0bf669f0-45f2-11e7-9598-0800200c9a66"
           local_name:
             match: "prefix"
             value: "ECH"
         notes: >
-          Bikes. Exclude the treadmill, rower and stair-climber prefixes listed
-          in device.identification before treating an ECH name as a bike.
+          Name-only activation, never name+service (the schema ORs them).
+          Longer unsupported variants claim ECHO_BIKE, ECH-ROW and ECH-EC-SPT
+          before any write; integration identify_only keeps even shared
+          initialization documentary until a dedicated router can gate it.
       - type: "ble_scan"
         ble:
           local_name:
@@ -115,9 +115,9 @@ device:
             value: "STRIDE"
         notes: >
           Stride treadmills that advertise without the ECH- prefix. The
-          ECH-STRIDE, ECH-UK-, ECH-FR- and ECH-SD-SPT names are also
-          treadmills. Stride 4 units (names starting STRIDE4) use a longer
-          initialisation in QZ that this spec does not document.
+          longer unsupported STRIDE4 variant has no entities or executable
+          setup route and must not fall back to the STRIDE treadmill variant.
+          ECH-STRIDE, ECH-UK-, ECH-FR- and ECH-SD-SPT names are treadmills.
     identity:
       stable_keys: ["address"]
       display: "local_name"
@@ -215,16 +215,31 @@ device:
     acknowledge_required: true
 
   variants:
+    - model: "Unsupported Rogue Echo Bike"
+      identification:
+        local_name_prefix: "ECHO_BIKE"
+      notes: "Rogue's ECHO_BIKE is not an Echelon Connect bike. This longer-prefix variant has no entities or setup route; never fall back to Connect bike or run shared initialization."
+    - model: "Unsupported Stride 4"
+      identification:
+        local_name_prefix: "STRIDE4"
+      notes: "Stride 4 needs extra initialization and a different speed report layout. No entities or setup route; never fall back to the STRIDE treadmill variant."
+    - model: "Unsupported Echelon rower"
+      identification:
+        local_name_prefix: "ECH-ROW"
+      notes: "Rowers use a different driver. No entities or setup route. ROWSPORT and ROW-S names do not match the top-level activation prefixes either."
+    - model: "Unsupported Echelon stair climber"
+      identification:
+        local_name_prefix: "ECH-EC-SPT"
+      notes: "The stair climber uses a different driver. No entities or setup route; never fall back to Connect bike."
     - model: "Stride treadmill"
       identification:
         local_name_prefix: "ECH-STRIDE"
       notes: >
-        Speed, incline, heart rate; start/stop. The four variants after this
-        one are the same treadmill under the other names QZ routes to its
-        treadmill driver; variant identification takes one prefix each, so
-        every treadmill entity lists all five. Stride 4 (STRIDE4…) also
-        matches the STRIDE prefix but needs extra initialisation not
-        documented here, and it reports speed in a different frame.
+        Speed, incline, heart rate; start/stop. The four supported variants
+        after this one are the same treadmill under the other names QZ routes
+        to its treadmill driver; variant identification takes one prefix each,
+        so every treadmill entity lists all five. The longer STRIDE4 prefix is
+        deliberately claimed by Unsupported Stride 4 instead.
     - model: "Stride treadmill (ECH-UK)"
       identification:
         local_name_prefix: "ECH-UK-"
@@ -240,19 +255,17 @@ device:
     - model: "Stride treadmill (STRIDE)"
       identification:
         local_name_prefix: "STRIDE"
-      notes: "Same treadmill protocol as the Stride treadmill variant, advertised as STRIDE…. Also covers STRIDE6S- names."
+      notes: "Same treadmill protocol as the Stride treadmill variant, advertised as STRIDE…. Also covers STRIDE6S- names but never STRIDE4, whose longer prefix wins."
     - model: "Connect bike"
       identification:
         local_name_prefix: "ECH"
-        service_uuids:
-          - "0bf669f0-45f2-11e7-9598-0800200c9a66"
       notes: >
-        Any ECH name that matches none of the treadmill, rower or
-        stair-climber prefixes. QZ's compatibility wiki lists EX-3, EX-4s,
-        EX-5/EX-5s and EX-7s with software resistance control, Connect Sport
-        and EX-15 as read-only (manual resistance knob), and EX-8s as not
-        working. No source gives a way to tell motorised from manual
-        resistance over BLE.
+        Any ECH name not claimed by a longer unsupported or treadmill variant.
+        No service-only activation is allowed. QZ's compatibility wiki lists
+        EX-3, EX-4s, EX-5/EX-5s and EX-7s with software resistance control,
+        Connect Sport and EX-15 as read-only (manual resistance knob), and
+        EX-8s as not working. No source gives a way to tell motorised from
+        manual resistance over BLE.
 
 initialization:
   - characteristic: "0bf669f3-45f2-11e7-9598-0800200c9a66"
@@ -523,6 +536,11 @@ protocol_details:
     Firmware released before July 2025 only. From July 2025, Echelon
     firmware makes the machine wait for a server-issued challenge before it
     streams metrics; nothing in this spec applies to such machines.
+  activation:
+    service_only_matches: false
+    variant_selection: "Match the top-level local_name_prefixes first, then choose the variant with the LONGEST matching identification.local_name_prefix. Unsupported variants have no entities and must not fall back to a shorter supported prefix. ROWSPORT and ROW-S have no top-level match."
+    unsupported_variants: ["Unsupported Rogue Echo Bike", "Unsupported Stride 4", "Unsupported Echelon rower", "Unsupported Echelon stair climber"]
+    write_gate: "device.integration is identify_only. Do not run top-level initialization, setup writes, entity commands or notification echoes for any variant until a dedicated ordered router can select a supported variant and gate every write; unsupported variants have no executable route."
   frame_checksum: "sum(all bytes before the last) & 0xff, header 0xf0 included"
   treadmill_echo:
     frame_types: [0xd0, 0xd2, 0xd3]

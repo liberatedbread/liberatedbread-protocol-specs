@@ -1,6 +1,6 @@
 # Coway Airmega Wi-Fi Air Purifiers (Owner-Run Local Server)
 
-> **Status**: Spec Available (unverified)
+> **Status**: Identify-only documentary spec (dedicated fan-as-MQTT-client handler/state mapping required; unverified)
 > **Protocol**: WiFi (JSON over MQTT/TLS, fan-initiated; Bluetooth or hotspot setup)
 > **Manufacturer**: Coway Co., Ltd.
 > **Manufacturer Status**: Active — the cloud (IoCare+) runs, but the Icon S is discontinued and the cloud route has broken repeatedly

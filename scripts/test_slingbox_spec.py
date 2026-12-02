@@ -251,3 +251,7 @@ def test_advanced_commands_explain_themselves(spec):
     for name, cmd in spec["commands"].items():
         if cmd.get("advanced"):
             assert cmd.get("advanced_reason"), name
+
+
+def test_persistent_session_requires_identify_only(spec):
+    assert spec["device"]["integration"] == "identify_only"

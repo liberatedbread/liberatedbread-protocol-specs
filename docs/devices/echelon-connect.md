@@ -1,6 +1,6 @@
 # Echelon Connect bikes and Stride treadmills (pre-July-2025 firmware)
 
-> **Status**: Spec available (derived from open clients; not tested on hardware here)
+> **Status**: Identify-only documentary spec (no variant-safe generic handler/state dispatcher; not tested on hardware here)
 > **Protocol**: BLE (vendor GATT service)
 > **Manufacturer**: Echelon Fitness
 > **Manufacturer Status**: Active
@@ -53,20 +53,24 @@ bonding. Close the vendor app before connecting.
 
 ## Identification
 
-Bikes advertise service `0bf669f0-45f2-11e7-9598-0800200c9a66`. Match on that
-service as well as the name: the bare prefix `ECH` also matches other brands'
-machines (for example `ECHO_BIKE_…`). Check the specific prefixes first, as
-QZ does:
+Bikes advertise service `0bf669f0-45f2-11e7-9598-0800200c9a66`, but that UUID
+is **not** an operative matcher. The schema treats name and service as OR, not
+AND, so a service-only match would select arbitrary unrelated devices. Activation
+uses the local name only, then chooses the longest matching variant prefix:
 
 | Prefix | Machine | Covered |
 |---|---|---|
-| `ECH-EC-SPT` | stair climber | no |
-| `ECH-STRIDE`, `ECH-UK-`, `ECH-FR-`, `ECH-SD-SPT`, `STRIDE`, `STRIDE6S-` | Stride treadmill | yes (except Stride 4) |
-| `ECH-ROW`, `ROWSPORT`, `ROW-S` | rower | no |
+| `ECHO_BIKE` | Rogue Echo Bike (not Echelon) | no — unsupported variant, no controls |
+| `STRIDE4` | Stride 4 | no — unsupported variant, different init/speed layout |
+| `ECH-EC-SPT` | stair climber | no — unsupported variant, no controls |
+| `ECH-ROW`, `ROWSPORT`, `ROW-S` | rower | no — unsupported or no top-level match |
+| `ECH-STRIDE`, `ECH-UK-`, `ECH-FR-`, `ECH-SD-SPT`, `STRIDE`, `STRIDE6S-` | Stride treadmill | yes |
 | any other `ECH…` | Connect bike | yes |
 
-Stride 4 units (`STRIDE4…`) need extra initialisation in QZ that is not
-documented here.
+The unsupported longer-prefix variants never fall back to a supported shorter
+prefix and have no entities or setup route. Because the spec is
+`identify_only`, even its shared initialization and notification echoes remain
+documentary until a dedicated ordered router can gate every write by variant.
 
 ## Protocol Summary
 

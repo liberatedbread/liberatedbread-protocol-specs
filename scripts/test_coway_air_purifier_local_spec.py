@@ -521,6 +521,7 @@ def test_key_facts_are_pinned(spec, details):
     assert device["manufacturer_status"] == "active"
     assert device["testing"]["status"] == "untested"
     assert device["protocol"] == "wifi" and device["transport"] == "mqtts"
+    assert device["integration"] == "identify_only"
     assert "security_advisory" not in device  # prose note only; an advisory would hide the controls
     assert "plain HTTP" in device["notes"]
     roles = details["server_roles"]

@@ -1,6 +1,6 @@
 # BGH Smart Control (Wi-Fi air conditioners and HPA-4911 kit)
 
-> **Status**: Spec available (unverified)
+> **Status**: Identify-only documentary spec (asynchronous climate-state handler required; unverified)
 > **Protocol**: WiFi (binary UDP, commands to port 20910, broadcasts on 20911)
 > **Manufacturer**: BGH (platform by Solidmation)
 > **Manufacturer Status**: Shutdown. The Smart Control cloud and app stopped on 31 December 2025.

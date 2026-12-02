@@ -1,6 +1,6 @@
 # Sling Media Slingbox (Solo, Pro, Pro-HD, 240, 350, 500, M1, M2)
 
-> **Status**: Spec Available (unverified)
+> **Status**: Identify-only documentary spec (dedicated persistent TEA/session handler required; unverified)
 > **Protocol**: LAN (UDP 5004 discovery broadcast; binary control protocol and ASF stream on one TCP port, 5001 or 5201 by default)
 > **Manufacturer**: Sling Media (DISH)
 > **Manufacturer Status**: Shutdown. Sling's servers went offline on 2022-11-09.

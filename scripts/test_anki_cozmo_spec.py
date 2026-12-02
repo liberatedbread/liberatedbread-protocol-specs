@@ -143,6 +143,7 @@ EXPECTED_COMMANDS = {
     "turn_in_place_at_speed": command(0x33, f32(40.0, 80.0) + struct.pack("<h", 1)),
     "stop_all_motors": command(0x3B),
     "enable_stop_on_cliff": command(0x60, b"\x01"),
+    "disable_stop_on_cliff": command(0x60, b"\x00"),
     "move_head": command(0x35, f32(1.0)),
     "set_head_angle": command(0x37, f32(0.5, 10.0, 10.0, 0.0) + b"\x00"),
     "move_lift": command(0x34, f32(-2.0)),
@@ -220,9 +221,21 @@ def test_output_audio_and_firmware_templates_have_the_stated_sizes(commands):
 
 
 def test_motion_commands_are_advanced(commands):
-    for name in ("drive_wheels", "turn_in_place_at_speed"):
-        assert commands[name]["advanced"] is True
-        assert "edge" in commands[name]["advanced_reason"]
+    for name in (
+        "drive_wheels", "turn_in_place_at_speed", "move_head", "set_head_angle",
+        "move_lift", "set_lift_height", "disable_stop_on_cliff",
+    ):
+        assert commands[name]["advanced"] is True, name
+        assert "stop_all_motors" in commands[name]["advanced_reason"], name
+    for name in ("stop_all_motors", "enable_stop_on_cliff"):
+        assert not commands[name].get("advanced", False), name
+    assert commands["enable_stop_on_cliff"]["body"] == "04 02 00 60 01"
+    assert "parameters" not in commands["enable_stop_on_cliff"]
+    assert commands["disable_stop_on_cliff"]["body"] == "04 02 00 60 00"
+
+
+def test_arq_session_requires_identify_only(spec):
+    assert spec["device"]["integration"] == "identify_only"
 
 
 def test_robot_state_layout_offsets_are_packed(cozmo):

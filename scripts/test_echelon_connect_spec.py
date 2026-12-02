@@ -205,15 +205,34 @@ def test_entity_bindings_resolve():
 
 
 TREADMILL_PREFIXES = {"ECH-STRIDE", "ECH-UK-", "ECH-FR-", "ECH-SD-SPT", "STRIDE"}
+ADVERTISED_SERVICE = "0bf669f0-45f2-11e7-9598-0800200c9a66"
+
+
+def _discovery_matches(name, services=()):
+    """Repository BLE matcher semantics: name OR service within each method."""
+    for method in SPEC["device"]["discovery"]["methods"]:
+        ble = method["ble"]
+        matcher = ble.get("local_name") or {}
+        needles = ([matcher["value"]] if matcher.get("value") else []) + matcher.get("values", [])
+        name_hit = any(name.startswith(needle) for needle in needles)
+        service_hit = bool(set(ble.get("service_uuids", [])) & set(services))
+        if name_hit or service_hit:
+            return True
+    return False
 
 
 def _variant_for(name):
-    """Longest matching variant prefix, as a consumer would pick it."""
     hits = [
         v for v in SPEC["device"]["variants"]
         if name.startswith(v["identification"]["local_name_prefix"])
     ]
+    if not hits:
+        return None
     return max(hits, key=lambda v: len(v["identification"]["local_name_prefix"]))["model"]
+
+
+def _entities_for(model):
+    return [entity for entity in SPEC["entities"] if model in entity.get("variants", [])]
 
 
 def test_every_treadmill_name_selects_a_variant_with_the_treadmill_entities():
@@ -230,8 +249,54 @@ def test_every_treadmill_name_selects_a_variant_with_the_treadmill_entities():
             assert scoped >= treadmill_models, entity["name"]
     for name in ("ECH-STRIDE-1A2B", "ECH-UK-0001", "ECH-FR-0001",
                  "ECH-SD-SPT-0001", "STRIDE-0001", "STRIDE6S-0001"):
+        assert _discovery_matches(name)
         assert _variant_for(name) in treadmill_models, name
     assert _variant_for("ECH-0001") == "Connect bike"
+    assert _entities_for("Connect bike")
+
+
+@pytest.mark.parametrize(
+    "name,expected_model",
+    [
+        ("ECHO_BIKE_123", "Unsupported Rogue Echo Bike"),
+        ("STRIDE4-1", "Unsupported Stride 4"),
+        ("ECH-ROW-1", "Unsupported Echelon rower"),
+        ("ECH-EC-SPT-1", "Unsupported Echelon stair climber"),
+    ],
+)
+def test_unsupported_names_never_select_executable_variants(name, expected_model):
+    assert _discovery_matches(name)
+    assert _variant_for(name) == expected_model
+    assert not _entities_for(expected_model)
+
+
+def test_service_only_and_other_rower_names_do_not_activate():
+    assert not _discovery_matches("UNRELATED-123", {ADVERTISED_SERVICE})
+    assert _variant_for("UNRELATED-123") is None
+    for name in ("ROWSPORT-1", "ROW-S-1"):
+        assert not _discovery_matches(name)
+        assert _variant_for(name) is None
+
+
+def test_service_uuid_is_not_an_operative_matcher():
+    assert "service_uuids" not in SPEC["device"]["identification"]
+    for method in SPEC["device"]["discovery"]["methods"]:
+        assert "service_uuids" not in method["ble"]
+    for variant in SPEC["device"]["variants"]:
+        assert "service_uuids" not in variant["identification"]
+
+
+def test_identify_only_gates_writes_until_variant_safe():
+    activation = SPEC["protocol_details"]["activation"]
+    assert SPEC["device"]["integration"] == "identify_only"
+    assert activation["service_only_matches"] is False
+    assert set(activation["unsupported_variants"]) == {
+        "Unsupported Rogue Echo Bike", "Unsupported Stride 4",
+        "Unsupported Echelon rower", "Unsupported Echelon stair climber",
+    }
+    for model in activation["unsupported_variants"]:
+        assert not _entities_for(model)
+
 
 def test_scope_statement_present():
     assert "July 2025" in SPEC["protocol_details"]["scope"]
