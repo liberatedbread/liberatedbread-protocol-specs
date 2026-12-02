@@ -45,13 +45,22 @@ application-layer credential instead:
    connections. Only after a successful reply send identification, limits and
    live-feed requests.
 
+On an **already-paired reconnection** with stored K, `submit_key(K)` is the
+first message and ordinary requests wait for its successful reply. **Fresh
+enrollment is the exception** shown in steps 3–6:
+`start_key_exchange` → reply containing K → `submit_key(K)`. A client does not
+need K before starting the exchange and must not apply the reconnect
+first-message rule to enrollment. After either path, ordinary requests still
+require submit-key result 0.
+
 `submit_key` contains opaque, variable-length key bytes. The 16-byte value in
 the old example came from a software simulator, not a hardware constraint.
 The executable fixed-length template has therefore been withdrawn: a client
 needs the dedicated length-computing protobuf encoding in
 `protocol_details.message_encodings.submit_key`, which calculates both nested
 length varints. A consumer without that encoder must report authorization as
-unencodable, not substitute 16-byte lengths or send other commands first.
+unencodable, not substitute 16-byte lengths or send ordinary requests before
+authorization.
 
 Neither reviewed app initiates Bluetooth bonding in this flow. That does not
 prove that no bond persists, that the BLE link is unencrypted, or that radio

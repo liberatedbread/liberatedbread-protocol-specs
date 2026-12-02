@@ -97,6 +97,46 @@ def test_submit_key_is_documentary_and_has_no_fixed_length_command(
     )
 
 
+def test_enrollment_exception_cannot_be_erased_by_reconnect_rule(spec: dict) -> None:
+    catalogue = spec["protocol_details"]["message_catalogue"]
+    order = catalogue["authorization_order"]
+    assert order["already_paired_reconnect"] == [
+        "submit_key(K)",
+        "submit_key_reply result 0",
+        "ordinary requests",
+    ]
+    assert order["enrollment_exception"] == [
+        "start_key_exchange",
+        "start_key_exchange_reply containing K",
+        "submit_key(K)",
+        "submit_key_reply result 0",
+        "ordinary requests",
+    ]
+    assert order["enrollment_exception"][0] != order["already_paired_reconnect"][0]
+    assert "must not be rejected by the reconnect rule" in order["scope"]
+
+    pairing = catalogue["pairing_and_identity"]
+    assert "enrollment exception" in pairing["120/121"]
+    assert "reply containing K" in pairing["120/121"]
+    assert "only message allowed before authorisation" not in pairing["130/131"]
+    assert "first on already-paired reconnections" in pairing["130/131"]
+
+    device_notes = spec["device"]["notes"]
+    pairing_notes = spec["device"]["pairing"]["notes"]
+    initialization = spec["initialization"][1]["description"]
+    for section in (device_notes, pairing_notes, initialization):
+        assert "enrollment" in section
+        assert "start_key_exchange" in section
+        assert "already-paired reconnect" in section
+    assert "first message on every connection" not in device_notes
+    assert "only message the recovered vendor router" not in pairing_notes
+    assert "accepts nothing else" not in initialization
+
+    unknowns = " ".join(spec["remaining_unknowns"])
+    assert "refuses everything before submit_key" not in unknowns
+    assert "fresh-enrollment start_key_exchange -> reply containing K" in unknowns
+
+
 def test_known_16_byte_vector_is_only_a_special_case(
     spec: dict, submit_key: dict
 ) -> None:

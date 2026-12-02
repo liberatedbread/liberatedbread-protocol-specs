@@ -119,13 +119,17 @@ device:
       1. Subscribe to 700b4325 first; wait about 500 ms (Breville+ does).
       2. On every 700b4325 notification, read 700b4323 and decode one
          envelope. Match replies to requests by handle.
-      3. The first message on every connection must be submit_key with the
-         key this device issued at pairing (device.pairing). It is the only
-         message the recovered vendor router accepts before authorisation.
-         Its variable-length nested protobuf encoding is documentary only
+      3. On an already-paired reconnection, send submit_key with the stored K
+         first; ordinary requests wait for its successful reply. Fresh
+         enrollment is the explicit exception: start_key_exchange -> reply
+         containing K -> submit_key(K). Thus a client does not need K before
+         starting enrollment, and start_key_exchange may precede
+         authorisation to obtain it. After either path, ordinary requests
+         require submit-key result 0. Submit_key's variable-length nested
+         protobuf encoding is documentary only
          (protocol_details.message_encodings.submit_key); a consumer without
          a dedicated length-computing encoder must not fall back to 16-byte
-         templates or send later commands unauthenticated.
+         templates or send ordinary requests unauthenticated.
       4. Use a fresh handle per request. Most replies arrive within 5 s; key
          exchange waits up to 35 s and a button-press request up to 300 s for
          a person (protocol_details.app_behaviour.reply_timeouts_s).
@@ -434,12 +438,15 @@ device:
       menu, and neither reviewed app initiates bonding in this flow. That is
       not evidence about every possible persisted bond, BLE encryption or
       radio-layer secrecy, all of which remain unverified. The recovered
-      authorisation is app-layer: device-issued opaque K, obtained with a
-      physical top-button press and presented directly with submit_key on
-      later connections. Submit-key is the only message the recovered vendor
-      router lets through before authorisation. On UL-listed units (identify's
-      hardware options bit 16) the app additionally asks for a button press
-      before any cook above 85 °C (request_button_press).
+      authorisation is app-layer and uses device-issued opaque K. On an
+      already-paired reconnection, submit_key(K) is first and ordinary
+      requests wait for its successful reply. Fresh enrollment is the
+      exception: start_key_exchange -> reply containing K -> submit_key(K),
+      with the physical top-button press gating issuance of K. Submit_key is
+      therefore not the first message of the enrollment exchange, but ordinary
+      requests still wait for submit-key result 0 in either path. On UL-listed
+      units (identify's hardware options bit 16) the app additionally asks for
+      a button press before any cook above 85 °C (request_button_press).
 
   host_compatibility:
     - stack: android
@@ -480,14 +487,17 @@ initialization:
       each notification means "read 700b4323-9836-4383-a2b2-31a9098d1473
       now". Breville+ waits 500 ms after the CCCD write before sending.
   - description: >-
-      Authorise with a dedicated protobuf encoder: send submit_key carrying
-      the opaque variable-length K this device issued at pairing
-      (protocol_details.message_encodings.submit_key) and wait up to 5 s for
-      a submit-key reply with result 0. The generic declarative command
-      encoder cannot compute its nested length-of-key varints, so no
-      executable submit_key template is declared and no fixed 16-byte
-      fallback is permitted. The recovered vendor router accepts nothing else
-      before this. Then, on a new session, the vendor apps send
+      Choose the authorization path from credential state. On an
+      already-paired reconnection with stored K, send submit_key(K) first and
+      wait up to 5 s for result 0. Fresh enrollment is the exception: send
+      start_key_exchange, read its reply containing K, then send
+      submit_key(K); do not require K before starting the exchange. Both
+      paths use opaque variable-length K and the dedicated nested-length
+      protobuf encoding in protocol_details.message_encodings.submit_key.
+      The generic declarative command encoder cannot compute those varints,
+      so no executable submit_key template is declared and no fixed 16-byte
+      fallback is permitted. Ordinary requests wait for submit-key result 0
+      in either path. Then, on a new session, the vendor apps send
       identify_circulator (to learn API version and hardware options),
       get_limits and begin_live_feed.
 
@@ -1184,6 +1194,22 @@ protocol_details:
       schema. Replies are normally request + 1. The BLE-only column is the
       vendor router's rule; everything else may also travel over the cloud
       WebSocket.
+    authorization_order:
+      already_paired_reconnect:
+        - "submit_key(K)"
+        - "submit_key_reply result 0"
+        - "ordinary requests"
+      enrollment_exception:
+        - "start_key_exchange"
+        - "start_key_exchange_reply containing K"
+        - "submit_key(K)"
+        - "submit_key_reply result 0"
+        - "ordinary requests"
+      scope: >-
+        The first-message rule belongs only to an already-paired
+        reconnection. A fresh enrollment starts with start_key_exchange to
+        obtain K; it must not be rejected by the reconnect rule. Ordinary
+        requests remain gated on submit-key result 0 in both paths.
     basic:
       "14": "no-op"
       "15": "reply: unhandled message"
@@ -1215,9 +1241,9 @@ protocol_details:
       "48/49": "forget Wi-Fi profile / reply"
       "160/161": "disconnect Wi-Fi / reply (BLE only)"
     pairing_and_identity:
-      "120/121": "start key exchange / reply with secret key (BLE only)"
+      "120/121": "enrollment exception: start key exchange / reply containing K (BLE only; permitted before authorisation to obtain K)"
       "125/126": "cancel key exchange / reply"
-      "130/131": "submit key / reply (BLE only; the only message allowed before authorisation)"
+      "130/131": "submit key / reply (BLE only; first on already-paired reconnections and required before ordinary requests; follows the start-key-exchange reply containing K during enrollment)"
       "132/133": "submit cloud bearer token / reply (cloud_path)"
       "150/151": "rename / reply (reply field 2 = the name now set)"
       "152/153": "identify / reply"
@@ -1252,8 +1278,10 @@ protocol_details:
         The generic declarative command encoder cannot compute the nested
         length-of-key varints. A dedicated protobuf encoder is required;
         consumers without one must report submit_key as unencodable rather
-        than substituting the old fixed 16-byte template or sending other
-        commands before authorisation.
+        than substituting the old fixed 16-byte template or sending ordinary
+        requests before authorisation. This does not block the fresh-
+        enrollment start_key_exchange -> reply containing K -> submit_key(K)
+        exception.
       fields:
         envelope_handle: "field 1, fixed32 little-endian"
         envelope_sender: "field 5, empty bytes in the legacy BLE form"
@@ -1553,9 +1581,11 @@ evidence:
     code and is deliberately not cited.
   open_questions: >-
     See remaining_unknowns. The first things to settle with a unit: the real
-    secret-key length, whether submit_key is truly required on current
-    firmware, whether the empty-address envelopes are accepted, and whether
-    the live feed dies without keep-alives.
+    secret-key length, whether an already-paired reconnect submit_key is
+    truly required before ordinary requests on current firmware, whether the
+    empty-address envelopes are accepted, and whether the live feed dies
+    without keep-alives. The fresh-enrollment start_key_exchange -> reply
+    containing K -> submit_key(K) exception is a separate recovered path.
   artifacts:
     - type: "static_analysis"
       artifact: "com.chefsteps.circulator 2.77.5 (versionCode 277050), XAPK/APK"
@@ -1586,7 +1616,7 @@ remaining_unknowns:
   - "Whether factory reset rotates K or merely invalidates setup and re-enables issuance; the old setup is invalidated either way"
   - "Whether the BLE link is encrypted or bonded in either app generation; no app-initiated bonding does not establish radio-layer secrecy"
   - "Whether a particular migrated ChefSteps/Breville account and device retain and accept the same K; hex/base64 compatibility alone does not prove it"
-  - "Whether current firmware really refuses everything before submit_key, and whether the earliest (2016) firmware did (JouleUWP saw no BLE security, but never decoded the traffic)."
+  - "Whether current firmware rejects every ordinary request before an already-paired reconnect submit_key, and whether the earliest (2016) firmware skipped that check (JouleUWP saw no BLE security, but never decoded the traffic); the fresh-enrollment start_key_exchange -> reply containing K -> submit_key(K) exception is separately recovered and is not part of this unknown"
   - "Whether envelopes with empty address fields (the ChefSteps app's BLE form) and with filled ones (Breville+) are both accepted."
   - "Whether a new key exchange invalidates keys issued earlier, and whether the forget-device-pairing request revokes them."
   - "Whether the live feed ends without keep-alives, and after how long."
