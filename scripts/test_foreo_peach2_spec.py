@@ -166,5 +166,10 @@ def test_cooling_table_matches_hardware_and_tsonic_role() -> None:
     assert commands["set_tsonic_level"]["template"] == [0x0A, 0x01, "{level}"]
     assert "not IPL output" in commands["set_tsonic_level"]["description"]
     assert "0B01 still read 02" in commands["set_tsonic_level"]["description"]
-    assert commands["set_removal_mode_pro"]["verification"] == "confirmed"
-    assert commands["set_removal_mode_pro"]["advanced"] is True
+    pro = commands["set_removal_mode_pro"]
+    assert pro["verification"] == "confirmed"
+    assert pro["advanced"] is True
+    assert "read the mode back with get_removal_mode" in pro["description"]
+    assert "Pro persists in the handset after disconnect" in pro["advanced_reason"]
+    assert "level 1 in Pro is not Basic level 1" in pro["advanced_reason"]
+    assert "read the mode back" not in pro["advanced_reason"]

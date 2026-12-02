@@ -599,6 +599,12 @@ def test_ttlock_key_provenance_and_owner_archive_are_not_universal_recipes():
     assert "default" in archive["reduced_client_limits"]
     assert not _all_characteristic_commands(spec)
     assert "commands" not in spec
+    assert "initialization" not in spec
+    assert all(
+        "request" not in step
+        for method in spec["device"]["setup"]["methods"]
+        for step in method.get("steps", [])
+    )
 
 
 def test_yale_group_company_id_is_not_a_matcher():
