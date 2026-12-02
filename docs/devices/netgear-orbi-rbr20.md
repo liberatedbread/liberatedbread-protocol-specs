@@ -54,8 +54,9 @@ Host: <owner-selected-address>
 
 This fingerprint read is **HTTP/80**, separate from the SOAP HTTPS port. Require
 HTTP success and parse nonblank lines as case-sensitive `key=value` records,
-accepting LF or CRLF. Reject HTML/login pages and duplicate keys. Every one of
-these records must be present with an exact whole value:
+accepting CR, LF or CRLF. Reject HTML/login pages and duplicate keys. Empty
+values are permitted on non-required records such as `Region=`, but every one
+of these required records must be present with an exact, nonempty whole value:
 
 ```text
 Firmware=V2.7.6.6
@@ -86,7 +87,7 @@ the router returns at the same address.
 | Bonding | None; the session is not a persistent client bond |
 | Password source | Owner-chosen router admin credential |
 | One client at a time | Unknown |
-| Session recovery | Fresh `SOAPLogin` after 401; no recovery bypass |
+| Session recovery | Fresh `SOAPLogin` after HTTP 401 or SOAP ResponseCode 401; no recovery bypass |
 
 Use HTTPS/443 from the validated `SOAP_HTTPs_Port`. Pin the router certificate
 only after an owner-verified inspection. The reviewed client disabled ordinary
@@ -166,12 +167,17 @@ A reboot clears the volatile session entries and resets uptime. Every
 pre-reboot cookie then requires a fresh administrative login, regardless of
 how unexpired its contents appear.
 
-### Handling HTTP 401
+### Handling HTTP 401 or SOAP ResponseCode 401
+
+Treat either an HTTP 401 status or a SOAP `<ResponseCode>401</ResponseCode>` as
+an authentication failure requiring a fresh login. A SOAP 401 can arrive inside
+an **HTTP 200** response, so checking only the transport status is insufficient.
 
 1. Discard the rejected cached cookie and mark that local session unusable.
 2. Perform normal administrative `SOAPLogin` again with the owner credential.
 3. Store the newly returned `jwt_local` value.
-4. Retry the original request **at most once**. A second 401 stops the flow.
+4. Retry the original request **at most once**. A second HTTP or SOAP 401 in
+   either form stops the flow.
 
 Do not retry in a loop, switch to a different model's login method, or attempt
 password recovery/reset. No such fallback is part of this specification.

@@ -35,7 +35,7 @@ def parse_currentsetting(body: str) -> dict[str, str]:
         if not line.strip():
             continue
         key, separator, value = line.partition("=")
-        if not separator or not key or not value:
+        if not separator or not key:
             raise ValueError("malformed currentsetting record")
         if key in records:
             raise ValueError("duplicate currentsetting key")
@@ -111,17 +111,37 @@ class SessionTable:
         self.entries.clear()
 
 
-class Http401(Exception):
+@dataclass(frozen=True)
+class SoapHttpResponse:
+    http_status: int
+    soap_response_code: str | None = None
+    body: str = ""
+
+
+class AuthenticationFailed(Exception):
     pass
 
 
-def request_with_401_reauthentication(send, reauthenticate) -> str:
-    """One login and one retry, per local_session.reauthentication."""
-    try:
-        return send()
-    except Http401:
-        reauthenticate()
-        return send()
+def requires_reauthentication(response: SoapHttpResponse) -> bool:
+    recovery = SESSION["reauthentication"]
+    return (
+        response.http_status == recovery["trigger_status"]
+        or response.soap_response_code == recovery["trigger_response_code"]
+    )
+
+
+def request_with_401_reauthentication(
+    send, reauthenticate
+) -> SoapHttpResponse:
+    """One login and one retry for either 401 form, then stop."""
+    response = send()
+    if not requires_reauthentication(response):
+        return response
+    reauthenticate()
+    response = send()
+    if requires_reauthentication(response):
+        raise AuthenticationFailed
+    return response
 
 
 def test_exact_scope_and_evidence_boundary():
@@ -148,6 +168,22 @@ def test_spec_fingerprint_example_is_valid_with_lf_and_crlf():
         + "RegionTag=example-region\n"
     )
     assert fingerprint_matches(with_extra_fields)
+
+
+def test_cr_only_fingerprint_allows_empty_nonrequired_region():
+    cr_only = (
+        "Firmware=V2.7.6.6\r"
+        "RegionTag=example-region\r"
+        "Region=\r"
+        "Model=RBR20\r"
+        "InternetConnectionStatus=example-status\r"
+        "SOAPVersion=3.76\r"
+        "LoginMethod=2.0\r"
+        "SOAP_HTTPs_Port=443\r"
+    )
+    assert "\n" not in cr_only
+    assert parse_currentsetting(cr_only)["Region"] == ""
+    assert fingerprint_matches(cr_only)
 
 
 @pytest.mark.parametrize(
@@ -281,10 +317,19 @@ def test_exact_router_session_is_required_not_a_standalone_token():
     assert not table.request(mac, VECTORS["standalone_token"], 101)
     assert not table.request(VECTORS["other_client_mac"], token, 101)
     assert not table.request(mac, token.upper(), 101)
-    assert table.request(mac.lower(), token, 101)
+    opposite_case = mac.lower()
+    assert opposite_case != mac
+    assert table.request(opposite_case, token, 101)
 
 
-def test_401_reauthenticates_once_and_replaces_session():
+@pytest.mark.parametrize(
+    "auth_failure",
+    [
+        SoapHttpResponse(http_status=401),
+        SoapHttpResponse(http_status=200, soap_response_code="401"),
+    ],
+)
+def test_http_and_soap_401_reauthenticates_once_and_replaces_session(auth_failure):
     table = SessionTable()
     mac = VECTORS["client_mac"]
     old_token = VECTORS["minted_token"]
@@ -302,28 +347,42 @@ def test_401_reauthenticates_once_and_replaces_session():
     def send():
         events.append("send")
         if not table.request(mac, state["cookie"], state["uptime"]):
-            raise Http401
-        return "accepted"
+            return auth_failure
+        return SoapHttpResponse(
+            http_status=200,
+            soap_response_code="000",
+            body="accepted",
+        )
 
     state["cookie"] = VECTORS["standalone_token"]
-    assert request_with_401_reauthentication(send, reauthenticate) == "accepted"
+    response = request_with_401_reauthentication(send, reauthenticate)
+    assert response.body == "accepted"
     assert state["logins"] == 1
     assert events == ["send", "login", "send"]
     assert not table.request(mac, old_token, 351)
 
 
-def test_second_401_stops_instead_of_looping_reauthentication():
-    state = {"logins": 0}
+@pytest.mark.parametrize(
+    "auth_failure",
+    [
+        SoapHttpResponse(http_status=401),
+        SoapHttpResponse(http_status=200, soap_response_code="401"),
+    ],
+)
+def test_second_401_stops_instead_of_looping_reauthentication(auth_failure):
+    state = {"logins": 0, "sends": 0}
 
     def reauthenticate():
         state["logins"] += 1
 
     def send():
-        raise Http401
+        state["sends"] += 1
+        return auth_failure
 
-    with pytest.raises(Http401):
+    with pytest.raises(AuthenticationFailed):
         request_with_401_reauthentication(send, reauthenticate)
     assert state["logins"] == 1
+    assert state["sends"] == 2
 
 
 def test_no_recovery_reset_or_token_construction_surface_is_published():
@@ -342,5 +401,6 @@ def test_no_recovery_reset_or_token_construction_surface_is_published():
     assert SESSION["cookie"]["name"] == "jwt_local"
     assert SESSION["acceptance"]["standalone_tokens"]
     assert SESSION["reauthentication"]["trigger_status"] == 401
+    assert SESSION["reauthentication"]["trigger_response_code"] == "401"
     assert SESSION["reauthentication"]["retry_limit"] == 1
     assert SESSION["reboot"]["session_survival"] is False
