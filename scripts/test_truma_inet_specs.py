@@ -83,22 +83,30 @@ def test_inetx_strict_read_excludes_side_effecting_frames():
     assert not strict["hardware_validated"]
 
 
-def build_vehicle_status_request():
+def build_vehicle_status_zero_frame():
     fields = ["0D"] + ["0000"] * 7 + ["00"] * 8
     payload = ":".join(fields) + ":"
     header = f"TRBT:{len(payload.encode('ascii')):04X}:0017:0002:"
     return (header + payload).encode("ascii")
 
 
-def test_legacy_vehicle_status_request_matches_spec_and_command():
-    raw = build_vehicle_status_request()
-    vector = BOX_SPEC["protocol_details"]["trbt"]["test_vectors"]
-    command = characteristic(
+def test_legacy_vehicle_status_zero_frame_is_documentary_only():
+    raw = build_vehicle_status_zero_frame()
+    trbt = BOX_SPEC["protocol_details"]["trbt"]
+    vector = trbt["test_vectors"]
+    write_characteristic = characteristic(
         BOX_SPEC, "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
-    )["commands"]["query_vehicle_status"]
+    )
 
-    assert raw.decode("ascii") == vector["vehicle_status_request"]
-    assert raw == bytes(command["value"])
+    assert raw.decode("ascii") == vector["vehicle_status_zero_frame"]
+    assert "commands" not in write_characteristic
+    assert all(
+        "request" not in step
+        for method in BOX_SPEC["device"]["setup"]["methods"]
+        for step in method["steps"]
+    )
+    assert "documentary only" in trbt["vehicle_status_zero_frame_note"].lower()
+    assert "vehicle-status write" in trbt["vehicle_status_zero_frame_note"]
     assert raw[:20] == b"TRBT:003E:0017:0002:"
     assert len(raw[20:]) == vector["expected"]["payload_bytes"] == 62
     assert len(raw) == vector["expected"]["total_bytes"] == 82

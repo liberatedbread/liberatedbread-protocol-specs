@@ -29,9 +29,10 @@ configuration, pairing changes, SMS/USSD and firmware are not ordinary commands.
 
 No dependable advertised-name prefix was established. Nordic UART is shared by
 the Ninebot Z and many unrelated serial modules, so it is not a scan matcher.
-Manually select the exact Truma iNet Box before any GATT write, then issue only
-the documented vehicle-status request and validate the TRBT response before any
-configuration, pairing, switch or firmware write.
+Manually select the exact Truma iNet Box before any GATT write. Setup subscribes
+to notifications but sends no vehicle-status request: the source-derived
+zero-filled frame might be accepted as a write and remains documentary only.
+No configuration, pairing, switch or firmware write is offered.
 
 Subscribe to notifications and concatenate them before parsing. A notification
 can contain a partial message or several messages. Setup requires no Wi-Fi
@@ -58,15 +59,20 @@ Flag bits include `0001` empty request, `0002` more/array transfer,
 
 ### Vehicle status (`0x0017`)
 
-The source-derived query uses a 13-segment zero template with MORE (`0002`),
-not an empty request. Its payload is 62 bytes, so its complete 82-byte frame is:
+The source-derived candidate query uses a 13-segment zero template with MORE
+(`0002`), not an empty request. Its payload is 62 bytes, so its complete
+82-byte frame is:
 
 ```text
 TRBT:003E:0017:0002:0D:0000:0000:0000:0000:0000:0000:0000:00:00:00:00:00:00:00:00:
 ```
 
-Expect message `0017` with RESPONSE (`0004`). The spec's command array and
-`scripts/test_truma_inet_specs.py` reproduce this vector exactly.
+**This frame is documentary only: do not send it.** An ACCEPT (`0008`) response
+could mean the box interpreted the zeros as a vehicle-status write rather than
+a query. The spec therefore has no executable command or setup request for it.
+`scripts/test_truma_inet_specs.py` still reconstructs the vector exactly and
+checks that it stays non-executable. A future capture establishing read-only
+behavior would expect message `0017` with RESPONSE (`0004`).
 
 Payload fields after splitting on `:` are:
 
@@ -108,7 +114,7 @@ are unknown. Do not probe update entry from this documentary block.
 
 ## Remaining questions
 
-- Advertised name, bonding and live Nordic UART/status verification.
+- Advertised name, bonding, live Nordic UART service verification, and whether the zero-filled vehicle-status frame is read-only; it stays documentary until then.
 - Tank/ambient-light units and other message layouts across firmware versions.
 - Factory reset, standalone unpairing and safe firmware recovery.
 - Standalone LevelControl and older Bluetooth generations.

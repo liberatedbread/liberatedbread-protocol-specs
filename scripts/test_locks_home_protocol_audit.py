@@ -459,11 +459,13 @@ def test_chamberlain_wired_generation_scope_keeps_no_pairing_requirement():
 
 
 # Every lock-category spec carries a physical-safety banner, and every command
-# that can open the lock -- in a characteristic's `commands` or in
-# protocol_details.command_protocol.commands -- is advanced with a reason:
-# unlocking is the one thing a user must not trip into. Commands whose name
+# that can open the lock -- in a characteristic's `commands`, in
+# protocol_details.command_protocol.commands, or in nested additional-device
+# command records -- is advanced with a reason: unlocking is the one thing a
+# user must not trip into. Commands whose name
 # contains "unlock" or an "open" word are gated automatically; the tuples
-# below add the ones whose names do not say so.
+# below add the ones whose names do not say so, including Nuki's documentary
+# action records, which are gated for any future dedicated handler.
 LOCK_SPECS = sorted(
     path.stem
     for path in (ROOT / "device-specs" / "devices").glob("*.yaml")
@@ -474,6 +476,11 @@ LOCK_SPECS = sorted(
 )
 EXTRA_OPENING_COMMANDS = {
     "kwikset-kevo": ("toggle",),
+    "nuki-smart-lock": (
+        "lock_action",
+        "simple_lock_action",
+        "opener_lock_action",
+    ),
     "schlage-smart-locks": ("lock_unlock",),
 }
 
@@ -487,10 +494,14 @@ def _all_characteristic_commands(spec):
 
 
 def _protocol_detail_commands(spec):
-    commands = (
-        (spec.get("protocol_details") or {}).get("command_protocol") or {}
-    ).get("commands") or {}
-    return commands if isinstance(commands, dict) else {}
+    details = spec.get("protocol_details") or {}
+    commands = (details.get("command_protocol") or {}).get("commands") or {}
+    result = dict(commands) if isinstance(commands, dict) else {}
+    for additional in (details.get("additional_devices") or {}).values():
+        nested = additional.get("commands") or {}
+        if isinstance(nested, dict):
+            result.update(nested)
+    return result
 
 
 def _opens_the_lock(command):
@@ -532,6 +543,62 @@ def test_extra_opening_commands_exist():
         )
         known = set(_all_characteristic_commands(spec)) | set(_protocol_detail_commands(spec))
         assert set(extra) <= known, name
+
+
+def test_ttlock_key_provenance_and_owner_archive_are_not_universal_recipes():
+    spec = SPECS["ttlock-sciener-ble"]
+    path = ROOT / "device-specs" / "devices" / "ttlock-sciener-ble.yaml"
+    doc = ROOT / "docs" / "devices" / "ttlock-sciener-ble.md"
+    combined = (path.read_text(encoding="utf-8") + doc.read_text(encoding="utf-8")).lower()
+    for stale in (
+        "lock itself generates",
+        "lock generates",
+        "no cloud is needed for this",
+        "provisions the per-lock aes key material",
+    ):
+        assert stale not in combined
+
+    details = spec["protocol_details"]
+    provenance = details["credential_provenance"]
+    assert provenance["verification"] == "reported"
+    assert "lock returns" in provenance["aes"].lower()
+    assert "locally" in provenance["numeric_values"].lower()
+    assert "cloud binding follows" in provenance["cloud_sequence"].lower()
+    assert "cid" in provenance["vendor_token_boundary"].lower()
+    assert "not a universal" in provenance["vendor_token_boundary"].lower()
+    assert "unknown" in provenance["rotation"].lower()
+    assert "unknown" in spec["device"]["setup"]["factory_reset"]["effect"].lower()
+
+    archive = details["owner_archival"]
+    archive_text = yaml.safe_dump(archive, sort_keys=False)
+    assert {
+        "original_encoded_fields",
+        "decoded_numeric_values",
+        "identity_and_state",
+        "validity_and_timezone",
+        "admin_material",
+    } <= set(archive)
+    for field in (
+        "aesKeyStr",
+        "lockKey",
+        "adminPwd",
+        "unlockKey",
+        "adminPs",
+        "uid",
+        "lockFlagPos",
+        "lockVersion",
+        "validity",
+        "timezone",
+        "userType",
+        "noKeyPwd",
+        "deletePwd",
+    ):
+        assert field in archive_text, field
+    assert "not universal" in archive["reduced_client_limits"]
+    assert "zero" in archive["reduced_client_limits"]
+    assert "default" in archive["reduced_client_limits"]
+    assert not _all_characteristic_commands(spec)
+    assert "commands" not in spec
 
 
 def test_yale_group_company_id_is_not_a_matcher():

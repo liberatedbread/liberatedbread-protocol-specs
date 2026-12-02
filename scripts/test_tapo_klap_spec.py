@@ -496,7 +496,23 @@ def test_klap_version_selection_and_sequence_sources_are_stated():
     assert "login version" in selection and ">= 2" in selection
     assert "SMART.*" in selection and "IOT.KLAP" in selection
     assert "not the key python-kasa selects on" in selection
+    assert "347ce1ba" in selection
     signedness = klap["recovery"]["sequence_signedness"]
     assert "full_iv[28:32]" in signedness and "full_iv[12:16]" in signedness
+    assert "347ce1ba" in signedness
     assert "avoids ambiguity" not in signedness
     assert "Neither has been verified against hardware" in signedness
+    assert "not executable" in signedness
+    assert "reviewed-app variant only" in klap["request_algorithm"][0]
+    for name, command in SPEC["commands"].items():
+        sequence = command["parameters"]["seq"]
+        assert sequence["min"] == 0 and sequence["max"] == 4294967295, name
+        assert "reviewed-app" in sequence["description"], name
+        assert "not python-kasa" in sequence["description"], name
+    public_sources = [
+        item["artifact"]
+        for item in SPEC["evidence"]["artifacts"]
+        if item["type"] == "public_implementation"
+    ]
+    assert any("b7b41f2" in item for item in public_sources)
+    assert any("347ce1ba" in item for item in public_sources)
