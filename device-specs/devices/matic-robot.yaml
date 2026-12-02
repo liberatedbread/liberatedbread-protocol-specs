@@ -500,6 +500,7 @@ protocol_details:
       fetch_collection: {path: "/hermes.Hermes/FetchCollection", cardinality: "stream-stream"}
       send_to_channel: {path: "/hermes.Hermes/SendToChannel", cardinality: "stream-unary"}
     grpc_framing: "Each message has a five-byte prefix: one compressed flag byte (must be zero) plus a big-endian uint32 protobuf length. Reject compression, truncation and length above 16777216 bytes before allocating the body."
+    singular_field_rule: "Reject duplicate singular credential, discovery, identity, oneof and optional scalar fields rather than accepting the first or last value blindly. This includes BotToken.user/hashed_token, TokenRequest.user_id, BotInformation singular values, CollectionResponse.value, optional battery_fraction and update_state's oneof. Repeated states/errors may be packed or unpacked. Missing optional fields use protobuf defaults; duplicates are malformed."
     timeouts_seconds: {certificate_fetch: 10, connect_and_rpc: 10, collection_outer: 30, setting_readback: 8}
     collection_bounds: {max_message_bytes: 16777216, max_collection_bytes: 67108864, default_max_entries: 256, hard_max_entries: 4096, first_message_seconds: 3, idle_message_seconds: 0.15}
     ca:
@@ -532,7 +533,7 @@ protocol_details:
     preflight: "At the configured/corrected host and port, require Matic-CA validation, robot_server role, the OLD entry's exact serial and normalized hostname. Deliberately do not compare the old fingerprint here; its change is the reason for recovery. Refuse a different serial before requesting any code."
     direct_bluetooth_gate: "Require fresh_passkey_bond = scoped_pairing AND reused_existing_bond is false AND passkey_requested AND passkey_submitted AND passkey_answered. Select only this entry's recorded BLE address, or the sole fresh eligible candidate for a legacy entry with none. Exclude other entries' robots and never guess or remove another entry's bond."
     import_gate: "Experimental and adapterless-only. After the same preflight, accept an imported credential only if it authenticates on the newly presented pinned certificate. Reset invalidates pre-reset pairings; helper provenance and external-tool qualification remain separate unknowns. Import learns no new BLE address: first-time import saves none, and recovery leaves any existing historical address unchanged rather than treating it as the importer's identity."
-    verification: "Fetch the new identity again, pin the gRPC channel to that exact new fingerprint, and complete authenticated Handshake/user_data plus GetBotInfo. Require returned serial and normalized hostname to match the old entry."
+    authenticated_verification: "Fetch the certificate a second time, pin the actual gRPC channel to that exact new fingerprint, then complete authenticated Handshake and user_data before GetBotInfo. Require returned serial and normalized hostname to match the old entry. A second-fetch, Handshake, user_data or identity failure commits nothing."
     commit: "On success only, replace host, port, new leaf pin, new credential and pairing metadata in one write, then clear the identity Repair. Preserve all unrelated entry data and plans. Any parse, identity, BLE, connection, authentication, cancellation or second-fetch failure leaves old pin, credential, Repair and plans untouched."
     trust_limit: "Trust is Matic CA + serial + normalized hostname. Another Matic-CA key for that same identity could be accepted. The BLE peer is not cryptographically bound to that TLS identity, and Handshake authenticates the client to the endpoint rather than proving the endpoint."
     verification: "reported"
@@ -566,7 +567,7 @@ protocol_details:
       channel_name: "user_command"
       payload_hex: "12042a020800"
       advanced: true
-      advanced_reason: "Moves the robot to its dock. Use only while attended after fresh native inactivity and idle status. Sending DOCK during cleaning, pause, return or unresolved error can be reinterpreted as recharge-and-resume. To end a task, send STOP once and wait for native inactivity before DOCK; never infer settlement from cached state."
+      advanced_reason: "Moves the robot to its dock. Use only while attended after status.active_session proves native inactivity and a final fresh snapshot is idle. Sending DOCK during cleaning, pause, return or unresolved error can be reinterpreted as recharge-and-resume. To end a task, send STOP once and apply that full predicate before DOCK; activity=ready alone and cached state are not permission."
       verification: "reported"
     child_lock:
       channel_name: "child_lock_enabled_command"
@@ -598,6 +599,37 @@ protocol_details:
       retry: "On a connection/read failure, close and freshly pin the channel and retry this idempotent snapshot once. Do not retry malformed state as though it were a transport failure."
       value_bounds: {max_bytes: 262144, max_top_level_fields: 1024, max_codes_each: 256, max_text_bytes: 512}
       privacy: "Keep raw area names, room data, coordinates and network identifiers out of fixtures and logs. Unknown state/error codes remain numeric; do not infer new actuation."
+    active_session:
+      property: "active_session_key"
+      purpose: "Native task-activity evidence used only for stop/dock settlement; it is not a public session ID, map input, log field or persistent client value."
+      read: "Read active_session_key through the same bounded authenticated property path as kabuki_state. Decode presence only: a 16-byte tombstone is absent; otherwise any top-level protobuf field means an opaque value is present; an empty field sequence is absent. Malformed data is unknown."
+      identity_representation: "Return b'' only when presence is explicitly absent. Return the original payload unchanged when present, compare it only with b'', and never decode, print, log, hash, serialize or persist the opaque identifier. Test vectors use empty and presence-only sentinels, not an identifier."
+      native_activity: >
+        Compute from one kabuki_state: returning=true makes activity unknown;
+        cleaning or paused makes it active; charging/charging_idle with no
+        errors is inactive, while errors make it unknown; no errors plus no
+        state codes is inactive; every other combination is unknown. When an
+        explicitly empty identity has been proven, the no-errors branch may
+        classify unknown unclassified state codes as inactive. Returning never
+        becomes inactive from an empty identity alone.
+      stable_idle_predicate: >
+        First read kabuki_state and compute native activity. Return it
+        immediately when non-null or when returning is true. Otherwise read
+        active_session_key and require exactly b''. Read a second kabuki_state;
+        if its native activity is active, return active. If state_codes or
+        error_codes changed, return unknown. Read active_session_key again and
+        require exactly b'' a second time. Only then compute native activity
+        for the second snapshot with identity_cleared=true. Any missing,
+        present, changing or malformed evidence is unknown and permits no DOCK.
+      final_fresh_snapshot: >
+        After native activity is explicitly false, take ANOTHER fresh
+        kabuki_state snapshot. Classify by flags, not the activity string:
+        returning first, then cleaning, paused, charging, charging_idle/docked,
+        error codes, and only then idle. Send DOCK once only for final idle.
+        Final docked/charging means already docked and sends nothing. Any other
+        result, read failure or native unknown/withheld state sends nothing.
+      bounds: "Each property read remains within the 10-second RPC timeout and the operational protobuf limits. A settlement watcher polls every 3 seconds for at most 720 seconds, with at most 60 seconds tolerated for a stale initial cleaning/paused edge; there is no automatic DOCK replay."
+      verification: "reported"
     current_version:
       property: "current_version"
       purpose: "Read-only software/profile/protocol compatibility reporting. No update implementation, image source, update trigger, download, signature or rollback behavior is established here."
@@ -663,6 +695,60 @@ protocol_details:
         bag_missing: false
         bag_full: false
         activity: "paused"
+    active_session:
+      privacy: "Identity reads below are empty strings or a presence-only sentinel. No opaque session identifier, UUID, hash or recognizable payload is present."
+      stable_idle:
+        first_state: {state_codes: [108, 109, 110], error_codes: []}
+        second_state: {state_codes: [108, 109, 110], error_codes: []}
+        identity_reads: ["", ""]
+        final_state: {state_codes: [], error_codes: []}
+        expected_native_active: false
+        expected_identity_read_count: 2
+        expected_action: "dock_once"
+      present_identity:
+        first_state: {state_codes: [108, 109, 110], error_codes: []}
+        second_state: {state_codes: [108, 109, 110], error_codes: []}
+        identity_reads: ["presence-only-sentinel"]
+        expected_native_active: null
+        expected_identity_read_count: 1
+        expected_action: "withhold"
+      replacement_cleaning:
+        first_state: {state_codes: [108, 109, 110], error_codes: []}
+        second_state: {state_codes: [119], error_codes: []}
+        identity_reads: [""]
+        expected_native_active: true
+        expected_identity_read_count: 1
+        expected_action: "withhold"
+      unstable_codes:
+        first_state: {state_codes: [108, 109, 110], error_codes: []}
+        second_state: {state_codes: [108, 109, 111], error_codes: []}
+        identity_reads: [""]
+        expected_native_active: null
+        expected_identity_read_count: 1
+        expected_action: "withhold"
+      final_cleaning:
+        first_state: {state_codes: [108, 109, 110], error_codes: []}
+        second_state: {state_codes: [108, 109, 110], error_codes: []}
+        identity_reads: ["", ""]
+        final_state: {state_codes: [119], error_codes: []}
+        expected_native_active: false
+        expected_identity_read_count: 2
+        expected_action: "withhold"
+      final_docked:
+        first_state: {state_codes: [108, 109, 110], error_codes: []}
+        second_state: {state_codes: [108, 109, 110], error_codes: []}
+        identity_reads: ["", ""]
+        final_state: {state_codes: [106], error_codes: []}
+        expected_native_active: false
+        expected_identity_read_count: 2
+        expected_action: "already_docked"
+      returning:
+        first_state: {state_codes: [104], error_codes: []}
+        second_state: {state_codes: [104], error_codes: []}
+        identity_reads: []
+        expected_native_active: null
+        expected_identity_read_count: 0
+        expected_action: "withhold"
     certificate:
       der_base64: "MIIBnDCCAUKgAwIBAgIFTUFUSUMwCgYIKoZIzj0EAwIwIjEgMB4GA1UEAwwXU3ludGhldGljIE1hdGljIFRlc3QgQ0EwHhcNMjYxMTMwMDU1NzExWhcNMzYxMTI3MDU1ODExWjAiMSAwHgYDVQQDDBdTeW50aGV0aWMgTWF0aWMgVGVzdCBDQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABFxVjtG4WcjoO5gp21pHv77DUlajWqQVR1XtDSyk4gn+YunhDDf411DqPS6lovbYRpdDIUTtfeTRB6FHKTINFPejZTBjMGEGA1UdEQEB/wRXMFWkGjAYMRYwFAYDVQQDDA1tYXRpYy1leGFtcGxlpBwwGjEYMBYGA1UEBRMPTUFUSUMtVEVTVC0wMDAxpBkwFzEVMBMGA1UESAwMcm9ib3Rfc2VydmVyMAoGCCqGSM49BAMCA0gAMEUCIQC/EyZPygj9OJNN5Y9xQU8hX9HTX459eezUn8ALhjCfLwIgbTGeNoLoyjRc7VoWpZy0t6siXnuky5xd66pmR6+JURU="
       sha256: "77bfcfba0df9472160f0eafeea6e1225eded95f34ca685bb1396abdcf66f1ccc"

@@ -22,9 +22,29 @@ from pathlib import Path
 import pytest
 import yaml
 
+class UniqueKeyLoader(yaml.SafeLoader):
+    pass
+
+
+def reject_duplicate_mapping_keys(loader, node, deep=False):
+    mapping = loader.construct_mapping(node, deep=deep)
+    seen = set()
+    for key_node, _value_node in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in seen:
+            raise ValueError(f"duplicate YAML key: {key!r}")
+        seen.add(key)
+    return mapping
+
+
+UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
+    reject_duplicate_mapping_keys,
+)
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = yaml.safe_load(
-    (ROOT / "device-specs/devices/matic-robot.yaml").read_text(encoding="utf-8")
+SPEC = yaml.load(
+    (ROOT / "device-specs/devices/matic-robot.yaml").read_text(encoding="utf-8"),
+    Loader=UniqueKeyLoader,
 )
 DETAILS = SPEC["protocol_details"]
 VECTORS = DETAILS["test_vectors"]
@@ -100,11 +120,21 @@ def decode_fields(payload: bytes, *, max_fields: int = 1024) -> list[tuple[int, 
     return fields
 
 
+class DuplicateFieldError(ValueError):
+    pass
+
+
 def first_field(fields: list[tuple[int, int, object]], number: int, wire_type: int):
-    for field_number, field_wire, value in fields:
-        if field_number == number and field_wire == wire_type:
-            return value
-    raise ValueError("missing field")
+    matches = [
+        value
+        for field_number, field_wire, value in fields
+        if field_number == number and field_wire == wire_type
+    ]
+    if len(matches) > 1:
+        raise DuplicateFieldError(f"duplicate singular field {number}")
+    if not matches:
+        raise ValueError("missing field")
+    return matches[0]
 
 
 def valid_user_id(value: str) -> bool:
@@ -160,6 +190,39 @@ def normalize_import(value: str) -> str:
     return base64.b64encode(payload).decode("ascii")
 
 
+def optional_field(fields, number: int, wire_type: int, default):
+    try:
+        return first_field(fields, number, wire_type)
+    except DuplicateFieldError:
+        raise
+    except ValueError:
+        return default
+
+
+def decode_bot_information(value: str | bytes) -> dict:
+    try:
+        encoded = value.encode("ascii") if isinstance(value, str) else value
+        raw = base64.b64decode(encoded, validate=True)
+        fields = decode_fields(raw, max_fields=64)
+        decoded = {
+            "serial_number": first_field(fields, 1, 2).decode(),
+            "name": optional_field(fields, 2, 2, b"").decode(),
+            "hostname": first_field(fields, 3, 2).decode(),
+            "port": first_field(fields, 4, 0),
+            "ip4_address": optional_field(fields, 5, 2, b"").decode(),
+            "ip6_address": optional_field(fields, 6, 2, b"").decode(),
+            "encrypted": bool(optional_field(fields, 7, 0, 0)),
+            "requires_auth": bool(optional_field(fields, 8, 0, 0)),
+            "network_auth": bool(optional_field(fields, 9, 0, 0)),
+            "hardware_revision": optional_field(fields, 10, 2, b"").decode(),
+        }
+    except (binascii.Error, UnicodeError, ValueError) as error:
+        raise ValueError("invalid BotInformation") from error
+    if not decoded["serial_number"] or not decoded["hostname"] or not decoded["port"]:
+        raise ValueError("incomplete BotInformation")
+    return decoded
+
+
 def test_pairing_request_token_and_bearer_vectors() -> None:
     vector = VECTORS["pairing"]
     request = token_request(vector["user_id"])
@@ -172,6 +235,29 @@ def test_pairing_request_token_and_bearer_vectors() -> None:
     assert f"Bearer: {encoded}" == vector["bearer"]
     assert parse_bot_token(token) == (vector["user_id"], bytes(range(16)))
     assert parse_token_request(first_field(decode_fields(token), 1, 2)) == vector["user_id"]
+
+
+def test_duplicate_singular_credential_fields_are_rejected() -> None:
+    first = VECTORS["pairing"]["user_id"]
+    second = VECTORS["old_credential"]["user_id"]
+    with pytest.raises(DuplicateFieldError, match="duplicate singular field 1"):
+        parse_token_request(token_request(first) + token_request(second))
+
+    request = token_request(first)
+    with pytest.raises(DuplicateFieldError, match="duplicate singular field 1"):
+        parse_bot_token(
+            bytes_field(1, request)
+            + bytes_field(1, token_request(second))
+            + bytes_field(2, b"secret")
+        )
+    with pytest.raises(DuplicateFieldError, match="duplicate singular field 2"):
+        parse_bot_token(
+            bytes_field(1, request) + bytes_field(2, b"secret") + bytes_field(2, b"")
+        )
+    with pytest.raises(DuplicateFieldError, match="duplicate singular field 2"):
+        parse_bot_token(
+            bytes_field(1, request) + bytes_field(2, b"first") + bytes_field(2, b"second")
+        )
 
 
 @pytest.mark.parametrize("prefix", ["", "Bearer: ", "bearer:", "BEARER:"])
@@ -193,30 +279,11 @@ def test_import_rejects_malformed_credentials_without_network(value: str) -> Non
         normalize_import(value)
 
 
-def test_well_formed_foreign_credential_still_requires_live_authentication() -> None:
-    encoded = VECTORS["old_credential"]["bot_token_base64"]
-    assert normalize_import(encoded) == encoded
-    accepted_by_robot = False
-    assert accepted_by_robot is False
-
-
 def test_discovery_bot_information_vector_and_required_identity() -> None:
     vector = VECTORS["discovery"]
     raw = base64.b64decode(vector["bot_information_base64"], validate=True)
     assert raw.hex() == vector["bot_information_hex"]
-    fields = decode_fields(raw, max_fields=64)
-    decoded = {
-        "serial_number": first_field(fields, 1, 2).decode(),
-        "name": first_field(fields, 2, 2).decode(),
-        "hostname": first_field(fields, 3, 2).decode(),
-        "port": first_field(fields, 4, 0),
-        "ip4_address": first_field(fields, 5, 2).decode(),
-        "ip6_address": first_field(fields, 6, 2).decode(),
-        "encrypted": bool(first_field(fields, 7, 0)),
-        "requires_auth": bool(first_field(fields, 8, 0)),
-        "network_auth": bool(first_field(fields, 9, 0)),
-        "hardware_revision": first_field(fields, 10, 2).decode(),
-    }
+    decoded = decode_bot_information(vector["bot_information_base64"])
     assert decoded == {
         "serial_number": vector["serial_number"],
         "name": vector["name"],
@@ -234,16 +301,32 @@ def test_discovery_bot_information_vector_and_required_identity() -> None:
     assert ipaddress.ip_address(decoded["ip4_address"]) == ipaddress.ip_address("192.0.2.50")
 
 
+def test_duplicate_singular_discovery_identity_is_rejected() -> None:
+    raw = base64.b64decode(VECTORS["discovery"]["bot_information_base64"])
+    with pytest.raises(ValueError, match="invalid BotInformation"):
+        decode_bot_information(raw + bytes_field(1, b"MATIC-TEST-9999"))
+
+
+def test_bot_information_allows_absent_optional_fields() -> None:
+    vector = VECTORS["discovery"]
+    minimal = (
+        bytes_field(1, vector["serial_number"].encode())
+        + bytes_field(3, vector["hostname"].encode())
+        + varint_field(4, vector["port"])
+    )
+    decoded = decode_bot_information(base64.b64encode(minimal))
+    assert decoded["serial_number"] == vector["serial_number"]
+    assert decoded["hostname"] == vector["hostname"]
+    assert decoded["port"] == vector["port"]
+    assert decoded["name"] == ""
+    assert decoded["encrypted"] is False
+    assert decoded["requires_auth"] is False
+
+
 @pytest.mark.parametrize("value", ["not base64", "!!!!", "eA=="])
 def test_invalid_discovery_data_is_rejected(value: str) -> None:
-    with pytest.raises((binascii.Error, ValueError)):
-        raw = base64.b64decode(value, validate=True)
-        fields = decode_fields(raw, max_fields=64)
-        serial = first_field(fields, 1, 2)
-        hostname = first_field(fields, 3, 2)
-        port = first_field(fields, 4, 0)
-        if not serial or not hostname or not port:
-            raise ValueError("incomplete discovery")
+    with pytest.raises(ValueError, match="invalid BotInformation"):
+        decode_bot_information(value)
 
 
 def test_mdns_conflict_rename_rule_is_narrow() -> None:
@@ -345,7 +428,7 @@ def decode_update_state(payload: bytes):
     names = {1: "idle", 2: "busy", 3: "progress", 4: "error", 5: "complete", 6: "available"}
     try:
         fields = decode_fields(payload, max_fields=256)
-        return names.get(fields[0][0]) if fields else None
+        return names.get(fields[0][0]) if len(fields) == 1 else None
     except ValueError:
         return None
 
@@ -387,6 +470,8 @@ def property_value(response: bytes) -> bytes:
     for number in (4, 3):
         try:
             payload = first_field(fields, number, 2)
+        except DuplicateFieldError:
+            raise
         except ValueError:
             continue
         if payload:
@@ -402,6 +487,7 @@ def decode_operational_state(payload: bytes) -> dict:
     fields = decode_fields(payload, max_fields=limits["max_top_level_fields"])
     states, errors = [], []
     battery = None
+    battery_seen = False
     for number, wire_type, value in fields:
         if number in (1, 2):
             target = states if number == 1 else errors
@@ -413,6 +499,9 @@ def decode_operational_state(payload: bytes) -> dict:
                     item, offset = decode_varint(value, offset)
                     target.append(item)
         elif number == 9 and wire_type == 5:
+            if battery_seen:
+                raise DuplicateFieldError("duplicate optional battery_fraction")
+            battery_seen = True
             fraction = struct.unpack("<f", value)[0]
             if math.isfinite(fraction):
                 battery = max(0, min(100, round(fraction * 100)))
@@ -478,6 +567,17 @@ def test_property_value_falls_back_only_when_preferred_bytes_are_empty() -> None
     assert property_value(bytes_field(2, bytes_field(4, b"current") + deprecated)) == (
         b"current"
     )
+
+
+def test_duplicate_singular_property_and_status_fields_are_rejected() -> None:
+    with pytest.raises(DuplicateFieldError):
+        property_value(bytes_field(2, b"") + bytes_field(2, b"")
+        )
+    with pytest.raises(DuplicateFieldError, match="battery_fraction"):
+        decode_operational_state(
+            b"\x4d" + struct.pack("<f", 0.5) + b"\x4d" + struct.pack("<f", math.nan)
+        )
+    assert decode_update_state(bytes_field(1, b"") + bytes_field(2, b"")) is None
 
 
 def test_state_boundaries_and_unknown_codes_remain_conservative() -> None:
@@ -562,7 +662,31 @@ class ReadFailure(Exception):
     pass
 
 
-def confirm_setting(reads, expected, *, timeout: float = 8.0, interval: float = 0.25) -> float:
+class Spy:
+    def __init__(self, result=None, error: Exception | None = None) -> None:
+        self.result = result
+        self.error = error
+        self.calls = []
+
+    def __call__(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        if self.error is not None:
+            raise self.error
+        if callable(self.result):
+            return self.result(*args, **kwargs)
+        return self.result
+
+
+def confirm_setting(
+    reads,
+    expected,
+    *,
+    write,
+    reconnect,
+    timeout: float = 8.0,
+    interval: float = 0.25,
+) -> float:
+    write()
     reconnects = 0
     for index, result in enumerate(reads):
         now = index * interval
@@ -571,26 +695,123 @@ def confirm_setting(reads, expected, *, timeout: float = 8.0, interval: float = 
         try:
             if isinstance(result, Exception):
                 raise result
-            if decode_binary_state(result) is expected:
-                return now
-        except (ReadFailure, ValueError):
+            observed = decode_binary_state(result)
+        except ReadFailure as error:
             reconnects += 1
             if reconnects > 1:
-                raise TimeoutError("readback failed") from result
+                raise TimeoutError("readback failed") from error
+            reconnect()
+            continue
+        if observed is expected:
+            return now
     raise TimeoutError("unconfirmed setting")
 
 
 def test_setting_readback_is_bounded_and_does_not_replay_write() -> None:
-    writes = [1]
-    delayed = confirm_setting([b"\x08\x00", b"\x08\x00", b"\x08\x01"], True)
+    write, reconnect = Spy(), Spy()
+    delayed = confirm_setting(
+        [b"\x08\x00", b"\x08\x00", b"\x08\x01"],
+        True,
+        write=write,
+        reconnect=reconnect,
+    )
     assert delayed == 0.5
-    assert writes == [1]
+    assert len(write.calls) == 1
+    assert reconnect.calls == []
+
+    write, reconnect = Spy(), Spy()
     with pytest.raises(TimeoutError):
-        confirm_setting([b"\x08\x00"] * 33, True)
-    assert writes == [1]
+        confirm_setting([b"\x08\x00"] * 33, True, write=write, reconnect=reconnect)
+    assert len(write.calls) == 1
+    assert reconnect.calls == []
+
+    write, reconnect = Spy(), Spy()
     with pytest.raises(TimeoutError):
-        confirm_setting([ReadFailure(), ReadFailure(), b"\x08\x01"], True)
-    assert writes == [1]
+        confirm_setting(
+            [ReadFailure(), ReadFailure(), b"\x08\x01"],
+            True,
+            write=write,
+            reconnect=reconnect,
+        )
+    assert len(write.calls) == 1
+    assert len(reconnect.calls) == 1
+
+    write, reconnect = Spy(), Spy()
+    with pytest.raises(TimeoutError):
+        confirm_setting([b"malformed"] * 33, True, write=write, reconnect=reconnect)
+    assert len(write.calls) == 1
+    assert reconnect.calls == []
+
+
+def session_identity(payload: bytes):
+    if len(payload) == 16:
+        return b""
+    try:
+        fields = decode_fields(payload, max_fields=64)
+    except ValueError:
+        return None
+    return payload if fields else b""
+
+
+def native_session_activity(state: dict, *, identity_cleared: bool = False):
+    if state.get("returning"):
+        return None
+    if state.get("cleaning") or state.get("paused"):
+        return True
+    errors = state.get("error_codes", ())
+    if state.get("charging") or state.get("charging_idle"):
+        return False if not errors or identity_cleared else None
+    if not errors and (not state.get("state_codes") or identity_cleared):
+        return False
+    return None
+
+
+def derive_native_active(first_state: dict, identity_read, confirmed_state_read):
+    active = native_session_activity(first_state)
+    if active is not None or first_state.get("returning"):
+        return active
+    if identity_read() != b"":
+        return None
+    confirmed = confirmed_state_read()
+    if native_session_activity(confirmed) is True:
+        return True
+    if (
+        confirmed.get("state_codes") != first_state.get("state_codes")
+        or confirmed.get("error_codes") != first_state.get("error_codes")
+    ):
+        return None
+    if identity_read() != b"":
+        return None
+    return native_session_activity(confirmed, identity_cleared=True)
+
+
+def fresh_state_name(state: dict) -> str:
+    if state.get("returning"):
+        return "returning"
+    if state.get("cleaning"):
+        return "cleaning"
+    if state.get("paused"):
+        return "paused"
+    if state.get("charging"):
+        return "charging"
+    if state.get("charging_idle"):
+        return "docked"
+    if state.get("error_codes"):
+        return "error"
+    return "idle"
+
+
+def settle_and_dock(first_state, identity_read, confirmed_state_read, final_state_read, send):
+    active = derive_native_active(first_state, identity_read, confirmed_state_read)
+    if active is not False:
+        return "withhold"
+    fresh_name = fresh_state_name(final_state_read())
+    if fresh_name in {"docked", "charging"}:
+        return "already_docked"
+    if fresh_name != "idle":
+        return "withhold"
+    send()
+    return "dock_once"
 
 
 def command_allowed(
@@ -606,13 +827,7 @@ def command_allowed(
             and not stop_pending
         )
     if name == "dock":
-        return bool(
-            state
-            and state.get("activity") == "ready"
-            and not state.get("error_codes")
-            and native_active is False
-            and not stop_pending
-        )
+        raise ValueError("dock requires settle_and_dock")
     raise ValueError("unknown or omitted command")
 
 
@@ -623,12 +838,85 @@ def test_safe_stop_pause_and_attended_motion_admission() -> None:
     assert command_allowed("resume", paused, native_active=True) is True
     assert command_allowed("resume", paused, native_active=True, stop_pending=True) is False
     assert command_allowed("resume", paused, native_active=None) is False
-    ready = decode_operational_state(b"")
-    assert command_allowed("dock", ready, native_active=False) is True
-    assert command_allowed("dock", ready, native_active=None) is False
-    assert command_allowed("dock", paused, native_active=False) is False
+    with pytest.raises(ValueError, match="settle_and_dock"):
+        command_allowed("dock", paused, native_active=False)
     with pytest.raises(ValueError, match="omitted"):
-        command_allowed("start", ready, native_active=False)
+        command_allowed("start", decode_operational_state(b""), native_active=False)
+
+
+def test_active_session_key_remains_opaque() -> None:
+    presence_only = b"\x08\x01"
+    assert session_identity(presence_only) is presence_only
+    assert session_identity(b"") == b""
+    assert session_identity(bytes(range(16))) == b""
+    assert session_identity(b"\x0a\xff") is None
+
+
+def operational_state(state: dict) -> dict:
+    return {
+        "state_codes": tuple(state.get("state_codes", ())),
+        "error_codes": tuple(state.get("error_codes", ())),
+        "returning": 104 in state.get("state_codes", ()),
+        "charging_idle": 106 in state.get("state_codes", ()),
+        "charging": 107 in state.get("state_codes", ()),
+        "cleaning": 119 in state.get("state_codes", ()),
+        "paused": any(code in state.get("state_codes", ()) for code in (120, 200, 302)),
+    }
+
+
+@pytest.mark.parametrize(
+    "case_name",
+    [
+        "stable_idle",
+        "present_identity",
+        "replacement_cleaning",
+        "unstable_codes",
+        "final_cleaning",
+        "final_docked",
+        "returning",
+    ],
+)
+def test_stable_idle_docking_predicate_and_final_fresh_snapshot(case_name: str) -> None:
+    vector = VECTORS["active_session"][case_name]
+    first_state = operational_state(vector["first_state"])
+    second_state = operational_state(vector["second_state"])
+    payloads = iter(
+        b"" if value == "" else b"\x08\x01" for value in vector["identity_reads"]
+    )
+    identity_read = Spy(payloads.__next__)
+    confirmed_read = Spy(second_state)
+    final_read = Spy(operational_state(vector.get("final_state", {})))
+    send = Spy()
+
+    action = settle_and_dock(first_state, identity_read, confirmed_read, final_read, send)
+
+    assert action == vector["expected_action"]
+    assert len(identity_read.calls) == vector["expected_identity_read_count"]
+    assert len(send.calls) == (1 if vector["expected_action"] == "dock_once" else 0)
+
+
+def test_stable_idle_native_activity_results_match_vectors() -> None:
+    for case_name in (
+        "stable_idle",
+        "present_identity",
+        "replacement_cleaning",
+        "unstable_codes",
+        "final_cleaning",
+        "final_docked",
+        "returning",
+    ):
+        vector = VECTORS["active_session"][case_name]
+        first_state = operational_state(vector["first_state"])
+        second_state = operational_state(vector["second_state"])
+        payloads = iter(
+            b"" if value == "" else b"\x08\x01" for value in vector["identity_reads"]
+        )
+        active = derive_native_active(
+            first_state,
+            Spy(payloads.__next__),
+            Spy(second_state),
+        )
+        assert active == vector["expected_native_active"]
 
 
 def read_der_tlv(payload: bytes, offset: int) -> tuple[int, bytes, int]:
@@ -842,18 +1130,23 @@ def old_entry() -> dict:
 
 def recover_identity(
     entry: dict,
-    der: bytes,
-    credential: str,
     *,
+    fetch_certificate,
+    credential: str,
     method: str,
-    passkey_facts: dict | None = None,
     candidate_address: str | None = None,
+    issue_credential=None,
+    adapter=None,
+    remove_bond=None,
     other_entry_addresses=(),
     cancelled: bool = False,
-    authenticate,
+    session: dict,
+    commit,
 ) -> dict:
-    identity = validate_identity(
-        der,
+    host, port = VECTORS["recovery"]["new_host"], entry["port"]
+    first_der = fetch_certificate(host, port)
+    validate_identity(
+        first_der,
         trusted=True,
         expected_hostname=entry["hostname"],
         expected_serial=entry["serial_number"],
@@ -861,22 +1154,39 @@ def recover_identity(
     if cancelled:
         raise ValueError("cancelled")
     if method == "bluetooth":
-        if not fresh_passkey(passkey_facts or {}):
-            raise ValueError("fresh passkey bond required")
         if candidate_address in set(other_entry_addresses):
             raise ValueError("another entry's robot")
         if candidate_address != entry.get("bluetooth_address"):
             raise ValueError("ambiguous robot")
+        grant = issue_credential(
+            candidate_address,
+            adapter=adapter,
+            remove_bond=remove_bond,
+        )
+        if grant["credential"] != credential or not fresh_passkey(grant["facts"]):
+            raise ValueError("fresh passkey bond required")
     elif method != "import":
         raise ValueError("unknown pairing method")
-    info = authenticate(
-        host=VECTORS["recovery"]["new_host"],
-        port=entry["port"],
-        expected_hostname=identity["hostname"],
-        expected_serial=identity["serial_number"],
-        expected_fingerprint=identity["fingerprint"],
-        credential=credential,
+
+    credential = normalize_import(credential)
+    second_der = fetch_certificate(host, port)
+    identity = validate_identity(
+        second_der,
+        trusted=True,
+        expected_hostname=entry["hostname"],
+        expected_serial=entry["serial_number"],
     )
+    session_kwargs = {
+        "host": host,
+        "port": port,
+        "expected_hostname": identity["hostname"],
+        "expected_serial": identity["serial_number"],
+        "expected_fingerprint": identity["fingerprint"],
+        "credential": credential,
+    }
+    session["handshake"](**session_kwargs)
+    session["user_data"](**session_kwargs)
+    info = session["get_bot_info"](**session_kwargs)
     if (
         info["serial_number"] != entry["serial_number"]
         or normalize_local_hostname(info["hostname"])
@@ -886,56 +1196,95 @@ def recover_identity(
     updated = copy.deepcopy(entry)
     updated.update(
         {
-            "host": VECTORS["recovery"]["new_host"],
+            "host": host,
             "certificate_fingerprint": identity["fingerprint"],
             "credential": credential,
             "pairing_method": method,
             "repair_present": False,
         }
     )
+    commit(updated)
     return updated
 
 
-def successful_auth(**kwargs) -> dict:
-    assert kwargs["expected_fingerprint"] == VECTORS["recovery"]["new_pin"]
-    assert kwargs["credential"] == VECTORS["recovery"]["new_credential_base64"]
+def recovery_fakes() -> dict:
+    recovery = VECTORS["recovery"]
+    discovery = VECTORS["discovery"]
+    adapter, remove_bond = Spy(), Spy()
+
+    def issue(address, *, adapter, remove_bond):
+        assert address == discovery["ble_address"]
+        adapter(address)
+        remove_bond(address)
+        return {
+            "credential": recovery["new_credential_base64"],
+            "facts": dict(recovery["fresh_passkey_facts"]),
+        }
+
     return {
-        "serial_number": VECTORS["discovery"]["serial_number"],
-        "hostname": VECTORS["discovery"]["hostname"],
+        "fetch_certificate": Spy(synthetic_certificate()),
+        "credential": recovery["new_credential_base64"],
+        "candidate_address": discovery["ble_address"],
+        "issue_credential": issue,
+        "adapter": adapter,
+        "remove_bond": remove_bond,
+        "session": {
+            "handshake": Spy(),
+            "user_data": Spy(),
+            "get_bot_info": Spy(
+                {
+                    "serial_number": discovery["serial_number"],
+                    "hostname": discovery["hostname"],
+                }
+            ),
+        },
+        "commit": Spy(),
     }
 
 
+def assert_recovery_preserved(before: dict, fakes: dict) -> None:
+    assert before == old_entry()
+    assert before["repair_present"] is True
+    assert fakes["commit"].calls == []
+
+
 def test_recovery_atomically_replaces_pin_and_credential_and_preserves_plans() -> None:
-    before = old_entry()
-    updated = recover_identity(
-        before,
-        synthetic_certificate(),
-        VECTORS["recovery"]["new_credential_base64"],
-        method="bluetooth",
-        passkey_facts=VECTORS["recovery"]["fresh_passkey_facts"],
-        candidate_address=VECTORS["discovery"]["ble_address"],
-        authenticate=successful_auth,
-    )
+    before, fakes = old_entry(), recovery_fakes()
+    updated = recover_identity(before, method="bluetooth", **fakes)
+
     assert updated["certificate_fingerprint"] == VECTORS["recovery"]["new_pin"]
     assert updated["credential"] == VECTORS["recovery"]["new_credential_base64"]
     assert updated["host"] == VECTORS["recovery"]["new_host"]
     assert updated["plans"] == before["plans"]
     assert updated["repair_present"] is False
     assert before == old_entry()
+    assert len(fakes["fetch_certificate"].calls) == 2
+    assert fakes["adapter"].calls == [((VECTORS["discovery"]["ble_address"],), {})]
+    assert fakes["remove_bond"].calls == [((VECTORS["discovery"]["ble_address"],), {})]
+    assert len(fakes["commit"].calls) == 1
+    for name in ("handshake", "user_data", "get_bot_info"):
+        [(args, kwargs)] = fakes["session"][name].calls
+        assert args == ()
+        assert kwargs["expected_fingerprint"] == VECTORS["recovery"]["new_pin"]
+        assert kwargs["expected_serial"] == VECTORS["discovery"]["serial_number"]
+        assert kwargs["expected_hostname"] == VECTORS["discovery"]["hostname"]
+        assert kwargs["credential"] == VECTORS["recovery"]["new_credential_base64"]
 
 
 def test_adapterless_import_uses_same_atomic_replacement_rule() -> None:
-    updated = recover_identity(
-        old_entry(),
-        synthetic_certificate(),
-        VECTORS["recovery"]["new_credential_base64"],
-        method="import",
-        authenticate=successful_auth,
-    )
+    fakes = recovery_fakes()
+    updated = recover_identity(old_entry(), method="import", **fakes)
+
     assert updated["pairing_method"] == "import"
     assert updated["bluetooth_address"] == VECTORS["discovery"]["ble_address"]
     assert updated["certificate_fingerprint"] == VECTORS["recovery"]["new_pin"]
     assert updated["plans"] == VECTORS["recovery"]["plans"]
+    assert len(fakes["fetch_certificate"].calls) == 2
+    assert fakes["adapter"].calls == []
+    assert fakes["remove_bond"].calls == []
+    assert len(fakes["commit"].calls) == 1
+    for name in ("handshake", "user_data", "get_bot_info"):
+        assert len(fakes["session"][name].calls) == 1
 
 
 @pytest.mark.parametrize(
@@ -950,111 +1299,184 @@ def test_adapterless_import_uses_same_atomic_replacement_rule() -> None:
     ],
 )
 def test_recovery_rejects_unconfirmed_bond_without_writes(mutation: dict) -> None:
+    before, fakes = old_entry(), recovery_fakes()
     facts = dict(VECTORS["recovery"]["fresh_passkey_facts"], **mutation)
-    before = old_entry()
-    with pytest.raises(ValueError):
-        recover_identity(
-            before,
-            synthetic_certificate(),
-            VECTORS["recovery"]["new_credential_base64"],
-            method="bluetooth",
-            passkey_facts=facts,
-            candidate_address=VECTORS["discovery"]["ble_address"],
-            authenticate=successful_auth,
-        )
-    assert before == old_entry()
+    fakes["issue_credential"] = Spy(
+        lambda _address, **_kwargs: {
+            "credential": fakes["credential"],
+            "facts": facts,
+        }
+    )
+    with pytest.raises(ValueError, match="fresh passkey bond"):
+        recover_identity(before, method="bluetooth", **fakes)
+    assert_recovery_preserved(before, fakes)
+    assert len(fakes["fetch_certificate"].calls) == 1
+    assert len(fakes["issue_credential"].calls) == 1
+    assert fakes["adapter"].calls == []
+    assert fakes["remove_bond"].calls == []
+    assert all(not fakes["session"][name].calls for name in fakes["session"])
 
 
-def test_recovery_never_guesses_or_removes_another_entries_robot() -> None:
-    with pytest.raises(ValueError, match="another entry"):
-        recover_identity(
-            old_entry(),
-            synthetic_certificate(),
-            VECTORS["recovery"]["new_credential_base64"],
-            method="bluetooth",
-            passkey_facts=VECTORS["recovery"]["fresh_passkey_facts"],
-            candidate_address=VECTORS["discovery"]["other_entry_ble_address"],
-            other_entry_addresses={VECTORS["discovery"]["other_entry_ble_address"]},
-            authenticate=successful_auth,
-        )
-    with pytest.raises(ValueError, match="ambiguous"):
-        recover_identity(
-            old_entry(),
-            synthetic_certificate(),
-            VECTORS["recovery"]["new_credential_base64"],
-            method="bluetooth",
-            passkey_facts=VECTORS["recovery"]["fresh_passkey_facts"],
-            candidate_address=VECTORS["discovery"]["other_entry_ble_address"],
-            authenticate=successful_auth,
-        )
+@pytest.mark.parametrize("recorded_elsewhere", [False, True])
+def test_recovery_never_guesses_or_removes_another_entries_robot(
+    recorded_elsewhere: bool,
+) -> None:
+    before, fakes = old_entry(), recovery_fakes()
+    other = VECTORS["discovery"]["other_entry_ble_address"]
+    fakes["candidate_address"] = other
+    fakes["issue_credential"] = Spy()
+    if recorded_elsewhere:
+        fakes["other_entry_addresses"] = {other}
+        error = "another entry"
+    else:
+        error = "ambiguous"
+    with pytest.raises(ValueError, match=error):
+        recover_identity(before, method="bluetooth", **fakes)
+    assert_recovery_preserved(before, fakes)
+    assert len(fakes["fetch_certificate"].calls) == 1
+    assert fakes["issue_credential"].calls == []
+    assert fakes["adapter"].calls == []
+    assert fakes["remove_bond"].calls == []
+    assert all(not fakes["session"][name].calls for name in fakes["session"])
 
 
-@pytest.mark.parametrize("failure", ["wrong_serial", "wrong_hostname", "rejected", "cancelled"])
-def test_failures_preserve_old_pin_credential_repair_and_plans(failure: str) -> None:
-    before = old_entry()
-
-    def failing_auth(**kwargs):
-        if failure == "rejected":
-            raise ValueError("credential rejected")
-        if failure == "wrong_serial":
-            return {"serial_number": "MATIC-TEST-9999", "hostname": "matic-example"}
-        if failure == "wrong_hostname":
-            return {"serial_number": "MATIC-TEST-0001", "hostname": "matic-other"}
-        return successful_auth(**kwargs)
-
-    with pytest.raises(ValueError):
-        recover_identity(
-            before,
-            synthetic_certificate(),
-            VECTORS["recovery"]["new_credential_base64"],
-            method="bluetooth",
-            passkey_facts=VECTORS["recovery"]["fresh_passkey_facts"],
-            candidate_address=VECTORS["discovery"]["ble_address"],
-            cancelled=failure == "cancelled",
-            authenticate=failing_auth,
-        )
-    assert before == old_entry()
-    assert before["repair_present"] is True
-
-
-def test_import_rejection_preserves_old_pin_credential_repair_and_plans() -> None:
-    before = old_entry()
-
-    def rejected_auth(**kwargs):
-        raise ValueError("pre-reset or foreign credential rejected")
-
+def test_well_formed_foreign_credential_still_requires_live_authentication() -> None:
+    before, fakes = old_entry(), recovery_fakes()
+    fakes["session"]["handshake"] = Spy(
+        error=ValueError("pre-reset or foreign credential rejected")
+    )
     with pytest.raises(ValueError, match="rejected"):
-        recover_identity(
-            before,
-            synthetic_certificate(),
-            VECTORS["recovery"]["new_credential_base64"],
-            method="import",
-            authenticate=rejected_auth,
+        recover_identity(before, method="import", **fakes)
+    assert_recovery_preserved(before, fakes)
+    assert len(fakes["fetch_certificate"].calls) == 2
+    assert len(fakes["session"]["handshake"].calls) == 1
+    assert fakes["session"]["user_data"].calls == []
+    assert fakes["session"]["get_bot_info"].calls == []
+    assert fakes["adapter"].calls == []
+    assert fakes["remove_bond"].calls == []
+
+
+def test_second_certificate_fetch_failure_preserves_old_entry() -> None:
+    before, fakes = old_entry(), recovery_fakes()
+    calls = []
+
+    def fetch(host, port):
+        calls.append((host, port))
+        if len(calls) == 2:
+            raise ValueError("second certificate fetch failed")
+        return synthetic_certificate()
+
+    fakes["fetch_certificate"] = fetch
+    with pytest.raises(ValueError, match="second certificate fetch"):
+        recover_identity(before, method="bluetooth", **fakes)
+    assert_recovery_preserved(before, fakes)
+    assert calls == [(VECTORS["recovery"]["new_host"], before["port"])] * 2
+    assert all(not fakes["session"][name].calls for name in fakes["session"])
+
+
+def test_second_certificate_with_another_serial_never_reaches_handshake() -> None:
+    before, fakes = old_entry(), recovery_fakes()
+    calls = []
+
+    def fetch(host, port):
+        calls.append((host, port))
+        if len(calls) == 1:
+            return synthetic_certificate()
+        return synthetic_certificate().replace(b"MATIC-TEST-0001", b"MATIC-TEST-9999")
+
+    fakes["fetch_certificate"] = fetch
+    with pytest.raises(ValueError, match="serial mismatch"):
+        recover_identity(before, method="bluetooth", **fakes)
+    assert_recovery_preserved(before, fakes)
+    assert len(calls) == 2
+    assert all(not fakes["session"][name].calls for name in fakes["session"])
+
+
+@pytest.mark.parametrize("failure", ["user_data", "wrong_serial", "wrong_hostname"])
+def test_authenticated_verification_failures_preserve_old_entry(failure: str) -> None:
+    before, fakes = old_entry(), recovery_fakes()
+    if failure == "user_data":
+        fakes["session"]["user_data"] = Spy(error=ValueError("user_data failed"))
+    else:
+        fakes["session"]["get_bot_info"] = Spy(
+            {
+                "serial_number": (
+                    "MATIC-TEST-9999" if failure == "wrong_serial" else "MATIC-TEST-0001"
+                ),
+                "hostname": (
+                    "matic-example" if failure == "wrong_serial" else "matic-other"
+                ),
+            }
         )
-    assert before == old_entry()
-    assert before["repair_present"] is True
+    with pytest.raises(ValueError):
+        recover_identity(before, method="bluetooth", **fakes)
+    assert_recovery_preserved(before, fakes)
+    assert len(fakes["fetch_certificate"].calls) == 2
+    assert len(fakes["session"]["handshake"].calls) == 1
+    assert len(fakes["session"]["user_data"].calls) == 1
+    if failure == "user_data":
+        assert fakes["session"]["get_bot_info"].calls == []
+    else:
+        assert len(fakes["session"]["get_bot_info"].calls) == 1
+
+
+def test_malformed_import_never_reaches_second_fetch_or_authentication() -> None:
+    before, fakes = old_entry(), recovery_fakes()
+    fakes["credential"] = "not base64"
+    with pytest.raises(ValueError, match="invalid credential"):
+        recover_identity(before, method="import", **fakes)
+    assert_recovery_preserved(before, fakes)
+    assert len(fakes["fetch_certificate"].calls) == 1
+    assert all(not fakes["session"][name].calls for name in fakes["session"])
+    assert fakes["adapter"].calls == []
+    assert fakes["remove_bond"].calls == []
+
+
+def test_cancellation_preserves_old_entry_and_does_not_pair() -> None:
+    before, fakes = old_entry(), recovery_fakes()
+    fakes["cancelled"] = True
+    fakes["issue_credential"] = Spy()
+    with pytest.raises(ValueError, match="cancelled"):
+        recover_identity(before, method="bluetooth", **fakes)
+    assert_recovery_preserved(before, fakes)
+    assert len(fakes["fetch_certificate"].calls) == 1
+    assert fakes["issue_credential"].calls == []
+    assert fakes["adapter"].calls == []
+    assert fakes["remove_bond"].calls == []
+    assert all(not fakes["session"][name].calls for name in fakes["session"])
 
 
 def test_different_serial_fails_before_pairing_or_authentication() -> None:
     before = old_entry()
     before["serial_number"] = "MATIC-TEST-9999"
-    contacted = False
-
-    def should_not_run(**kwargs):
-        nonlocal contacted
-        contacted = True
-
+    snapshot = copy.deepcopy(before)
+    fakes = recovery_fakes()
+    fakes["issue_credential"] = Spy()
     with pytest.raises(ValueError, match="serial mismatch"):
-        recover_identity(
-            before,
-            synthetic_certificate(),
-            VECTORS["recovery"]["new_credential_base64"],
-            method="bluetooth",
-            passkey_facts=VECTORS["recovery"]["fresh_passkey_facts"],
-            candidate_address=VECTORS["discovery"]["ble_address"],
-            authenticate=should_not_run,
-        )
-    assert contacted is False
+        recover_identity(before, method="bluetooth", **fakes)
+    assert before == snapshot
+    assert fakes["commit"].calls == []
+    assert len(fakes["fetch_certificate"].calls) == 1
+    assert fakes["issue_credential"].calls == []
+    assert fakes["adapter"].calls == []
+    assert fakes["remove_bond"].calls == []
+    assert all(not fakes["session"][name].calls for name in fakes["session"])
+
+
+def test_spec_rejects_duplicate_yaml_keys_and_preserves_authenticated_recovery() -> None:
+    malicious = (
+        "identity_replacement:\n"
+        "  verification: fetch-again\n"
+        "  verification: reported\n"
+    )
+    with pytest.raises(ValueError, match="duplicate YAML key"):
+        yaml.load(malicious, Loader=UniqueKeyLoader)
+
+    replacement = DETAILS["identity_replacement"]
+    assert replacement["verification"] == "reported"
+    authenticated = replacement["authenticated_verification"]
+    for required in ("second time", "pin", "Handshake", "user_data", "GetBotInfo"):
+        assert required in authenticated
 
 
 def test_bounded_scope_identify_only_and_no_dangerous_generic_controls() -> None:

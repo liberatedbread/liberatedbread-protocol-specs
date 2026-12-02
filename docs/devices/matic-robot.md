@@ -172,7 +172,7 @@ All four robot commands use `channel_name: user_command` and
 | **Stop** | `7a040a022200` | Ordinary, always accessible without map/room/geometry proof. Ends the task; firmware may retain a graceful stop/dock countdown. Do not immediately follow it blindly with DOCK. |
 | **Pause** | `4801880101` | Ordinary. Pauses in place; read fresh paused status. |
 | **Resume** | `4801880100` | **Advanced, attended.** Require fresh paused status, clear surroundings and no pending STOP settlement. This is not a full-floor start. |
-| **Dock** | `12042a020800` | **Advanced, attended.** Require fresh native inactivity and idle status. DOCK during an active/paused/returning or unresolved-error task can become recharge-and-resume. After STOP, wait for native inactivity before DOCK. |
+| **Dock** | `12042a020800` | **Advanced, attended.** Apply the full native-activity predicate below, then require a final fresh idle snapshot. DOCK during an active/paused/returning or unresolved-error task can become recharge-and-resume. After STOP, use that predicate; `activity=ready` alone is not permission. |
 
 The three binary settings write `08 00` (disabled) or `08 01` (enabled), then
 poll the corresponding property every 250 ms for at most eight seconds. One
@@ -208,6 +208,39 @@ Limit a state payload to 256 KiB, 1,024 top-level fields and 256 codes per list;
 text values are at most 512 bytes. Activity precedence is paused (with cleaning,
 charging/charge-idle or no errors), returning, charging, docked, cleaning, error,
 then ready. Raw codes remain available beside that projection.
+
+### Native inactivity before DOCK
+
+`active_session_key` is read only as presence evidence. A 16-byte tombstone or
+an empty field sequence means explicitly absent and yields `b""`; otherwise the
+original payload stays opaque, is compared only with `b""`, and is never decoded,
+logged, hashed or persisted. Malformed data is unknown. No session identifier is
+included in the spec's vectors.
+
+Native activity comes from `kabuki_state`, not from `active_session_key` alone:
+returning is unknown, cleaning/paused is active, charging with no errors is
+inactive, no errors with no state codes is inactive, and all other combinations
+are unknown. With an explicitly empty identity, the no-errors branch can also
+classify otherwise-unclassified codes as inactive.
+
+For an ambiguous first snapshot, the docking predicate is exact:
+
+1. Compute native activity from fresh `kabuki_state`. Return a definitive answer
+   immediately; returning also stops the sequence.
+2. Otherwise read `active_session_key` and require exactly `b""`.
+3. Read a second `kabuki_state`. Active now means active; changed state or error
+   codes means unknown.
+4. Read `active_session_key` again and require `b""` a second time. Only then
+   classify the second snapshot with `identity_cleared=true`.
+5. After native inactivity is explicitly false, take **another** fresh
+   `kabuki_state`. Send DOCK once only if its flags are returning=false,
+   cleaning=false, paused=false, charging=false, charge-idle=false and no error
+   codes. Docked/charging means already docked and sends nothing; every other
+   outcome withholds the command.
+
+Each read keeps the normal RPC/protobuf bounds. The settlement watcher polls
+every three seconds for at most 720 seconds, tolerates at most 60 seconds for a
+stale initial cleaning/paused edge, and never replays DOCK automatically.
 
 `current_version` exposes software/profile/protocol versions for compatibility
 diagnostics. `update_state` maps the first top-level protobuf field number to
