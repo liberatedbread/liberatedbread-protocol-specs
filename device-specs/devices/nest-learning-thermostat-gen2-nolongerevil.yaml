@@ -138,9 +138,9 @@ device:
           - action: "GET passphrase_url and display the returned seven-character entry key while polling."
             actor: "device"
             expect: "The serial requests an active unclaimed key and is pending, not paired."
-          - action: "Return the same unexpired key with a numeric expires value on every poll."
+          - action: "Return the same unexpired key with a numeric expires value on every poll; issue a fresh key only when none is unexpired."
             actor: "client"
-            expect: "The pending key remains stable and has at least 30 minutes before expiry."
+            expect: "Initial issuance has at least 30 minutes before expiry; an existing key remains stable into its final 30 minutes and is reused only until expiration."
           - action: "Read the key on the thermostat and claim that exact pending serial through the NLE owner/admin interface; the admin claim protocol is outside this profile."
             actor: "user"
             expect: "An ownership record changes the serial from pending to paired; no Basic-auth password provenance or recovery is assumed."
@@ -257,15 +257,17 @@ http_endpoints:
     name: "Issue or return the active entry key"
     status: "unverified"
     description: >
-      Return the same unexpired unclaimed seven-character key on every poll.
-      expires is a JSON number of epoch milliseconds and must be at least 30
-      minutes in the future. A new key creates pending state and the NLE pairing
-      dialog, not ownership. Entry and passphrase are allowed for unknown serials.
+      Return the same unexpired unclaimed seven-character key on every poll,
+      including its final 30 minutes. Only initial issuance requires expires to
+      be at least 30 minutes in the future. NLE reuses an existing key until
+      expiration, then issues a fresh one. A new key creates pending state and
+      the NLE pairing dialog, not ownership. Late-life reuse is inherited NLE
+      behavior; Gen 2 acceptance of a near-expiry claim remains unverified.
     response_body:
       content_type: "application/json"
       fields:
         - {name: "value", type: "string", description: "Seven alphanumeric characters; presentation on device is XXX-XXXX."}
-        - {name: "expires", type: "integer", unit: "ms", description: "Unix epoch milliseconds, numeric rather than a string, at least 30 minutes ahead."}
+        - {name: "expires", type: "integer", unit: "ms", description: "Unix epoch milliseconds as a JSON number. At initial issuance this is at least 30 minutes ahead; later polls may legitimately have less remaining."}
       example: '{"value":"ABC1234","expires":1786054800000}'
     verification: "reported"
   - method: "POST"
@@ -352,9 +354,11 @@ payload_formats:
       - {name: "shared.SERIAL.value.hvac_ac_state", type: "boolean", description: "Whether cooling is currently active; not a mode or setpoint command."}
       - {name: "shared.SERIAL.value.hvac_fan_state", type: "boolean", description: "Whether the fan is currently active; not a fan-control command."}
     parse_rules:
-      - "Merge device-originated deltas shallowly and retain only fields explicitly accepted by the host policy; absent fields are unavailable, not zero or false."
+      - "Accept only exact device.{serial} and shared.{serial} keys and the per-bucket fields declared above. Reject an entire incoming object before CAS or merge if its key is unrelated, a bucket-keyed outer/member key differs, or any value field is undeclared; produce no receipt and make no mutation."
+      - "Merge accepted device-originated deltas shallowly. Absent fields are unavailable, not zero or false."
       - "Do not add target_temperature, target_temperature_type, fan_timer_timeout, schedule days or any setter binding. Even read-back of those fields is outside this first profile."
-      - "Subscribe responses may contain these values. PUT receipts and bucket-metadata GET responses must not contain value at all."
+      - "Bounded subscribe responses emit only exact buckets whose entire stored value passes the same allowlist; skip unrelated or tainted stored buckets. Pairing user/structure buckets are separate explicit lifecycle values, not thermostat state."
+      - "PUT receipts and bucket-metadata GET responses must not contain value at all."
   PutReceipt:
     description: "Success and per-bucket CAS-conflict receipt. The ordered member set is exhaustive."
     fields:
@@ -368,7 +372,7 @@ payload_formats:
     description: "Stable pending-pairing response."
     fields:
       - {name: "value", type: "string", description: "Exactly seven alphanumeric characters."}
-      - {name: "expires", type: "integer", unit: "ms", description: "Numeric Unix epoch expiry at least 30 minutes after the request."}
+      - {name: "expires", type: "integer", unit: "ms", description: "Numeric Unix epoch expiry. The minimum 30-minute lifetime applies at initial issuance, not to subsequent polls of the same unexpired key."}
 
 protocol_details:
   host_server:
@@ -433,8 +437,10 @@ protocol_details:
       alphabet: "alphanumeric"
       display: "XXX-XXXX"
       expires_type: "JSON integer epoch milliseconds"
-      minimum_remaining_ms: 1800000
-      polling: "Return the same unexpired unclaimed key on every poll; never rotate a valid key between polls."
+      initial_issuance_minimum_remaining_ms: 1800000
+      polling: "Return the same unexpired unclaimed key on every poll, including its final 30 minutes; never rotate a valid key between polls."
+      expiration: "When expires <= current host time, issue a fresh key with the initial-issuance minimum lifetime."
+      late_life_limitation: "This inherits pinned NLE reuse behavior. Near-expiry pairing acceptance on a real Gen 2/v7 is unverified and remains an open question."
       claim: "Owner physically reads the device screen and claims the matching serial in NLE owner/admin UI; that separate admin API is not declared here."
     pairing_completion:
       user_bucket: "user.{uid} with value {name: uid}; the name field completes pairing on the device"
@@ -444,17 +450,19 @@ protocol_details:
   subscriptions:
     request: "{chunked, session, objects:[BucketDescriptor]}; NLE also accepts named bucket members, but the v7 objects array is the bounded form"
     session_rule: "Device-scoped and reused across reconnects; key subscriptions by connection/device/bucket state, never by session alone."
-    inline_update: "A device value with object_revision=0 and object_timestamp=0 is a device-to-server update; retain only the read-only fields declared here."
+    inline_update: "A device value with object_revision=0 and object_timestamp=0 is a device-to-server update. Apply the exact bucket-key/per-field allowlist before merge; reject disallowed objects with no mutation and no forbidden push."
     response_shape: "One or more complete JSON documents, each {objects:[{object_revision, object_timestamp, object_key, value}]}"
     json_member_order: ["object_revision", "object_timestamp", "object_key", "value"]
     order_rule: "Revision and timestamp must precede key in every serialized subscribe object or the device may ignore the update."
     response_headers:
       Transfer-Encoding: "chunked for chunked=true"
-      X-nl-suspend-time-max: "seconds, allowed 250-350; NLE default 300"
+      X-nl-suspend-time-max: "seconds; NLE configuration accepts 5-350, recommended device profile 250-350, default 300"
       X-nl-service-timestamp: "server Unix epoch milliseconds"
       X-nl-defer-device-window: "optional seconds"
       X-nl-disable-defer-window: "optional seconds, maximum 3599; not needed for this read-only profile"
     timing:
+      configuration_accepted_seconds: {minimum: 5, maximum: 350, default: 300}
+      recommended_device_profile_seconds: {minimum: 250, maximum: 350, default: 300}
       send_headers_immediately: true
       inter_chunk_batch_seconds: 3
       device_inter_chunk_close_seconds: 5
@@ -476,7 +484,8 @@ protocol_details:
     accepted_forms:
       objects_array: "{session, objects:[{object_key, base_object_revision|if_object_revision, value:{read-only fields}}]}"
       bucket_keyed: "{session, \"shared.SERIAL\":{object_key, if_object_revision, read-only fields inline}}"
-    merge: "Shallow per-bucket merge; process every bucket even when another bucket has a CAS conflict."
+    ingress_policy: "Before CAS or merge, reject an object whose key is not exact, whose bucket-keyed outer/member key differs, or whose value contains any undeclared field. Return no receipt for that object and do not mutate state."
+    merge: "Shallow per-bucket merge for accepted objects; process every other allowed bucket even when another allowed bucket has a CAS conflict."
     base_object_revision: "Informational for non-shared buckets; not a CAS rejection guard."
     if_object_revision: "Conditional write guard used by shared; on mismatch reject only that bucket and return the server's current rev/ts/key."
     changed_value: "Increment revision and timestamp only when merged value differs from stored value."
@@ -488,9 +497,14 @@ protocol_details:
     notify_subscribers_after_put: false
     reason: "Any returned value is authoritative to the device and can overwrite newer local state; stale echoes also risk clearing retry state and schedule-derived behavior."
   read_only_bucket_state:
-    storage: "Serial-scoped device/shared values from payload_formats.ReadOnlyBucketState; no host-originated HVAC state changes"
+    allowed_keys: ["device.{serial}", "shared.{serial}"]
+    allowed_fields:
+      device: ["current_humidity", "battery_level", "leaf"]
+      shared: ["current_temperature", "hvac_heater_state", "hvac_ac_state", "hvac_fan_state"]
+    storage: "Only exact serial-scoped keys and declared values from payload_formats.ReadOnlyBucketState; no host-originated HVAC state changes"
     bucket_metadata_get: "Return only rev/ts/key for every stored bucket; values remain in the host store and are never exposed by this route."
     subscribe_values: "Only newer read-only buckets and the pairing user/structure values required for authorization lifecycle."
+    subscribe_filter: "Independently of ingress filtering, skip any exact bucket with an undeclared stored value field and every unrelated stored bucket. Never let tainted storage become a bounded push."
     full_state_caveat: "The public implementation notes that after a server change a device may send only deltas. This profile does not prescribe a thermostat reboot or reset to manufacture a full upload."
   excluded_surfaces:
     stock_firmware_redirection: "No stock trust, CA pinning, DNS redirection or non-reflash feasibility claim; only absence of a documented owner-controlled non-reflash route in the reviewed corpus."
@@ -538,6 +552,7 @@ remaining_unknowns:
   - "Actual Gen 2/v7 Basic-auth username variants and presence of x-nl-weave-device-id; do not import v3 observations into this profile."
   - "The complete device-bucket field set and units on a real Gen 2 first-boot upload; only the small read-only subset declared here is covered."
   - "Live long-poll sleep/wake, timing, reconnect, offline queueing and low-battery behavior; loopback timing checks are not hardware evidence."
+  - "Pinned NLE reuses entry keys into their final 30 minutes and replaces them only once expired; near-expiry pairing acceptance and exact expiration behavior on a real Gen 2/v7 remain unverified."
   - "Basic-password issuance, per-device uniqueness and recoverability remain unresolved and irrelevant to serial/tier authorization."
   - "Stock trust material, owner-controllable non-reflash routes, factory-reset effects and NLE rebind persistence were not established."
 

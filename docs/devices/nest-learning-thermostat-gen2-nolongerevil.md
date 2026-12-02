@@ -147,8 +147,13 @@ authorization or a bucket-state dump.
    {"value":"ABC1234","expires":1786054800000}
    ```
 
-   `value` is seven alphanumerics, displayed as `XXX-XXXX`. `expires` must be a
-   JSON **number** of Unix epoch milliseconds, at least 30 minutes in the future.
+   `value` is seven alphanumerics, displayed as `XXX-XXXX`. `expires` is a JSON
+   **number** of Unix epoch milliseconds. **Initial issuance** must provide at
+   least 30 minutes. Pinned NLE then returns the same unexpired key on every poll,
+   including its final 30 minutes, and generates a fresh key only once the old one
+   has expired. Near-expiry polls therefore need not satisfy the initial lifetime.
+   This inherited late-life behavior does not prove that a real Gen 2 accepts a
+   near-expiry pairing claim; that remains an open question.
 3. The serial is now pending. NLE may also create the pending pairing dialog and
    a default structure bucket; neither establishes ownership.
 4. The owner physically reads the thermostat screen and claims the matching key
@@ -202,7 +207,7 @@ immediately. Relevant headers are:
 
 | Header | Meaning |
 |---|---|
-| `X-nl-suspend-time-max` | Seconds; NLE accepts 250–350 and defaults to 300 |
+| `X-nl-suspend-time-max` | Seconds; NLE configuration accepts **5–350**, while the community reference's recommended device profile is **250–350**; default 300 |
 | `X-nl-service-timestamp` | Host Unix epoch milliseconds |
 | `X-nl-defer-device-window` | Optional device PUT defer window in seconds |
 | `X-nl-disable-defer-window` | Optional defer suppression, maximum 3599 seconds; not needed here |
@@ -237,6 +242,13 @@ a resync of an empty placeholder, not an ordinary equal-nonzero comparison.
 NLE also accepts `/nest/transport/{version}/put`. This is **device-originated
 state ingestion**, not a host control channel. Only the read-only fields below
 are in scope.
+
+Before CAS or merge, accept only exact `device.{serial}` and `shared.{serial}`
+keys and their declared per-bucket fields. Reject an entire object if its key is
+unrelated or any value field is undeclared, even when other fields would be
+valid. A bucket-keyed outer key must equal its member `object_key`. Rejected
+objects produce no receipt and no mutation. Inline-subscribe updates use the same
+allowlist before merging.
 
 `base_object_revision` is informational. `shared.{serial}` may carry
 `if_object_revision`: if it differs from the current server revision, reject only
@@ -308,6 +320,13 @@ The initial retained value vocabulary is deliberately small:
 Absent fields are unavailable, not zero or false. No target temperature, target
 mode, fan timer, schedule-day, or setter binding is declared.
 
+Bounded subscribe independently enforces the same boundary instead of trusting
+ingress alone: skip every unrelated stored bucket and skip an exact bucket whose
+stored value contains any undeclared field. Pre-existing or injected
+`target_temperature`, `fan_timer_timeout`, schedule, or other out-of-scope values
+must never be republished. The pairing `user`/`structure` buckets are a separate,
+explicit lifecycle exception, not thermostat sensor state.
+
 `GET /nest/transport/device/{serial}` lists the host's bucket descriptors for
 bootstrap/reconnect. NLE also handles
 `/nest/transport/{version}/device/device.{serial}` and legacy transport GET
@@ -342,11 +361,15 @@ standard-library HTTP server on `127.0.0.1` with an ephemeral port and loads:
 - `scripts/fixtures/nest-gen2-nolongerevil/pairing.json`
 
 It exercises real loopback entry/passphrase/subscribe/PUT/GET calls, all three
-pairing tiers, stable key polling, chunked member order, zero/equal timestamp
-cases, accepted and CAS-conflict receipts, duplicate PUT stability, metadata-only
-reads, and NLE's versioned aliases. Serials are invented as
-`02AA0EXAMPLE0001`–`02AA0EXAMPLE0003`; the entry MAC is documentation-range
-`00:00:5E:00:53:01`. No external network or thermostat is contacted.
+pairing tiers, stable initial and near-expiry key polling, exact-expiration
+renewal, chunked member order, zero/equal timestamp cases, accepted and
+CAS-conflict receipts, duplicate PUT stability, metadata-only reads, and NLE's
+versioned aliases. Negative objects-array, bucket-keyed, inline-subscribe, and
+pre-tainted-storage cases prove that forbidden fields and unrelated buckets are
+not merged or pushed; a safe inline case proves declared state still passes.
+Serials are invented as `02AA0EXAMPLE0001`–`02AA0EXAMPLE0003`; the entry MAC is
+documentation-range `00:00:5E:00:53:01`. No external network or thermostat is
+contacted.
 
 ## Open questions
 
@@ -357,7 +380,10 @@ needed to establish:
 - `Diamond-*` versus `Display-*` in the entry model field;
 - actual v7 Basic-auth username variants and `x-nl-weave-device-id` presence;
 - the full first-boot bucket inventory and field units;
-- real sleep/wake, reconnect, offline queueing, and low-battery behavior.
+- real sleep/wake, reconnect, offline queueing, and low-battery behavior;
+- whether a real Gen 2 accepts pairing during a key's final 30 minutes and how it
+  behaves at the exact expiration boundary; NLE's reuse/renewal behavior alone
+  does not establish device acceptance.
 
 Credential issuance/uniqueness/recovery, stock trust material, non-reflash routes,
 factory-reset effects, and rebind persistence also remain unresolved. Any later
