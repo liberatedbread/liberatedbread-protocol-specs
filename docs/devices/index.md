@@ -63,6 +63,8 @@ spec's `device.setup` block; the patterns are explained in
 | [ProGlow Motorcycle LED](proglow-motorcycle-led.md) | BLE | Spec Available | None needed | ProGlow |
 | [SeeBlue Motorcycle LED](seeblue-motorcycle-led.md) | BLE | Spec Available | None needed | SeeBlue |
 | [SmartDawn Smart Lights](smartdawn-smart-lights.md) | BLE (Wi-Fi variants) | In Progress | None needed | Hangzhou Daniao / SmartDawn |
+| [BlissLights Sky Lite 2.0 (legacy Telink)](blisslights-sky-lite-2.md) | BLE (encrypted Telink mesh) | Identify-only (untested) | Factory/current mesh credentials or local QR; re-provisioning replaces membership (medium) | BlissLights |
+| [BlissLights Sky Lite Evolve (exact product)](blisslights-sky-lite-evolve.md) | WiFi (Tuya LAN 3.5) | Identify-only (untested) | BlissHome + owner device ID/local-key/IP export (medium) | BlissLights |
 | [KingSmith WalkingPad](kingsmith-walkingpad.md) | BLE | Complete | None needed | KingSmith Fitness (Xiaomi ecosystem) |
 | [UREVO Walking Pad](urevo-walking-pad.md) | BLE | In Progress | None needed | UREVO |
 | [Kwikset Kevo](kwikset-kevo.md) | BLE (lock is central) | In Progress | BLE tap-to-enroll (medium) | Kwikset / ASSA ABLOY (UniKey) |
@@ -72,6 +74,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Omron BLE Blood Pressure Monitors](omron-connect.md) | BLE | Complete | BLE button pairing + client key (high) | Omron Healthcare |
 | [Aranet4 CO2 Sensor](aranet4.md) | BLE | Complete | None needed (broadcast); bonding for history (high) | SAF Tehnika JSC |
 | [Bluetti Power Station](bluetti-power-station.md) | BLE | Complete | None needed | Bluetti (Shenzhen Poweroak) |
+| [Marstek Venus E V2 / V3](marstek-venus-e.md) | BLE (read-only normal commands) | Identify-only (untested) | V2 direct BLE; dedicated versioned parser; V3 unproven (medium) | Marstek Energy |
 | [Johnson JLX LDM330/LDM130 Laser Distance Meters](jlx-laser-distance-meter.md) | BLE | Spec Available | None needed (medium) | Johnson Level & Tool (Precaster Enterprises OEM) |
 | [Belkin Wemo Smart Devices](wemo-devices.md) | WiFi | In Progress | [SoftAP + SOAP](wemo-setup.md) (medium) | Belkin |
 | [Anki Vector Robot](vector-robot.md) | WiFi + BLE | Research | BLE provisioning (high) | Anki / Digital Dream Labs |
@@ -167,6 +170,7 @@ spec's `device.setup` block; the patterns are explained in
 | [WiZ Wi-Fi Lights](wiz-wifi-light.md) | WiFi (UDP 38899) | Spec Available | App onboarding (low) | WiZ (Signify) |
 | [Twinkly Smart Lights](twinkly-lights.md) | WiFi (HTTP 80 + UDP 7777) | Spec Available | SoftAP / app (low) | Ledworks (Twinkly) |
 | [Elgato Key Light classic HTTP family](elgato-key-light.md) | WiFi (HTTP 9123) | Spec Available | Control Center onboarding (medium) | Elgato / Corsair |
+| [Elgato Key Light Air MK.2](elgato-key-light-air-mk2.md) | WiFi (mTLS WSS 9123) + BLE setup | Spec Available (static, untested live) | Control Center or recovered BLE onboarding (medium) | Elgato / Corsair |
 | [OSRAM Lightify Gateway](osram-lightify-gateway.md) | WiFi (TCP 4000) | Spec Available | Cloud gone; local only (low) | OSRAM / LEDVANCE |
 | [Yeelight Wi-Fi Lights (LAN)](yeelight-wifi.md) | WiFi (TCP 55443) | Spec Available | App + LAN Control toggle (low) | Yeelight (Yeelink) |
 | [Gree Air Conditioner (LAN)](gree-ac-lan.md) | WiFi (UDP 7000) | Spec Available | SoftAP + bind (low) | Gree |
