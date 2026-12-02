@@ -2,7 +2,7 @@
   "auth_schemes": {
     "bearer": {
       "credential": "access_token",
-      "description": "The token from get_token, on every API request after login.",
+      "description": "Final normal API token: get_token output in the primary setup, refresh_token output in the exact-version accountless alternative.",
       "headers": {
         "Authorization": "Bearer {access_token}"
       },
@@ -13,6 +13,14 @@
       "password": "clientPass",
       "type": "http_basic",
       "username": "clientId"
+    },
+    "pre_tac_bearer": {
+      "credential": "pre_tac_access_token",
+      "description": "Restricted pre-T&C token issued by get_token on the two held versions; only for initialize_accountless before the final refresh.",
+      "headers": {
+        "Authorization": "Bearer {pre_tac_access_token}"
+      },
+      "type": "header"
     }
   },
   "cloud": {
@@ -127,7 +135,7 @@
         "client_basic"
       ],
       "body": "{\"username\":\"admin\",\"password\":\"{password}\",\"grant_type\":\"password\"}",
-      "description": "Log in. OAuth2 resource-owner password grant against the controller itself: fixed user \"admin\", the local password, fixed client credentials in HTTP Basic. The reply's access_token is the bearer token for everything else.\n",
+      "description": "Log in. OAuth2 resource-owner password grant against the controller itself: fixed user \"admin\", the local password, fixed client credentials in HTTP Basic. The primary setup uses the reply's access_token as its final bearer token. The exact-version alternative stores that same reply field as restricted pre_tac_access_token and obtains final access_token only from the later refresh.\n",
       "example_body": "{\"username\":\"admin\",\"password\":\"Example-Pass1!\",\"grant_type\":\"password\"}",
       "example_notes": "Rendered with an invented password \"Example-Pass1!\". The planbnet library sends exactly this JSON body. openHAB's generic OAuth2 client sends the same three fields form-encoded (application/x-www-form-urlencoded) with the same Basic header, so the controller accepts both encodings as far as the two clients show. JSON is the form documented here.\n",
       "headers": {
@@ -135,7 +143,7 @@
         "Content-Type": "application/json"
       },
       "method": "POST",
-      "notes": "Failure modes seen by the planbnet library: a JSON reply without access_token and with errorcode 2003 (invalid client credentials) or 2009 (invalid user credentials) means a wrong password. HTTP 401 means the same. A refused TCP connection means a wrong address or a controller that is not on the network.\n",
+      "notes": "Failure modes seen by the planbnet library: a JSON reply without access_token and with errorcode 2003 (invalid client credentials) or 2009 (invalid user credentials) means a wrong password. HTTP 401 means the same. A refused TCP connection means a wrong address or a controller that is not on the network. On a registered SHC 2 with local access disabled, the documented password grant is rejected; do not interpret these ordinary credential errors as a bypass.\n",
       "parameters": {
         "password": {
           "description": "The Local SmartHome password the owner set in the controller's local web app. It is not the label serial or PIN, which is only the first login default. JSON-escape it when it is substituted, because a special character is mandatory and may be a quote or backslash.\n",
@@ -146,8 +154,70 @@
       "path": "/auth/token",
       "returns": [
         {
-          "description": "JWT bearer token. The only field both reference clients read.",
+          "description": "JWT bearer token. It is the primary setup's final access_token; the exact-version alternative stores it separately as restricted pre_tac_access_token until refresh.",
           "name": "access_token",
+          "type": "string"
+        },
+        {
+          "description": "Established only on Classic 3.1.1111.0 and SHC 2 shca-core 1.2.44.498; unknown and not required on the broader primary setup's older firmware.",
+          "name": "refresh_token",
+          "type": "string"
+        }
+      ],
+      "transport": "http",
+      "verification": "reported"
+    },
+    "initialize_accountless": {
+      "advanced": true,
+      "advanced_reason": "One-time controller initialization after owner physical confirmation; not a generic local-access enable/disable action and not for arbitrary firmware or an already registered SHC 2 with local access disabled.\n",
+      "auth": [
+        "pre_tac_bearer"
+      ],
+      "body": "{\"tacAccepted\":true}",
+      "description": "Accept local T&C and initialize accountless Local SmartHome on Classic 3.1.1111.0 or SHC 2 shca-core 1.2.44.498 after physical confirmation and password change. Authenticate with pre_tac_access_token through the pre_tac_bearer scheme, then run refresh_token before normal API use.\n",
+      "example_body": "{\"tacAccepted\":true}",
+      "example_notes": "Synthetic request shape only; no physical confirmation, credential, token or controller was used.",
+      "headers": {
+        "Accept": "application/json",
+        "Content-Type": "application/json"
+      },
+      "method": "POST",
+      "notes": "Classic marks a non-remotely-registered controller local-only and saves the T&C flag without a backend request. SHC 2 skips its backend relationship request in accountless mode. These are static findings on the two held versions, not a WAN-less cold-boot guarantee.\n",
+      "path": "/user/initializeshc",
+      "transport": "http",
+      "verification": "reported"
+    },
+    "refresh_token": {
+      "auth": [
+        "client_basic"
+      ],
+      "body": "{\"refresh_token\":\"{refresh_token}\",\"grant_type\":\"refresh_token\"}",
+      "description": "Refresh a local OAuth2 token. In the exact-version accountless flow this call is mandatory after initialize_accountless: the pre-T&C token is restricted, and the refreshed token carries full admin authorization. Both analyzed local UI bundles wait 12 seconds between initialization and refresh; whether hardware requires that settling interval is unverified.\n",
+      "example_body": "{\"refresh_token\":\"<synthetic-refresh-token>\",\"grant_type\":\"refresh_token\"}",
+      "example_notes": "Rendered with an opaque invented placeholder, not a real or encoded token.",
+      "headers": {
+        "Accept": "application/json",
+        "Content-Type": "application/json"
+      },
+      "method": "POST",
+      "notes": "Preserve the reported 12-second initialize-to-refresh interval when reproducing the analyzed UI sequence, without presenting its hardware necessity as verified.",
+      "parameters": {
+        "refresh_token": {
+          "description": "The held-version refresh credential returned with the pre-T&C password-grant token; use an owner-held value, never the synthetic example placeholder.",
+          "source": "credential:refresh_token",
+          "type": "string"
+        }
+      },
+      "path": "/auth/token",
+      "returns": [
+        {
+          "description": "Final full-admin JWT bearer token issued by this refresh after T&C initialization.",
+          "name": "access_token",
+          "type": "string"
+        },
+        {
+          "description": "Held-version refresh credential for a later local refresh when returned by the controller; unknown on other firmware.",
+          "name": "refresh_token",
           "type": "string"
         }
       ],
@@ -570,7 +640,7 @@
       "bonding": "none",
       "confidence": "medium",
       "enter_pairing_mode": {
-        "notes": "Nothing to press for a client. The one physical step is part of the one-time Local SmartHome initialisation: on SHC 1 with controller software 3.1.1056.0 or later, the web app asks for a button press on the controller before the first password is set. That belongs to the setup method \"Ethernet, Local SmartHome web app, then token login\", not to each client.\n",
+        "notes": "Nothing to press for an ordinary initialized API client. Physical confirmation belongs to first-time setup or password recovery, not to each token request. The exact-version accountless alternative documents that confirmation on both generations without inventing a button hold.\n",
         "required": false
       },
       "exclusivity": {
@@ -579,7 +649,7 @@
         "single_bond": false,
         "single_connection": false
       },
-      "notes": "The gate is an OAuth2 password grant against the controller itself. The client posts user \"admin\" and the local password to /auth/token, with the fixed client id and secret, and gets a JWT bearer token that later requests and the event WebSocket carry. When the token expires (errorcode 2007, or the JWT exp claim), the client logs in again with the stored password. The LIVISI cloud was switched off on 2024-03-01, and none of this needs it. Teaching LIVISI radio devices to the controller is a separate 868 MHz pairing that this spec does not document.\n",
+      "notes": "The gate is an OAuth2 password grant against the controller itself. The client posts user \"admin\" and the local password to /auth/token, with the fixed client id and secret, and gets a JWT bearer token that later requests and the event WebSocket carry. When the token expires (errorcode 2007, or the JWT exp claim), the client logs in again with the stored password. A registered SHC 2 with local access disabled rejects the documented grant; this spec exposes no local-access enable/disable runtime action or bypass. Teaching LIVISI radio devices to the controller is a separate 868 MHz pairing not documented here.\n",
       "pin": {
         "notes": "The Local SmartHome password the owner set in the controller's local web app, for the fixed user \"admin\". The label value (the SN digits on SHC 1, the PIN on SHC 2) is only the first-login default, and the web app makes the owner replace it. A client stores the password and exchanges it for a short-lived bearer token (commands.get_token) as often as it needs to.\n",
         "source": "user_chosen"
@@ -587,7 +657,7 @@
       "required": true,
       "security_mode": "app_layer",
       "unpair": {
-        "notes": "No per-client credential exists to revoke. The only lever is the shared admin password. Whether the local web app lets the owner change it after setup, and whether that ends tokens already issued, is not covered by the sources used here. Recovering a lost password is just as undocumented (setup.factory_reset).\n",
+        "notes": "No per-client credential exists to revoke. Whether an ordinary post- setup password change ends tokens already issued is not established. On the analyzed SHC 2 version, physically gated password recovery can recreate the default user and invalidate old tokens; that is password recovery, not a factory reset or a per-client unpair operation.\n",
         "supported": "unknown"
       }
     },
@@ -608,8 +678,8 @@
       "factory_reset": {
         "applicable": "unknown",
         "confidence": "low",
-        "description": "The successor community lists \"factory reset\" among states in which the local web app is unavailable, so the controller has one, but nothing read here describes the buttons or timing. A lost local password is the case most owners will hit, and its recovery is equally undocumented here. Do not guess: without the cloud, a reset controller's devices have to be re-taught locally, and how far that works offline is unknown.\n",
-        "effect": "Not established from public sources. A reset would presumably clear the device pairings and rules and the local password, but no source read for this spec gives a procedure or says what survives.\n"
+        "description": "Factory reset is distinct from physically gated local password recovery. On the two analyzed versions, Classic password recovery has a five-minute window, while SHC 2 can recreate the default user and invalidate old tokens; see protocol_details.password_recovery. Those facts do not establish a factory-reset button, hold timing or state- erasure procedure. How far devices can be re-taught after a true factory reset without the cloud remains unknown.\n",
+        "effect": "Not established. No reviewed source gives a factory-reset procedure or says which pairings, rules, credentials and settings survive.\n"
       },
       "methods": [
         {
@@ -617,7 +687,7 @@
           "issues_credentials": {
             "access_token": {
               "command": "get_token",
-              "notes": "A JWT. Send it as \"Authorization: Bearer <token>\" on every API request and as ?token=<url-encoded token> on the event WebSocket. It expires: the planbnet library reads the JWT exp claim and also treats errorcode 2007 as expiry. In either case, run get_token again with the stored local_password and retry once. The lifetime is not documented.\n",
+              "notes": "A JWT. Send it as \"Authorization: Bearer <token>\" on every API request and as ?token=<url-encoded token> on the event WebSocket. It expires: the planbnet library reads the JWT exp claim and also treats errorcode 2007 as expiry. In either case, run get_token again with the stored local_password and retry once. This broader normal setup does not require or establish a refresh_token field; that field is scoped to the exact-version alternative below.\n",
               "reply_path": "access_token"
             },
             "local_password": {
@@ -636,7 +706,7 @@
             {
               "action": "Check the controller firmware meets the Local SmartHome minimum for its generation (SHC 1: 1.914-3.1.1043.0; SHC 2: 8.17-1.2.39.443).",
               "actor": "user",
-              "notes": "Controllers updated in January/February 2024 had Local SmartHome activated automatically; unregistered controllers run it from the start."
+              "notes": "These minimums cover the initialized local API, not a blanket accountless first-time route. That route is evidenced only on Classic 3.1.1111.0 and SHC 2 shca-core 1.2.44.498 (the alternative method below); do not infer it on arbitrary older firmware or guarantee a WAN-less cold boot."
             },
             {
               "action": "Open http://<address>/ in a browser and log in with the label default: SHC 1 uses the digits after 'SN' on the underside label (no spaces); SHC 2 uses the characters after 'PIN:' on the same label.",
@@ -686,6 +756,78 @@
           "verified": false
         },
         {
+          "basis": "Static firmware and local-web-app analysis only; no fresh-unit cold boot or WAN-less execution was performed.",
+          "description": "Scope this route to Classic 3.1.1111.0 or SHC 2 shca-core 1.2.44.498 exactly. It needs no cloud account once the local UI/API is reachable, but that is not a guarantee for arbitrary older firmware or a WAN-less physical cold boot. Classic can attempt NTP, mandatory update, initial registration and master-key work before starting the local listener. A registered SHC 2 with local access disabled rejects this password grant; no bypass is documented.\n",
+          "issues_credentials": {
+            "access_token": {
+              "command": "refresh_token",
+              "notes": "Final full-authorization credential issued only by the post-T&C refresh; distinct from pre_tac_access_token.",
+              "reply_path": "access_token"
+            },
+            "local_password": {
+              "notes": "The new owner-chosen local admin password, not the label default and not a real example in this spec.",
+              "user_entered": true
+            },
+            "pre_tac_access_token": {
+              "command": "get_token",
+              "notes": "Restricted pre-T&C bearer credential issued by the password grant; use only for initialize_accountless, never as the final normal API token.",
+              "reply_path": "access_token"
+            },
+            "refresh_token": {
+              "command": "get_token",
+              "notes": "Issued alongside pre_tac_access_token on the held versions, then used in commands.refresh_token after initialization and its reported settling interval.",
+              "reply_path": "refresh_token"
+            }
+          },
+          "name": "Accountless first-time setup on the analyzed transition firmware",
+          "role": "alternative",
+          "steps": [
+            {
+              "action": "Confirm the exact held version: Classic 3.1.1111.0 or SHC 2 shca-core 1.2.44.498. Do not assume this accountless route on another version.",
+              "actor": "user"
+            },
+            {
+              "action": "Connect Ethernet and power the controller, then open http://<controller>/ only if its local web app becomes reachable.",
+              "actor": "user",
+              "notes": "Physical cold boot is unverified. Classic NTP, update, initial-registration and possible master-key work can precede the listener; no WAN-less guarantee is made."
+            },
+            {
+              "action": "Perform the physical confirmation requested by the local web app; no additional button-hold timing is asserted.",
+              "actor": "user"
+            },
+            {
+              "action": "Replace the label default with a new local admin password using the local password-change flow.",
+              "actor": "user"
+            },
+            {
+              "action": "Run commands.get_token locally as admin with the new password; store the response access_token as pre_tac_access_token and retain the held-version refresh_token.",
+              "actor": "client",
+              "expect": "A restricted pre_tac_access_token, not final full-admin access_token."
+            },
+            {
+              "action": "Run commands.initialize_accountless using the pre_tac_bearer scheme: POST /user/initializeshc with {tacAccepted: true}.",
+              "actor": "client",
+              "expect": "The controller accepts local T&C and completes accountless initialization without a backend relationship request on the held versions."
+            },
+            {
+              "action": "Wait 12 seconds after initialization before refreshing, matching the analyzed local UI's reported settling interval.",
+              "actor": "client",
+              "notes": "The 12-second interval is reported from both held local UI bundles; whether hardware requires it is unverified."
+            },
+            {
+              "action": "Run commands.refresh_token with the pre-T&C refresh token; do not continue normal API calls with pre_tac_access_token.",
+              "actor": "client",
+              "expect": "A final access_token with full admin authorization, issued by refresh_token."
+            },
+            {
+              "action": "Use only the refreshed final access_token for the normal initialized API and event connection documented by this spec.",
+              "actor": "client"
+            }
+          ],
+          "type": "wired",
+          "verified": false
+        },
+        {
           "cloud": {
             "local_alternative": "Local SmartHome, the primary method above: local web app plus the port-8080 API. It needs no account.",
             "provider": "LIVISI SmartHome services (ex innogy SmartHome / RWE SmartHome)"
@@ -713,6 +855,7 @@
       "required": true
     },
     "testing": {
+      "notes": "Normal local API coverage comes from public clients and documentation. The accountless first-time route and password-recovery lifecycle are static-evidence-only on Classic 3.1.1111.0 and SHC 2 shca-core 1.2.44.498. No physical cold boot, WAN-less boot, reset, password change, local-access action, or token request was exercised.\n",
       "status": "untested"
     },
     "transport": "http",
@@ -817,6 +960,11 @@
         "url": "https://github.com/home-assistant/core/tree/dev/homeassistant/components/livisi"
       },
       {
+        "description": "Accountless physical-confirmation/password/T&C/refresh sequence, restricted pre-T&C authorization, Classic RSA/SHA-256 signing, unresolved SHC 2 algorithm/key provenance, registered/local-disabled grant rejection, physically gated password recovery and Classic cold- boot caveats. No hardware, live token, reset or local-access action.\n",
+        "obtained_via": "Static analysis and independent second-pass review of Classic 3.1.1111.0 and SHC 2 shca-core 1.2.44.498 local firmware/web-app artifacts",
+        "type": "source_review"
+      },
+      {
         "description": "Official LIVISI post of 2022-09-30 (preserved): availability from 2022-09-26, firmware minimums per generation, default passwords (SN / PIN), button confirmation from 3.1.1056.0 (edit of 2022-11-07).",
         "type": "documentation_review",
         "url": "https://lsh.community/forum/thread/4551-infos-zum-lokalen-smarthome/"
@@ -919,7 +1067,7 @@
   ],
   "http_endpoints": [
     {
-      "description": "OAuth2 password grant (commands.get_token). Client auth: HTTP Basic clientId:clientPass. Port 8080, plain HTTP. On success the planbnet library reads access_token only. openHAB parses a standard OAuth2 token response, which suggests token_type and expires_in are there too, but the field list beyond access_token is unverified.\n",
+      "description": "OAuth2 password grant (commands.get_token) and refresh grant (commands.refresh_token). Client auth: HTTP Basic clientId:clientPass. Port 8080, plain HTTP. The planbnet library establishes access_token on the broader normal setup. The held transition firmware's local UI also consumes expires_in and refresh_token on Classic 3.1.1111.0 and SHC 2 shca-core 1.2.44.498. The synthetic response example below is scoped to those held versions; on other firmware, fields beyond access_token are unknown and must not be required. No token response was captured on hardware.\n",
       "method": "POST",
       "name": "Token",
       "path": "/auth/token",
@@ -928,19 +1076,19 @@
         "example": "{\"username\":\"admin\",\"password\":\"Example-Pass1!\",\"grant_type\":\"password\"}",
         "fields": [
           {
-            "description": "Always \"admin\".",
+            "description": "Always \"admin\" for the password grant.",
             "name": "username",
             "required": true,
             "type": "string"
           },
           {
-            "description": "The Local SmartHome password.",
+            "description": "The Local SmartHome password for the password grant.",
             "name": "password",
             "required": true,
             "type": "string"
           },
           {
-            "description": "Always \"password\".",
+            "description": "\"password\" here; commands.refresh_token declares the separate refresh_token grant body.",
             "name": "grant_type",
             "required": true,
             "type": "string"
@@ -949,12 +1097,22 @@
       },
       "response_body": {
         "content_type": "application/json",
-        "example": "{\"access_token\":\"eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE5MDAwMDAwMDB9.c2lnbmF0dXJl\",\"token_type\":\"Bearer\",\"expires_in\":172800}",
+        "example": "{\"access_token\":\"<synthetic-access-token>\",\"token_type\":\"Bearer\",\"expires_in\":172800,\"refresh_token\":\"<synthetic-refresh-token>\"}",
         "fields": [
           {
-            "description": "JWT bearer token (header.payload.signature, base64url). The payload's exp claim is the expiry in Unix seconds.",
+            "description": "JWT bearer token (header.payload.signature, base64url). The payload's exp claim is the expiry in Unix seconds; Classic signs with RSA/SHA-256, while SHC 2's production algorithm and key provenance remain unresolved.",
             "name": "access_token",
             "type": "string"
+          },
+          {
+            "description": "Held-version-only local OAuth2 refresh credential used by commands.refresh_token; unknown and not required on other firmware.",
+            "name": "refresh_token",
+            "type": "string"
+          },
+          {
+            "description": "Held-version-only token lifetime in seconds when returned; unknown and not required on other firmware. The numeric example is synthetic, not a measured lifetime.",
+            "name": "expires_in",
+            "type": "integer"
           }
         ]
       }
@@ -1084,7 +1242,8 @@
     "not_covered": [
       "Teaching new radio devices to the controller and editing rules: done in the local web app, not through any API documented here",
       "Remote access: there is none; use a VPN into the LAN, never a port forward",
-      "Factory reset and lost-password recovery: undocumented"
+      "Factory-reset procedure and erasure semantics; physically gated password recovery is documented separately on the two held versions",
+      "Generic runtime local-access enable/disable control or any bypass for a registered SHC 2 with local access disabled"
     ],
     "status": "native",
     "summary": "Local SmartHome on the controller: HTTP API on 8080 with a password-grant bearer token, WebSocket events on 9090 (SHC 2) or 8080 (SHC 1). It needs no account and survived the cloud shutdown. openHAB, Home Assistant (core `livisi` integration, and the planbnet/livisi_unofficial custom integration) and ioBroker speak it.\n"
@@ -1408,13 +1567,176 @@
       ]
     }
   },
+  "protocol_details": {
+    "accountless_first_time_setup": {
+      "applies_to": {
+        "classic": {
+          "app_version": "3.1.1111.0"
+        },
+        "shc2": {
+          "shca_core_version": "1.2.44.498"
+        }
+      },
+      "arbitrary_older_firmware_supported": false,
+      "classic_startup_caveats": [
+        "NTP/system-time validation",
+        "Connectivity and mandatory update retry work",
+        "Initial registration attempts",
+        "Possible master-key retrieval before the local-listener event"
+      ],
+      "local_only_flag_is_not_wanless_boot_proof": true,
+      "physical_cold_boot_verified": false,
+      "sequence": [
+        {
+          "actor": "user",
+          "operation": "physical_confirmation",
+          "order": 1
+        },
+        {
+          "actor": "user",
+          "body_fields": [
+            "oldPassword",
+            "newPassword"
+          ],
+          "method": "PUT",
+          "operation": "password_change",
+          "order": 2,
+          "path": "/user/admin/password"
+        },
+        {
+          "actor": "client",
+          "command": "get_token",
+          "operation": "password_grant",
+          "order": 3,
+          "result": "restricted_pre_tac_access_token"
+        },
+        {
+          "actor": "client",
+          "authorization": "pre_tac_bearer",
+          "body": {
+            "tacAccepted": true
+          },
+          "command": "initialize_accountless",
+          "method": "POST",
+          "operation": "initialize_accountless",
+          "order": 4,
+          "path": "/user/initializeshc"
+        },
+        {
+          "actor": "client",
+          "delay_seconds": 12,
+          "hardware_necessity": "unverified",
+          "operation": "settle_after_initialize",
+          "order": 5,
+          "verification": "reported"
+        },
+        {
+          "actor": "client",
+          "command": "refresh_token",
+          "operation": "refresh_token",
+          "order": 6,
+          "result": "full_admin_authorization"
+        }
+      ],
+      "token_claim_fixtures": {
+        "fixture_scope": "Synthetic semantic claims for offline tests only; not vendor claim schemas, signed JWTs, or real tokens",
+        "post_tac_refresh": {
+          "aud": "all",
+          "authorization": "full_admin",
+          "device": "<synthetic-controller-serial>",
+          "exp": 1900000100,
+          "sub": "admin"
+        },
+        "pre_tac": {
+          "aud": "all",
+          "authorization": "restricted",
+          "device": null,
+          "exp": 1900000000,
+          "sub": "admin"
+        }
+      },
+      "verification": "reported",
+      "wanless_cold_boot_guaranteed": false
+    },
+    "authentication": {
+      "classic_jwt": {
+        "signing": "Local RSA/SHA-256 (RS256)",
+        "validation": [
+          "signature",
+          "expiry",
+          "issued-token check"
+        ]
+      },
+      "registered_shc2_local_disabled": {
+        "bypass_documented": false,
+        "local_access_enabled": false,
+        "password_grant": "rejected",
+        "registered": true
+      },
+      "runtime_local_access_control_exposed": false,
+      "shc2_jwt": {
+        "key_provenance_and_storage": "unresolved",
+        "signing_algorithm": "unresolved",
+        "validation": [
+          "local signature",
+          "expiry",
+          "issuer"
+        ]
+      }
+    },
+    "password_recovery": {
+      "applies_to": {
+        "classic": "3.1.1111.0",
+        "shc2": "shca-core 1.2.44.498"
+      },
+      "classic": {
+        "begin": {
+          "method": "GET",
+          "path": "/user/admin/password/change"
+        },
+        "button_hold_timing": "Not established; only the five-minute recovery window is reported",
+        "reset": {
+          "method": "POST",
+          "path": "/user/admin/password/reset"
+        },
+        "reset_body_fields": [
+          "oldPassword",
+          "newPassword"
+        ],
+        "status": {
+          "method": "GET",
+          "path": "/user/admin/password/change/active"
+        },
+        "window_seconds": 300
+      },
+      "factory_reset": false,
+      "initialized_unit_old_password_semantics": "The request carries oldPassword and the controller checks the local user, but the exact already-initialized recovery input was not exercised; no credential example is supplied",
+      "physical_confirmation_required": true,
+      "shc2": {
+        "button_hold_timing": "Not established; do not infer the Classic window or any button hold",
+        "default_user_recreated": true,
+        "old_tokens_invalidated": true,
+        "reset": {
+          "method": "POST",
+          "path": "/user/admin/password/reset"
+        },
+        "reset_body_fields": [
+          "oldPassword",
+          "newPassword"
+        ]
+      },
+      "verification": "reported"
+    }
+  },
   "remaining_unknowns": [
     "Per-device entities are not declared. GET /device, /capability and /capability/states answer JSON arrays, and the schema's `instances` needs an object keyed by child id, so a spec-driven client cannot enumerate switches, dimmers or thermostats from this file. The commands are complete; binding them needs array-keyed instances (`instances.keyed_by` over an array element field) or a join of capability -> device.",
-    "Token reply fields beyond access_token (token_type, expires_in, refresh_token) and the token lifetime are not stated by either reference client; the example's extra fields are illustrative.",
+    "Actual token lifetime and the production SHC 2 JWT algorithm and key provenance/storage. Classic uses local RSA/SHA-256; synthetic examples assert no SHC 2 algorithm.",
+    "On firmware outside Classic 3.1.1111.0 and SHC 2 shca-core 1.2.44.498, token fields beyond access_token, including refresh_token and expires_in, remain unknown and are not required by the primary normal setup.",
     "controllerType at the top level of /status on SHC 2 is not shown by openHAB's SHC 2 fixture, which has only the `gateway` object. It is effectively confirmed by the planbnet library, which chooses the SHC 2 event port (9090) from a top-level controllerType of Avatar and could not reach an SHC 2 otherwise; the fixture most likely omits it. The GET /device controller type (SHC vs SHCA) stays the fallback discriminator.",
     "Namespace for shutterLevel SetState: CosipDevices.RWE (planbnet) vs core.RWE (openHAB).",
-    "Which button confirms first-time Local SmartHome setup on SHC 1 from software 3.1.1056.0, and whether SHC 2 has an equivalent step.",
-    "Factory reset procedure and local password recovery for either generation.",
+    "Physical button identity and hold timing for first-time confirmation or password recovery. Classic's five-minute recovery window and SHC 2 default-user recreation/token invalidation do not establish that timing.",
+    "Factory-reset procedure and state-erasure semantics for either generation; password recovery is not factory reset.",
+    "Whether fresh units on the exact held versions expose the local UI/API with WAN/DNS unavailable. Classic NTP, update, initial-registration and possible master-key work can precede the listener; accountless behavior must not be inferred on arbitrary older firmware.",
     "Whether anything in Local SmartHome still needs internet after the 2024-03-01 shutdown (the 2022-09-30 vendor post said it partly did at the time).",
     "No mDNS/SSDP announcement is documented; only the host names SMARTHOME01 / SHCONTROLLER01 from the vendor how-to. A LAN capture would settle discovery.",
     "LIVISI GmbH's corporate status after the shutdown: the Essen register entry shows deleted, apparently a move to Munich; no insolvency or liquidation source found.",
