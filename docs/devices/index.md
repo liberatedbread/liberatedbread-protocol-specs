@@ -308,6 +308,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Espruino Bangle.js 1 and 2](banglejs-watches.md) | BLE Nordic UART | Identify-only (untested) | Manual selection + read-only ver gate, then dedicated multi-write handler | Espruino / Pur3 Ltd |
 | [YUNMAI Mini / SE / X / Mini 2S](yunmai-scales.md) | BLE GATT or passive broadcast | Spec Available (untested; sanitized capture) | Configuration commands; dedicated measurement handler | YUNMAI |
 | [ALLPOWERS R600 (hardware 0.3, read-only)](allpowers-r600.md) | BLE | Identify-only (untested) | Dedicated handler required; current-session revision check | ALLPOWERS |
+| [DJI Power 2000 / 1000 V2 / 1000 Mini and original 1000 boundary](dji-power-ble.md) | BLE (authenticated DUML) | Identify-only (untested) | Existing owner binding + exported pair_key + dedicated authenticated/keyed handler; writes advanced and attended | DJI |
 | [RENPHO R-Q002 N exercise bike](renpho-r-q002-n.md) | BLE FTMS + Cycling Power / conditional CSC | Identify-only (untested; public capture) | Dedicated FTMS/CSC handler required | RENPHO / Joicom |
 | [Remootio 2 / 3 (WebSocket API v3)](remootio-garage-door.md) | WiFi WebSocket 8080 + BLE setup | Identify-only (untested) | Dedicated encrypted-session handler + owner API keys required | Remootio / Assemblabs |
 | [Ozobot Evo (native RPC)](ozobot-evo.md) | BLE | Identify-only (untested) | Manual Evo verification + post-connect gate + dedicated native-RPC handler required | Ozobot / Ozo Edu |
