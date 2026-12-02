@@ -1,0 +1,2991 @@
+{
+  "cloud": {
+    "notes": "Not needed for any function in this spec once the unit is bound and the owner knows their user ID. The vendor app talks to the account service before it will use Bluetooth, and binding a new unit needs it.\n",
+    "required": false
+  },
+  "device": {
+    "aliases": [
+      "EcoFlow RIVER 2 / RIVER 2 Max / RIVER 2 Pro",
+      "EcoFlow RIVER 3 / RIVER 3 Plus",
+      "EcoFlow DELTA 2 / DELTA 2 Max",
+      "EcoFlow DELTA 3 / DELTA 3 Plus / DELTA 3 Max / DELTA 3 Ultra",
+      "EcoFlow DELTA Pro",
+      "EcoFlow DELTA Pro 3",
+      "EcoFlow DELTA Pro Ultra"
+    ],
+    "category": "energy",
+    "companion_apps": [
+      {
+        "name": "EcoFlow",
+        "notes": "Vendor app. It requires an account sign-in even to use Bluetooth, and binding a unit to that account is what makes the account's user ID the unit's BLE credential. Package identifier not recorded here.",
+        "platform": "cross_platform",
+        "role": "primary"
+      },
+      {
+        "name": "ha-ef-ble (EcoFlow BLE, unofficial)",
+        "notes": "Open-source Home Assistant integration (Apache-2.0); the primary source for this spec.",
+        "platform": "other",
+        "role": "alternative",
+        "url": "https://github.com/rabits/ha-ef-ble"
+      }
+    ],
+    "discovery": {
+      "identity": {
+        "display": "local_name",
+        "stable_keys": [
+          "serial"
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "local_name": {
+              "match": "prefix",
+              "value": "EF-"
+            },
+            "manufacturer_data": {
+              "company_id": 46517,
+              "description": "Version byte 0x13, then the 16-character ASCII serial. Apply protocol_details.serial_match to the exact two-to-four-character rows in protocol_details.serial_prefixes.",
+              "match": "prefix",
+              "pattern": "13"
+            }
+          },
+          "notes": "ha-ef-ble's matchers require both the company ID with a payload starting 0x13 plus the model's serial prefix, and an EF- local name. Discovery is scan-only: nothing about the advertisement needs a connection.\n",
+          "type": "ble_scan",
+          "verification": "reported"
+        }
+      ],
+      "static_ip_required": false
+    },
+    "identification": {
+      "local_name_prefix": "EF-",
+      "manufacturer_data": {
+        "company_id": 46517,
+        "company_id_hex": "0xB5B5",
+        "description": "Every reviewed client keys on manufacturer data under company ID 0xB5B5. Whether that is a Bluetooth SIG assignment to EcoFlow is not established; treat it as the family's marker, not proof of vendor. The payload starts with a version byte (0x13 in every matcher ha-ef-ble ships) followed by the 16-character ASCII serial. Match its exact two-to-four-character prefix through protocol_details.serial_match and protocol_details.serial_prefixes.\n"
+      },
+      "notes": "Identify a unit by the serial in the manufacturer data, never by the local name. ha-ef-ble notes that the advertised name can change to a generic \"Ecoflow-dev\", and EF-D3 alone covers several DELTA 3 models. The examples use the documentation address 00:00:5e:00:53:3c. No MAC prefix is claimed.\n"
+    },
+    "integration": "identify_only",
+    "manufacturer": "EcoFlow Inc.",
+    "manufacturer_status": "active",
+    "name": "EcoFlow portable power stations (BLE)",
+    "notes": "EcoFlow's power stations (RIVER, DELTA, DELTA Pro families) answer a phone directly over BLE. The vendor app nevertheless insists on a server login before it will use Bluetooth. That login is needed only once: a unit is bound to an EcoFlow account, and the BLE session authenticates with an MD5 of that account's numeric user ID concatenated with the unit's serial. With the user ID held, every step below runs offline. This spec keeps to that phone-direct path. Wi-Fi, MQTT and the vendor cloud are out of scope.\nWire model. One vendor service (00000001-0000-1000-8000-00805f9b34fb, write 00000002-…, notify 00000003-…). Most current units run a session (encryption type 7): an unencrypted secp160r1 public-key exchange, a key-info request whose reply is AES-128-CBC under the ECDH secret, a session key derived with MD5 from that reply and a fixed vendor key table, and then every frame AES-128-CBC under the session key. Frames on the air are \"outer\" frames (5A 5A, type, length, body, CRC-16/ARC); the decrypted body is an \"inner\" packet (AA, version, length, CRC-8 header, addresses, command set and id, payload, CRC-16/ARC). protocol_details states every field, and protocol_details.test_vectors carries a full worked example.\nTwo payload generations ride the same packets. V3 units (RIVER 3, DELTA 3, DELTA Pro 3, DELTA Pro Ultra) carry protobuf; the reviewed clients agree on the field numbers for battery, power and port state across the RIVER 3, DELTA 3 and DELTA Pro 3 families (protocol_details.v3_protobuf). V2 units (RIVER 2, DELTA 2, DELTA Pro) carry fixed-offset little-endian structures (protocol_details.v2_binary). Older and lower-end firmware uses two simpler session modes, a serial-derived key (type 1) and plaintext (type 0); the advertisement says which one a unit expects.\nintegration is identify_only. Every command only means something inside a live, per-connection encrypted session, so no generic renderer can drive it: a consumer needs a dedicated handler for the handshake, the key table and the per-frame AES. Supplying such a handler, plus a key table the owner sources, is what would earn `supported`. That is why there are no entities, and why the characteristic's commands are documented vocabulary: their bytes are the inner packet BEFORE session encryption.\nSAFETY: these units drive real mains AC outputs. Switching AC output off cuts whatever is plugged in, and switching it on energises sockets that somebody may be wiring. The AC and power-off commands are advanced.\n",
+    "openness": {
+      "license": "Apache-2.0 (ef-ble-reverse, ha-ef-ble); GPL-3.0 (ESP32-Ecoflow-BLE); MIT (ecoflow-api-py)",
+      "notes": "EcoFlow publishes no BLE documentation. The session, framing and payload facts come from two related Apache-2.0 projects by the same original author (ef-ble-reverse, now archived, and the Home Assistant integration ha-ef-ble that grew out of it), cross-checked against an independent C++ port and an older observation-based Delta 2 client. The first two say they worked from a decompiled vendor app and its native library, so every byte here is `reported`, not confirmed, and every field is named by its role rather than by the vendor's name for it. ha-ef-ble's README states that, by agreement with EcoFlow, it adds no new device models after its v1.3.0 release.\n",
+      "reverse_engineered": true,
+      "source_code": "https://github.com/rabits/ha-ef-ble",
+      "status": "undocumented"
+    },
+    "pairing": {
+      "bonding": "none",
+      "confidence": "medium",
+      "enter_pairing_mode": {
+        "notes": "No pairing window and no button press. The session is negotiated on every connection.",
+        "required": false
+      },
+      "exclusivity": {
+        "recovery": "Close the vendor app (or another client) first; the reviewed clients assume one central at a time.",
+        "single_connection": "unknown"
+      },
+      "notes": "`required` means the application-layer handshake and account authentication, not an OS bond. No reviewed client bonds.\n",
+      "required": true,
+      "security_mode": "app_layer",
+      "unpair": {
+        "notes": "Nothing to unpair on the client side. Removing the account binding is a vendor-app operation and is not documented over BLE.",
+        "requires_factory_reset": false,
+        "supported": "unknown"
+      }
+    },
+    "pictogram": "power-station",
+    "protocol": "ble",
+    "safety_advisory": {
+      "acknowledge_required": false,
+      "detail": "A power station's AC sockets carry mains voltage. Switching AC output off over BLE stops whatever is plugged in, which matters for a fridge, a medical device or a sump pump. Switching it on energises sockets someone may be handling. Keep an eye on the unit when you use the AC and power-off controls, never automate them without a way to see the result, and treat the front panel as the authority. This is an unofficial client of an undocumented protocol and is not affiliated with EcoFlow; the manufacturer's own instructions govern.\n",
+      "severity": "warning",
+      "summary": "These commands switch a mains AC inverter on and off remotely; an unexpected change can cut power to a load or energise a socket."
+    },
+    "setup": {
+      "confidence": "medium",
+      "credentials": {
+        "issued_to_client": [
+          "The owner's own EcoFlow account user ID, looked up once (a decimal string). The session keys are per connection and never stored."
+        ],
+        "notes": "The user ID is the long-lived credential. Examples use the invented user ID 1234500000000000001 and the invented serial R331ZZ0000000001.",
+        "stored_on_device": [
+          "The account binding (the owner's user ID)"
+        ],
+        "wifi_passphrase_protection": "not_applicable"
+      },
+      "factory_reset": {
+        "applicable": "unknown",
+        "confidence": "low",
+        "description": "None of the reviewed clients documents a factory reset or an unbind over BLE. EcoFlow's manuals describe per-model button procedures for resetting the Wi-Fi/IoT connection; take those from the vendor manual for the exact model. Clearing the binding makes the old user ID stop working, and re-binding needs the vendor app and its account service.\n",
+        "effect": "Not established by the reviewed sources: in particular, whether any reset clears the account binding the BLE credential depends on."
+      },
+      "methods": [
+        {
+          "ble": {
+            "pairing_required": false,
+            "service_uuid": "00000001-0000-1000-8000-00805f9b34fb"
+          },
+          "description": "Fully local session for an owner who holds their account user ID. No network is used.",
+          "issues_credentials": {
+            "user_id": {
+              "notes": "The owner's own EcoFlow account user ID, looked up once: a decimal number, typically 19 digits. It is the same for every unit bound to that account. Store it in a secret store; never log or commit it.",
+              "user_entered": true
+            }
+          },
+          "name": "Connect with the owner's account user ID",
+          "role": "primary",
+          "steps": [
+            {
+              "action": "Close the vendor app on every phone near the unit, then provide the account user ID.",
+              "actor": "user"
+            },
+            {
+              "action": "Scan for company ID 0xB5B5, read the serial and the encryption type from the manufacturer data, connect, request a larger MTU and enable notifications on 00000003-0000-1000-8000-00805f9b34fb.",
+              "actor": "client",
+              "expect": "A serial whose prefix is in protocol_details.serial_prefixes; otherwise do not write."
+            },
+            {
+              "action": "Run the session in protocol_details.session for the advertised encryption type, then send the model-specific status and authenticate commands selected by protocol_details.session.authentication.",
+              "actor": "client",
+              "expect": "An auth reply (command set 0x35, id 0x86) whose payload is 00. Any other code is in protocol_details.session.auth_result_codes."
+            },
+            {
+              "action": "If the unit asks for the time (command set 0x01, id 0x52, empty payload), answer as protocol_details.session.time_sync says. Then read status reports as they arrive.",
+              "actor": "client"
+            }
+          ],
+          "type": "ble_direct",
+          "verified": false
+        },
+        {
+          "cloud": {
+            "account_required": true,
+            "local_alternative": "The ble_direct method: once the user ID is known, no later session needs the account service.",
+            "notes": "Only the owner's own account and own unit are in scope. This spec documents no account API. If the service closes, a unit that is already bound keeps accepting its existing user ID, as far as the sources say; binding a new unit would no longer be possible.",
+            "provider": "EcoFlow account service"
+          },
+          "description": "One-time step for an owner whose unit is not yet bound, or who does not yet know their user ID.",
+          "name": "Bind the unit and look up the user ID once",
+          "role": "alternative",
+          "steps": [
+            {
+              "action": "Bind the unit to the owner's EcoFlow account in the vendor app.",
+              "actor": "user"
+            },
+            {
+              "action": "Look up the owner's own EcoFlow account user ID once, for example with the sign-in form ha-ef-ble offers during its setup, and keep it.",
+              "actor": "user",
+              "expect": "A decimal user ID held in the owner's secret store."
+            },
+            {
+              "action": "Continue with the ble_direct method.",
+              "actor": "client"
+            }
+          ],
+          "type": "cloud_account",
+          "verified": false
+        }
+      ],
+      "notes": "Medium: several open clients implement the route and one maintained integration uses it daily, but this project ran nothing. The unit must already be bound to the owner's EcoFlow account by the vendor app, because the account's user ID is what the unit checks. A client then needs only that user ID, the serial (read from the advertisement) and a copy of the vendor key table that type-7 units use in key derivation. The key table is a fixed constant embedded in the vendor app, identical for every user; open clients ship a copy, and this spec does not reproduce it.\n",
+      "rejoin": {
+        "in_place_supported": true,
+        "notes": "No network membership over BLE. A new phone or client needs the same user ID and a fresh handshake; nothing is stored on the client side except the user ID.",
+        "requires_factory_reset": false
+      },
+      "required": true
+    },
+    "testing": {
+      "notes": "Nobody on this project has driven an EcoFlow unit from this document. No hardware, vendor app, account, user ID, capture or key table was used. scripts/test_ecoflow_ble_spec.py rebuilds every example in protocol_details.test_vectors from the stated rules with a pure-standard-library AES-128, secp160r1 arithmetic and CRCs, using invented keys and one invented key-table entry. The six plain Delta 2 frames published by ecoflow-api-py are reproduced exactly, which checks the inner header, CRC-8 and CRC-16 against an independent source. That is internal consistency, not proof that a unit accepts the frames.\n",
+      "status": "untested"
+    },
+    "transport": "ble-gatt",
+    "type": "portable-power-station",
+    "variants": [
+      {
+        "identification": {
+          "local_name_prefix": "EF-R2"
+        },
+        "model": "RIVER 2 family (V2 binary)",
+        "notes": "R601/R603: RIVER 2; R611/R613: RIVER 2 Max; R621/R623: RIVER 2 Pro."
+      },
+      {
+        "identification": {
+          "local_name_prefix": "EF-R3"
+        },
+        "model": "DELTA 2 family (V2 binary)",
+        "notes": "R331/R335: DELTA 2 (EF-R33…); R351/R354: DELTA 2 Max (EF-R35…); R701: DELTA 2 black edition (EF-R70…)."
+      },
+      {
+        "identification": {
+          "local_name_prefix": "EF-DC"
+        },
+        "model": "DELTA Pro (V2, auth address 0x32)",
+        "notes": "Auth packets go to address 0x32 instead of 0x35, AC commands to 0x04 instead of 0x05, and R511's 12 V commands to 0x07. Its heartbeat layouts differ from the DELTA 2's and are not transcribed."
+      },
+      {
+        "identification": {
+          "local_name_prefix": "EF-R3"
+        },
+        "model": "RIVER 3 family (V3 protobuf)",
+        "notes": "R651/R653: RIVER 3; R654/R655: RIVER 3 UPS; R631/R634/R635: RIVER 3 Plus."
+      },
+      {
+        "identification": {
+          "local_name_prefix": "EF-D3"
+        },
+        "model": "DELTA 3 1500 (V2 binary)",
+        "notes": "D361/D365 only. Despite the DELTA 3 name, these units use V2 binary payloads and destination 0x05 for AC and 12 V output commands; never generic V3 field 76."
+      },
+      {
+        "identification": {
+          "local_name_prefix": "EF-D3"
+        },
+        "model": "DELTA 3 family (V3 protobuf)",
+        "notes": "P231: DELTA 3; P321/P322: Classic; P351: Plus; D3N1/D3M1: Max/Max Plus; D751: Ultra; D511: Ultra Plus; PR11/PR12/PR21: Air (PR12 is the 10 ms UPS model)."
+      },
+      {
+        "identification": {
+          "local_name_prefix": "EF-DP3"
+        },
+        "model": "DELTA Pro 3 (V3 protobuf)",
+        "notes": "Its AC output is two switches (high- and low-voltage outlet banks) rather than one; use fields 15 and 16, not generic field 76."
+      },
+      {
+        "identification": {
+          "local_name_prefix": "EF-YJ"
+        },
+        "model": "DELTA Pro Ultra (V3 protobuf, own messages)",
+        "notes": "Uses its own report messages (command set 0x02, ids 0x01-0x04) that this spec does not transcribe, and XOR-masked payloads."
+      }
+    ]
+  },
+  "evidence": {
+    "artifacts": [
+      {
+        "artifact": "rabits/ef-ble-reverse 9fdc35654c3c89f3382af6a2c81bf568734a678f",
+        "description": "Apache-2.0, archived. Read for facts; no code, key table or protobuf schema copied.",
+        "type": "source_review",
+        "url": "https://github.com/rabits/ef-ble-reverse/tree/9fdc35654c3c89f3382af6a2c81bf568734a678f"
+      },
+      {
+        "artifact": "rabits/ha-ef-ble 4c410ec00f33d3c7d030e63543d411231fab1b6f",
+        "description": "Apache-2.0 Home Assistant integration. Read for facts; not run.",
+        "type": "source_review",
+        "url": "https://github.com/rabits/ha-ef-ble/tree/4c410ec00f33d3c7d030e63543d411231fab1b6f"
+      },
+      {
+        "artifact": "lollokara/ESP32-Ecoflow-BLE de3fc47711a35bf53cd8a9e4cb9be440b7ce2107",
+        "description": "GPL-3.0 ESP32 port. Independent check of the handshake; not built.",
+        "type": "source_review",
+        "url": "https://github.com/lollokara/ESP32-Ecoflow-BLE/tree/de3fc47711a35bf53cd8a9e4cb9be440b7ce2107"
+      },
+      {
+        "artifact": "anton-ptashnik/ecoflow-api-py dd425d2d904d9cee01cf3af55c91a22d3560f94a",
+        "description": "MIT plaintext DELTA 2 client; its frames are this spec's independent CRC check.",
+        "type": "source_review",
+        "url": "https://github.com/anton-ptashnik/ecoflow-api-py/tree/dd425d2d904d9cee01cf3af55c91a22d3560f94a"
+      }
+    ],
+    "documentation_review": "ha-ef-ble's README (supported devices, binding prerequisite, firmware warning, the v1.3.0 device freeze) and ef-ble-reverse's README were read on 2026-11-29.\n",
+    "open_questions": [
+      "A scrubbed GATT dump per family, with characteristic properties.",
+      "The status and curve-code bytes a unit sends in its public-key reply.",
+      "What byte 3 (always 01) of the outer frame and bytes 10-11 of the inner packet mean.",
+      "Whether manufacturer-data byte 17 carries the battery percentage in its low seven bits.",
+      "Which models advertise encryption type 1 or 0 today, and on which firmware.",
+      "The settings-write acknowledgement format.",
+      "Whether a unit accepts more than one central, and what happens to the vendor app's session when a second client connects.",
+      "What clears the account binding, and whether a reset unit can be re-bound without the vendor service.",
+      "The firmware update path and its image format."
+    ],
+    "public_implementations": "ef-ble-reverse 9fdc3565 (connect.py) first published the handshake, framing, key-table indexing and auth token, with decoded example frames for a Smart Home Panel 2 and a DELTA Pro Ultra. ha-ef-ble 4c410ec0 extends it to the power stations here, adds encryption types 0 and 1, the advertisement capability byte, the Nordic UART fallback, auth result codes and per-model command routing. ESP32-Ecoflow-BLE de3fc477 independently implements the same secp160r1 exchange, MD5 IV, PKCS#7 CBC and auth packets on mbedTLS. Its docs/Protocol.md page disagrees with its own code (an AA AA prefix and a CRC-32 that no client uses), so only the code was relied on. ecoflow-api-py dd425d2d drove a plaintext DELTA 2 from observation, and its frames and offsets match.\n"
+  },
+  "features": [
+    {
+      "dfu": {
+        "dfu_mode": {
+          "advertisement_flag": "Unknown. No update-mode advertisement is documented."
+        },
+        "enter": {
+          "how": "unknown",
+          "notes": "No command that enters an update mode is documented."
+        },
+        "image": {
+          "algorithm": "unknown",
+          "notes": "The vendor app delivers firmware updates. None of the reviewed clients implements or describes the update path, the transport (BLE or the unit's own Wi-Fi) or the image format.",
+          "signing": "unknown",
+          "source": "unknown"
+        },
+        "mechanisms": [
+          "unknown"
+        ],
+        "notes": "Recorded so a consumer never wanders into an update path: none is documented, and the vendor app is the only known source of images.",
+        "recovery": {
+          "interrupted": "unknown",
+          "notes": "Not documented. ha-ef-ble warns that firmware updates may change the BLE protocol and break third-party clients, so an owner relying on this path should delay updates."
+        },
+        "verification": "hypothesis"
+      },
+      "type": "firmware_update"
+    }
+  ],
+  "helpful_urls": [
+    {
+      "description": "Vendor index of user manuals for every RIVER, DELTA and DELTA Pro model. Pick the exact model; the panel buttons used to recover from the advanced commands are described there.",
+      "kind": "manual",
+      "title": "EcoFlow downloads: app, user manuals and support documents",
+      "url": "https://us.ecoflow.com/pages/download"
+    },
+    {
+      "description": "Maintained Apache-2.0 client for these units; the primary source.",
+      "kind": "implementation",
+      "title": "rabits/ha-ef-ble",
+      "url": "https://github.com/rabits/ha-ef-ble"
+    },
+    {
+      "description": "The original reverse-engineering notes and scripts, with decoded example frames.",
+      "kind": "protocol_writeup",
+      "title": "rabits/ef-ble-reverse (archived)",
+      "url": "https://github.com/rabits/ef-ble-reverse"
+    },
+    {
+      "description": "ESP32 C++ port of the handshake for DELTA 3, DELTA Pro 3 and WAVE 2.",
+      "kind": "implementation",
+      "title": "lollokara/ESP32-Ecoflow-BLE",
+      "url": "https://github.com/lollokara/ESP32-Ecoflow-BLE"
+    },
+    {
+      "description": "Archived MIT Python client for a plaintext DELTA 2.",
+      "kind": "implementation",
+      "title": "anton-ptashnik/ecoflow-api-py",
+      "url": "https://github.com/anton-ptashnik/ecoflow-api-py"
+    }
+  ],
+  "initialization": [
+    {
+      "description": "Dedicated handler only: enable notifications on 00000003-0000-1000-8000-00805f9b34fb, run protocol_details.session for the advertised encryption type, then send the model-specific status and authenticate commands selected by protocol_details.session.authentication. Nothing else is meaningful before the auth reply.",
+      "notes": "No fixed write: the first frame carries a fresh ephemeral public key.",
+      "when": "connect"
+    }
+  ],
+  "local_access": {
+    "covers": [
+      "Battery percentage, input/output power, per-port power",
+      "RIVER 2 / DELTA 2 / DELTA 3 1500 (D361/D365) AC switching at destination 0x05; DELTA Pro AC switching separately at 0x04",
+      "RIVER 3 / other DELTA 3 V3 rows (not D361/D365) AC switching through generic field 76; DELTA Pro 3 high-/low-voltage banks separately through fields 15 / 16",
+      "V2 12 V switching, including D361/D365, at destination 0x05, except R511 at 0x07; V3 12 V switching through field 18",
+      "USB output switching and charge/discharge limits on the documented V2/V3 routes"
+    ],
+    "not_covered": [
+      "Binding a new unit to an account, and the one-time user ID lookup",
+      "Firmware updates",
+      "Wi-Fi provisioning and cloud features"
+    ],
+    "status": "native",
+    "summary": "Phone-direct BLE with the owner's user ID: telemetry, AC/DC/USB switching and charge limits, fully offline."
+  },
+  "payload_formats": {
+    "EcoFlowV2PowerHeartbeat": {
+      "description": "V2 power-distribution heartbeat: inner packet version 0x02 from address 0x02, command set 0x20, id 0x02, fixed little-endian structure. `index` is the BYTE OFFSET into the payload. Only the leading block that the reviewed layouts and an independent client agree on is listed; the structure grows with firmware, so parse what is present.\n",
+      "fields": [
+        {
+          "description": "u8.",
+          "index": 14,
+          "name": "battery_percent",
+          "unit": "%"
+        },
+        {
+          "description": "u16 LE.",
+          "index": 15,
+          "name": "output_power_total",
+          "unit": "W"
+        },
+        {
+          "description": "u16 LE.",
+          "index": 17,
+          "name": "input_power_total",
+          "unit": "W"
+        },
+        {
+          "description": "i32 LE.",
+          "index": 19,
+          "name": "time_remaining",
+          "unit": "min"
+        },
+        {
+          "description": "u8, 1 = on. The USB (DELTA 2: USB/DC button) switch.",
+          "index": 24,
+          "name": "usb_output_state"
+        },
+        {
+          "description": "u8.",
+          "index": 25,
+          "name": "usb_a1_output_power",
+          "unit": "W"
+        },
+        {
+          "description": "u8.",
+          "index": 26,
+          "name": "usb_a2_output_power",
+          "unit": "W"
+        },
+        {
+          "description": "u8.",
+          "index": 29,
+          "name": "usb_c1_output_power",
+          "unit": "W"
+        },
+        {
+          "description": "u8.",
+          "index": 30,
+          "name": "usb_c2_output_power",
+          "unit": "W"
+        },
+        {
+          "description": "u8, 1 = on.",
+          "index": 33,
+          "name": "dc_12v_output_state"
+        },
+        {
+          "description": "u8.",
+          "index": 34,
+          "name": "dc_12v_output_power",
+          "unit": "W"
+        },
+        {
+          "description": "u16 LE. DELTA 2 layout only.",
+          "index": 112,
+          "name": "ac_input_power",
+          "unit": "W"
+        },
+        {
+          "description": "u16 LE. DELTA 2 layout only.",
+          "index": 114,
+          "name": "ac_output_power",
+          "unit": "W"
+        },
+        {
+          "description": "u8, 1 = on. DELTA 2 layout only; also offset 136 of the whole frame in ecoflow-api-py.",
+          "index": 120,
+          "name": "ac_output_state"
+        }
+      ],
+      "parse_rules": [
+        "Decrypt and parse the inner packet; V2 has no dsrc/ddst bytes, so the payload starts at byte 16.",
+        "Charge and discharge limits are not in this report; they are in the battery-management heartbeat (protocol_details.v2_binary.ems_heartbeat)."
+      ]
+    },
+    "EcoFlowV3StatusReport": {
+      "description": "V3 status report: inner packet from address 0x02, command set 0xFE, id 0x15, protobuf payload. `index` is the protobuf FIELD NUMBER, not a byte offset. Reports are partial: merge each one into the last known state. Floats are protobuf `fixed32` floats, integers are varints.\n",
+      "fields": [
+        {
+          "description": "float. Total input power, all sources.",
+          "index": 3,
+          "name": "input_power_total",
+          "unit": "W"
+        },
+        {
+          "description": "float. Total output power, positive.",
+          "index": 4,
+          "name": "output_power_total",
+          "unit": "W"
+        },
+        {
+          "description": "float. State of charge of the whole system, as the screen shows it.",
+          "index": 262,
+          "name": "battery_percent",
+          "unit": "%"
+        },
+        {
+          "description": "float. Mains charging power.",
+          "index": 54,
+          "name": "ac_input_power",
+          "unit": "W"
+        },
+        {
+          "description": "float. AC output power, reported NEGATIVE; negate for display.",
+          "index": 368,
+          "name": "ac_output_power",
+          "unit": "W"
+        },
+        {
+          "description": "float. Solar/DC input power.",
+          "index": 361,
+          "name": "solar_input_power",
+          "unit": "W"
+        },
+        {
+          "description": "float. 12 V output power, negative.",
+          "index": 37,
+          "name": "dc_12v_output_power",
+          "unit": "W"
+        },
+        {
+          "description": "float. First USB-C port, negative.",
+          "index": 11,
+          "name": "usb_c1_output_power",
+          "unit": "W"
+        },
+        {
+          "description": "float. First USB-A (fast-charge) port, negative.",
+          "index": 9,
+          "name": "usb_a1_output_power",
+          "unit": "W"
+        },
+        {
+          "description": "float. Positive while charging, negative while discharging.",
+          "index": 158,
+          "name": "battery_power",
+          "unit": "W"
+        },
+        {
+          "description": "varint. Port state; low two bits 2 (or 3) mean on, 0 off.",
+          "index": 367,
+          "name": "ac_output_state"
+        },
+        {
+          "description": "varint. Port state, same rule.",
+          "index": 33,
+          "name": "dc_12v_output_state"
+        },
+        {
+          "description": "varint. Port state, same rule.",
+          "index": 13,
+          "name": "usb_a1_output_state"
+        },
+        {
+          "description": "varint. Port state, same rule.",
+          "index": 15,
+          "name": "usb_c1_output_state"
+        },
+        {
+          "description": "varint. Current charge limit.",
+          "index": 270,
+          "name": "max_charge_soc",
+          "unit": "%"
+        },
+        {
+          "description": "varint. Current discharge limit.",
+          "index": 271,
+          "name": "min_discharge_soc",
+          "unit": "%"
+        },
+        {
+          "description": "varint.",
+          "index": 269,
+          "name": "charge_time_remaining",
+          "unit": "min"
+        },
+        {
+          "description": "varint.",
+          "index": 268,
+          "name": "discharge_time_remaining",
+          "unit": "min"
+        },
+        {
+          "description": "varint. Configured mains charging power.",
+          "index": 209,
+          "name": "ac_charge_power_limit",
+          "unit": "W"
+        },
+        {
+          "description": "varint. Non-zero means a fault is active; codes are not mapped.",
+          "index": 1,
+          "name": "error_code"
+        }
+      ],
+      "parse_rules": [
+        "Decrypt and parse the inner packet. If the version byte has bit 0x10 set and seq byte 0 is non-zero, XOR every payload byte with seq byte 0 (protocol_details.framing.inner_packet.payload_xor).",
+        "Decode as protobuf. Unknown field numbers are normal (the message carries hundreds) and must be skipped.",
+        "A field absent from a report keeps its previous value."
+      ]
+    }
+  },
+  "protocol_details": {
+    "advertisement": {
+      "capability_flags": "bit 0 encrypted, bit 1 supports verification, bit 2 verified, bits 3-5 encryption type (protocol_details.session.encryption_types).",
+      "capability_flags_offset": 22,
+      "company_id": 46517,
+      "example_address": "00:00:5e:00:53:3c",
+      "layout": "Manufacturer payload after the company ID: [0] version 0x13, [1-16] serial ASCII (strip NULs), [17] status, [18] product type, [19-21] not interpreted, [22] capability flags.",
+      "product_type_offset": 18,
+      "serial_length": 16,
+      "serial_offset": 1,
+      "status_byte": "ha-ef-ble reads bit 7 as an 'active' flag. npike/ha-ecoflow-ble reads the whole byte as battery percent. Both may be right if the low seven bits are the percentage; that is a hypothesis.",
+      "status_offset": 17,
+      "version_byte": 19
+    },
+    "command_index": {
+      "delta_pro_auth_status_request": {
+        "cmd_id": 137,
+        "cmd_set": 53,
+        "dst": 50,
+        "models": [
+          "DELTA Pro (V2, auth address 0x32)"
+        ],
+        "payload": "v2",
+        "payload_hex": "",
+        "src": 33,
+        "version": 2
+      },
+      "delta_pro_authenticate": {
+        "cmd_id": 134,
+        "cmd_set": 53,
+        "dst": 50,
+        "example": {
+          "auth_token": "3630323132433836393339363937334137343830414634463632303832333738",
+          "payload_hex": "3630323132433836393339363937334137343830414634463632303832333738",
+          "serial": "DCAZZ00000000001",
+          "user_id": "1234500000000000001"
+        },
+        "models": [
+          "DELTA Pro (V2, auth address 0x32)"
+        ],
+        "payload": "v2",
+        "src": 33,
+        "version": 2
+      },
+      "v2_ac_output_off": {
+        "cmd_id": 66,
+        "cmd_set": 32,
+        "dst": 5,
+        "models": [
+          "RIVER 2 family (V2 binary)",
+          "DELTA 2 family (V2 binary)",
+          "DELTA 3 1500 (V2 binary)"
+        ],
+        "payload_hex": "00ffffffffffff",
+        "src": 33,
+        "version": 2
+      },
+      "v2_ac_output_on": {
+        "cmd_id": 66,
+        "cmd_set": 32,
+        "dst": 5,
+        "models": [
+          "RIVER 2 family (V2 binary)",
+          "DELTA 2 family (V2 binary)",
+          "DELTA 3 1500 (V2 binary)"
+        ],
+        "payload_hex": "01ffffffffffff",
+        "src": 33,
+        "version": 2
+      },
+      "v2_auth_status_request": {
+        "cmd_id": 137,
+        "cmd_set": 53,
+        "dst": 53,
+        "exclude_models": [
+          "DELTA Pro (V2, auth address 0x32)"
+        ],
+        "payload": "v2",
+        "payload_hex": "",
+        "src": 33,
+        "version": 2
+      },
+      "v2_authenticate": {
+        "cmd_id": 134,
+        "cmd_set": 53,
+        "dst": 53,
+        "example": {
+          "auth_token": "3938373133423335314230423934434531363843323833324331364643324433",
+          "payload_hex": "3938373133423335314230423934434531363843323833324331364643324433",
+          "serial": "R331ZZ0000000001",
+          "user_id": "1234500000000000001"
+        },
+        "exclude_models": [
+          "DELTA Pro (V2, auth address 0x32)"
+        ],
+        "payload": "v2",
+        "src": 33,
+        "version": 2
+      },
+      "v2_dc_12v_output_off": {
+        "cmd_id": 81,
+        "cmd_set": 32,
+        "dst": 5,
+        "exclude_serial_prefixes": [
+          "R511"
+        ],
+        "models": [
+          "RIVER 2 family (V2 binary)",
+          "DELTA 2 family (V2 binary)",
+          "DELTA 3 1500 (V2 binary)",
+          "DELTA Pro (V2, auth address 0x32)"
+        ],
+        "payload_hex": "00",
+        "src": 33,
+        "version": 2
+      },
+      "v2_dc_12v_output_on": {
+        "cmd_id": 81,
+        "cmd_set": 32,
+        "dst": 5,
+        "exclude_serial_prefixes": [
+          "R511"
+        ],
+        "models": [
+          "RIVER 2 family (V2 binary)",
+          "DELTA 2 family (V2 binary)",
+          "DELTA 3 1500 (V2 binary)",
+          "DELTA Pro (V2, auth address 0x32)"
+        ],
+        "payload_hex": "01",
+        "src": 33,
+        "version": 2
+      },
+      "v2_delta_pro_ac_output_off": {
+        "cmd_id": 66,
+        "cmd_set": 32,
+        "dst": 4,
+        "models": [
+          "DELTA Pro (V2, auth address 0x32)"
+        ],
+        "payload_hex": "00ffffffffffff",
+        "src": 33,
+        "version": 2
+      },
+      "v2_delta_pro_ac_output_on": {
+        "cmd_id": 66,
+        "cmd_set": 32,
+        "dst": 4,
+        "models": [
+          "DELTA Pro (V2, auth address 0x32)"
+        ],
+        "payload_hex": "01ffffffffffff",
+        "src": 33,
+        "version": 2
+      },
+      "v2_r511_dc_12v_output_off": {
+        "cmd_id": 81,
+        "cmd_set": 32,
+        "dst": 7,
+        "payload_hex": "00",
+        "serial_prefixes": [
+          "R511"
+        ],
+        "src": 33,
+        "version": 2
+      },
+      "v2_r511_dc_12v_output_on": {
+        "cmd_id": 81,
+        "cmd_set": 32,
+        "dst": 7,
+        "payload_hex": "01",
+        "serial_prefixes": [
+          "R511"
+        ],
+        "src": 33,
+        "version": 2
+      },
+      "v2_set_max_charge_soc": {
+        "cmd_id": 49,
+        "cmd_set": 32,
+        "dst": 3,
+        "example": {
+          "payload_hex": "5a",
+          "percent": 90
+        },
+        "src": 33,
+        "version": 2
+      },
+      "v2_set_min_discharge_soc": {
+        "cmd_id": 51,
+        "cmd_set": 32,
+        "dst": 3,
+        "example": {
+          "payload_hex": "0a",
+          "percent": 10
+        },
+        "src": 33,
+        "version": 2
+      },
+      "v2_usb_output_off": {
+        "cmd_id": 34,
+        "cmd_set": 32,
+        "dst": 2,
+        "payload_hex": "00",
+        "src": 33,
+        "version": 2
+      },
+      "v2_usb_output_on": {
+        "cmd_id": 34,
+        "cmd_set": 32,
+        "dst": 2,
+        "payload_hex": "01",
+        "src": 33,
+        "version": 2
+      },
+      "v3_ac_output_off": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "exclude_serial_prefixes": [
+          "D361",
+          "D365"
+        ],
+        "models": [
+          "RIVER 3 family (V3 protobuf)",
+          "DELTA 3 family (V3 protobuf)"
+        ],
+        "payload_hex": "e00400",
+        "src": 32,
+        "v3_field": "ac_output",
+        "v3_value": 0,
+        "version": 19
+      },
+      "v3_ac_output_on": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "exclude_serial_prefixes": [
+          "D361",
+          "D365"
+        ],
+        "models": [
+          "RIVER 3 family (V3 protobuf)",
+          "DELTA 3 family (V3 protobuf)"
+        ],
+        "payload_hex": "e00401",
+        "src": 32,
+        "v3_field": "ac_output",
+        "v3_value": 1,
+        "version": 19
+      },
+      "v3_auth_status_request": {
+        "cmd_id": 137,
+        "cmd_set": 53,
+        "dst": 53,
+        "payload": "v3",
+        "payload_hex": "",
+        "src": 33,
+        "version": 3
+      },
+      "v3_authenticate": {
+        "cmd_id": 134,
+        "cmd_set": 53,
+        "dst": 53,
+        "example": {
+          "auth_token": "3243304432374246413339374137464442303131383530413344313032374434",
+          "payload_hex": "3243304432374246413339374137464442303131383530413344313032374434",
+          "serial": "R651ZZ0000000003",
+          "user_id": "1234500000000000001"
+        },
+        "payload": "v3",
+        "src": 33,
+        "version": 3
+      },
+      "v3_dc_12v_output_off": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "payload_hex": "900100",
+        "src": 32,
+        "v3_field": "dc_12v_output",
+        "v3_value": 0,
+        "version": 19
+      },
+      "v3_dc_12v_output_on": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "payload_hex": "900101",
+        "src": 32,
+        "v3_field": "dc_12v_output",
+        "v3_value": 1,
+        "version": 19
+      },
+      "v3_delta_pro_3_ac_high_voltage_off": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "models": [
+          "DELTA Pro 3 (V3 protobuf)"
+        ],
+        "payload_hex": "7800",
+        "src": 32,
+        "v3_field": "ac_output_high_voltage",
+        "v3_value": 0,
+        "version": 19
+      },
+      "v3_delta_pro_3_ac_high_voltage_on": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "models": [
+          "DELTA Pro 3 (V3 protobuf)"
+        ],
+        "payload_hex": "7801",
+        "src": 32,
+        "v3_field": "ac_output_high_voltage",
+        "v3_value": 1,
+        "version": 19
+      },
+      "v3_delta_pro_3_ac_low_voltage_off": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "models": [
+          "DELTA Pro 3 (V3 protobuf)"
+        ],
+        "payload_hex": "800100",
+        "src": 32,
+        "v3_field": "ac_output_low_voltage",
+        "v3_value": 0,
+        "version": 19
+      },
+      "v3_delta_pro_3_ac_low_voltage_on": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "models": [
+          "DELTA Pro 3 (V3 protobuf)"
+        ],
+        "payload_hex": "800101",
+        "src": 32,
+        "v3_field": "ac_output_low_voltage",
+        "v3_value": 1,
+        "version": 19
+      },
+      "v3_power_off": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "payload_hex": "1801",
+        "src": 32,
+        "v3_field": "power_off",
+        "v3_value": 1,
+        "version": 19
+      },
+      "v3_set_max_charge_soc": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "example": {
+          "payload_hex": "88025a",
+          "percent": 90
+        },
+        "src": 32,
+        "v3_field": "max_charge_soc",
+        "version": 19
+      },
+      "v3_set_min_discharge_soc": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "example": {
+          "payload_hex": "90020a",
+          "percent": 10
+        },
+        "src": 32,
+        "v3_field": "min_discharge_soc",
+        "version": 19
+      },
+      "v3_usb_output_off": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "payload_hex": "980100",
+        "src": 32,
+        "v3_field": "usb_output",
+        "v3_value": 0,
+        "version": 19
+      },
+      "v3_usb_output_on": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "payload_hex": "980101",
+        "src": 32,
+        "v3_field": "usb_output",
+        "v3_value": 1,
+        "version": 19
+      }
+    },
+    "framing": {
+      "crc16": {
+        "check": "0xBB3D",
+        "covers": "Outer frame: every byte before the CRC. Inner packet: every byte before the CRC.",
+        "init": "0x0000",
+        "name": "CRC-16/ARC",
+        "polynomial_reflected": "0xA001",
+        "reflect": true,
+        "wire_endianness": "little",
+        "xor_out": "0x0000"
+      },
+      "crc8": {
+        "check": "0xF4",
+        "covers": "Inner packet bytes 0-3.",
+        "init": "0x00",
+        "name": "CRC-8/SMBUS",
+        "polynomial": "0x07",
+        "reflect": false,
+        "xor_out": "0x00"
+      },
+      "inner_packet": {
+        "addresses": {
+          "11": "Destination of the time-sync protobuf.",
+          "2": "Power-distribution board: V3 settings writes and status reports; V2 USB switch and main heartbeat.",
+          "3": "Battery management (V2 charge limits, battery heartbeats).",
+          "32": "Client, as the source of V3 settings writes.",
+          "33": "Client, as the source of everything else.",
+          "4": "Inverter: V2 inverter heartbeat and DELTA Pro AC switch (not the generic V2 AC route).",
+          "5": "MPPT/DC board: RIVER 2 / DELTA 2 V2 AC switch, 12 V switch except R511, and AC charging power.",
+          "50": "Auth endpoint on DELTA Pro units (DC…, R511 and Z1 serial prefixes).",
+          "53": "Auth and link endpoint on every other covered unit.",
+          "7": "R511 MPPT/DC destination, including its 12 V switch and heartbeat."
+        },
+        "bytes_10_11": "Zero in client packets; not interpreted in received ones.",
+        "dsrc_ddst": "Clients send 01 01.",
+        "layout": "AA | version | payload length u16 LE | CRC-8 of bytes 0-3 | product byte | seq u32 | 2 bytes | src | dst | [dsrc | ddst, version 3 and 0x13 only] | cmd_set | cmd_id | payload | CRC-16/ARC u16 LE over all earlier bytes.",
+        "payload_xor": "When the version byte has bit 0x10 set and seq byte 0 is non-zero, the unit XORs every payload byte with seq byte 0; undo it before parsing. The CRC covers the masked bytes. Clients apply this for the RIVER 3, DELTA 3, DELTA Pro 3 and DELTA Pro Ultra families.",
+        "product_byte": "0x0D in every client-sent packet; received packets carry other values, which clients ignore.",
+        "seq": "Four bytes. Clients send zeros (the ESP32 port counts up); received packets carry a device counter.",
+        "versions": {
+          "19": "V3 framing with bit 0x10 set, used for protobuf settings and reports. Received frames may end in BB BB instead of a CRC-16; clients do not check the trailing two bytes of a 0x13 frame.",
+          "2": "V2: no dsrc/ddst bytes, payload starts at byte 16 (header 16 + 2 bytes of CRC = 18 bytes of overhead).",
+          "3": "V3 framing for session and auth packets, payload at byte 18.",
+          "4": "A different layout used by the Smart Home Panel 3, out of scope."
+        }
+      },
+      "outer_frame": {
+        "byte_3": "Always 01 from the clients; its meaning is not established.",
+        "frame_types": {
+          "0": "Handshake command or reply, body in the clear.",
+          "1": "Session data: the body is an AES-128-CBC encrypted inner packet."
+        },
+        "layout": "5A 5A | type byte (frame type << 4) | 01 | length u16 LE (body + 2) | body | CRC-16/ARC u16 LE over everything before it.",
+        "reassembly": "Notifications can split or join frames. Buffer, find 5A 5A, wait for 6 + length bytes, check the CRC, and on a bad CRC skip two bytes and rescan. Ignore type-0 frames once the session is up."
+      }
+    },
+    "serial_match": "A row matches when the serial starts with its exact prefix; prefixes are two to four characters. If rows ever overlap, choose the longest matching prefix, never a fixed first-four lookup.",
+    "serial_prefix_notes": "From ha-ef-ble's device modules and its model table. These rows are the complete set for the covered variants. An omitted auth_address means 0x35; an omitted dc_12v_destination means 0x05. The same transport serves EcoFlow's other BLE products (Smart Home Panel 2 HD31, Smart Home Panel 3 HR6x, PowerStream HW51, STREAM BK…, WAVE 2 KT21, WAVE 3 AC71, Smart Generator, PowerPulse C…, alternator charger F37x), which are out of scope here. First-generation RIVER and DELTA units (two-letter prefixes such as R7, D5, DA) use an older V1 protocol nobody has documented for BLE.\n",
+    "serial_prefixes": [
+      {
+        "model": "RIVER 2",
+        "payload": "v2",
+        "prefix": "R601"
+      },
+      {
+        "model": "RIVER 2",
+        "payload": "v2",
+        "prefix": "R603"
+      },
+      {
+        "model": "RIVER 2 Max",
+        "payload": "v2",
+        "prefix": "R611"
+      },
+      {
+        "model": "RIVER 2 Max",
+        "payload": "v2",
+        "prefix": "R613"
+      },
+      {
+        "model": "RIVER 2 Pro",
+        "payload": "v2",
+        "prefix": "R621"
+      },
+      {
+        "model": "RIVER 2 Pro",
+        "payload": "v2",
+        "prefix": "R623"
+      },
+      {
+        "model": "DELTA 2",
+        "payload": "v2",
+        "prefix": "R331"
+      },
+      {
+        "model": "DELTA 2",
+        "payload": "v2",
+        "prefix": "R335"
+      },
+      {
+        "model": "DELTA 2 Max",
+        "payload": "v2",
+        "prefix": "R351"
+      },
+      {
+        "model": "DELTA 2 Max",
+        "payload": "v2",
+        "prefix": "R354"
+      },
+      {
+        "model": "DELTA 2 (black edition)",
+        "payload": "v2",
+        "prefix": "R701"
+      },
+      {
+        "model": "DELTA 3 1500",
+        "payload": "v2",
+        "prefix": "D361"
+      },
+      {
+        "model": "DELTA 3 1500",
+        "payload": "v2",
+        "prefix": "D365"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "DCA"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "DCC"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "DCE"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "DCF"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "DCG"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "DCJ"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "DCK"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "DCS"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "DCT"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "DCU"
+      },
+      {
+        "auth_address": 50,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "Z1"
+      },
+      {
+        "auth_address": 50,
+        "dc_12v_destination": 7,
+        "model": "DELTA Pro",
+        "payload": "v2",
+        "prefix": "R511"
+      },
+      {
+        "model": "RIVER 3 (245 Wh)",
+        "payload": "v3",
+        "prefix": "R651"
+      },
+      {
+        "model": "RIVER 3 (230 Wh)",
+        "payload": "v3",
+        "prefix": "R653"
+      },
+      {
+        "model": "RIVER 3 UPS (230 Wh)",
+        "payload": "v3",
+        "prefix": "R654"
+      },
+      {
+        "model": "RIVER 3 UPS (245 Wh)",
+        "payload": "v3",
+        "prefix": "R655"
+      },
+      {
+        "model": "RIVER 3 Plus",
+        "payload": "v3",
+        "prefix": "R631"
+      },
+      {
+        "model": "RIVER 3 Plus (270 Wh)",
+        "payload": "v3",
+        "prefix": "R634"
+      },
+      {
+        "model": "RIVER 3 Plus (wireless)",
+        "payload": "v3",
+        "prefix": "R635"
+      },
+      {
+        "model": "DELTA 3",
+        "payload": "v3",
+        "prefix": "P231"
+      },
+      {
+        "model": "DELTA 3 Classic",
+        "payload": "v3",
+        "prefix": "P321"
+      },
+      {
+        "model": "DELTA 3 Classic",
+        "payload": "v3",
+        "prefix": "P322"
+      },
+      {
+        "model": "DELTA 3 Plus",
+        "payload": "v3",
+        "prefix": "P351"
+      },
+      {
+        "model": "DELTA 3 Max",
+        "payload": "v3",
+        "prefix": "D3N1"
+      },
+      {
+        "model": "DELTA 3 Max Plus",
+        "payload": "v3",
+        "prefix": "D3M1"
+      },
+      {
+        "model": "DELTA 3 Ultra",
+        "payload": "v3",
+        "prefix": "D751"
+      },
+      {
+        "model": "DELTA 3 Ultra Plus",
+        "payload": "v3",
+        "prefix": "D511"
+      },
+      {
+        "model": "DELTA 3 1000 Air",
+        "payload": "v3",
+        "prefix": "PR11"
+      },
+      {
+        "model": "DELTA 3 1000 Air (10 ms UPS)",
+        "payload": "v3",
+        "prefix": "PR12"
+      },
+      {
+        "model": "DELTA 3 2000 Air",
+        "payload": "v3",
+        "prefix": "PR21"
+      },
+      {
+        "model": "DELTA Pro 3",
+        "payload": "v3",
+        "prefix": "MR51"
+      },
+      {
+        "model": "DELTA Pro 3",
+        "payload": "v3",
+        "prefix": "MR54"
+      },
+      {
+        "model": "DELTA Pro Ultra",
+        "payload": "v3",
+        "prefix": "Y711"
+      }
+    ],
+    "session": {
+      "auth_result_codes": {
+        "0": "Success.",
+        "1": "Account token needs refreshing in the vendor app.",
+        "2": "Internal error in the unit.",
+        "3": "Unit is bound to a different account.",
+        "4": "Unit has not been bound yet.",
+        "5": "The app-side data was rejected.",
+        "6": "Wrong key: the token did not match (wrong user ID or serial).",
+        "7": "Too many devices."
+      },
+      "authentication": {
+        "inputs": {
+          "serial": {
+            "encoding": "ASCII",
+            "length_bytes": 16,
+            "source": "advertisement serial"
+          },
+          "user_id": {
+            "encoding": "decimal ASCII",
+            "source": "credential:user_id"
+          }
+        },
+        "packets": {
+          "delta_pro": {
+            "auth_command": "delta_pro_authenticate",
+            "destination": 50,
+            "dsrc_ddst": "absent",
+            "scope": "Every DELTA Pro serial-prefix row",
+            "status_command": "delta_pro_auth_status_request",
+            "version": 2
+          },
+          "v2": {
+            "auth_command": "v2_authenticate",
+            "destination": 53,
+            "dsrc_ddst": "absent",
+            "scope": "V2 rows except DELTA Pro",
+            "status_command": "v2_auth_status_request",
+            "version": 2
+          },
+          "v3": {
+            "auth_command": "v3_authenticate",
+            "destination": 53,
+            "dsrc_ddst": "01 01",
+            "scope": "V3 rows",
+            "status_command": "v3_auth_status_request",
+            "version": 3
+          }
+        },
+        "token": "ASCII uppercase hex MD5(user_id ASCII || serial ASCII), exactly 32 bytes. The serial is the exact 16-character value from manufacturer data."
+      },
+      "curve": {
+        "a": "ffffffffffffffffffffffffffffffff7ffffffc",
+        "b": "1c97befc54bd7a8b65acf89f81d4d4adc565fa45",
+        "gx": "4a96b5688ef573284664698968c38bb913cbfc82",
+        "gy": "23a628553168947d59dcc912042351377ac5fb32",
+        "n": "0100000000000000000001f4c8f927aed3ca752257",
+        "name": "secp160r1 (SEC 2)",
+        "p": "ffffffffffffffffffffffffffffffff7fffffff",
+        "peer_point_validation": "Require exactly 40 bytes, X and Y each in 0..p-1, and y² = x³ + ax + b mod p. Reject an off-curve point, the point at infinity, and a shared result at infinity before deriving keys. Raw X || Y has no infinity encoding; do not accept a shortened, prefixed or all-zero substitute.",
+        "point_encoding": "Raw X || Y, each 20 bytes big-endian (40 bytes), no 04 prefix.",
+        "private_scalar_validation": "Require an integer in 1..n-1 before multiplication; reject zero, n and larger values."
+      },
+      "echo_rule": "Some units (DELTA Pro Ultra, Smart Home Panel 2) send more than basic power data only if the client writes each report back with src and dst swapped and dsrc/ddst set to 01. The RIVER 3 and DELTA 3 clients do not do this.",
+      "encryption_types": {
+        "0": "Plaintext inner packets, no outer frame. Early DELTA 2 firmware behaved this way for ecoflow-api-py.",
+        "1": "Serial-keyed: key = MD5(serial ASCII), IV = MD5(reversed serial ASCII). No handshake and no outer frame: each inner packet travels with its first 5 bytes in the clear and the rest AES-128-CBC encrypted with ZERO padding to a 16-byte boundary. The receiver works out the encrypted length from the clear length field (overhead 13 for V2, 15 for V3, rounded up to 16).",
+        "7": "ECDH session: public-key exchange, key-info request, session key from the key table, AES-128-CBC with PKCS#7 for every frame inside outer frames.",
+        "source": "Advertisement capability byte, bits 3-5 (protocol_details.advertisement). ha-ef-ble assumes 7 when the byte is missing."
+      },
+      "key_table": {
+        "origin": "A fixed constant embedded in the vendor app's native library, the same for every unit and user. Open clients ship a copy as base64. It is a vendor asset: this spec does not reproduce it, and the test vectors use one invented 16-byte entry instead.",
+        "shape": "255 rows of 256 bytes; seed[1] picks the row (1-255) and seed[0] (0-15) picks a 16-byte slot in it.",
+        "size_bytes": 65280,
+        "validation": {
+          "bounds": "Require a 65,280-byte table and offset + 16 <= 65280 before reading. Reject seed[0] > 15 or seed[1] = 0 rather than wrapping to row 255.",
+          "offset": "seed[0] × 16 + (seed[1] − 1) × 256; no modulo or wraparound.",
+          "seed_0_range": [
+            0,
+            15
+          ],
+          "seed_1_range": [
+            1,
+            255
+          ],
+          "seed_length_bytes": 2
+        }
+      },
+      "steps": [
+        "Generate an ephemeral secp160r1 key pair only after private_scalar_validation passes. Send outer type 0 with body 01 00 || public key (42 bytes).",
+        "The unit answers outer type 0 with body 01 | status | curve code | its public key. Select secp160r1 only and apply peer_point_validation before using the key. Other curve-code sizes (52 or 56 bytes) are not implemented and must not be truncated to 40 bytes. The values of status and curve code that units send are not recorded in the sources.",
+        "After validating the peer point, shared secret = X coordinate of (own private × unit public), 20 bytes big-endian; reject the point at infinity. IV = MD5(all 20 bytes). Temporary key = first 16 bytes.",
+        "Send outer type 0 with body 02. The unit answers outer type 0 with body 02 || AES-128-CBC(temporary key, IV) of a 16-byte random srand and a 2-byte seed (32 ciphertext bytes, PKCS#7).",
+        "Validate seed and table bounds under key_table.validation before reading. Session key = MD5(key_table[offset .. offset+16) || srand), where offset = seed[0] × 16 + (seed[1] − 1) × 256. The IV stays MD5(shared secret) for the whole session.",
+        "Every later frame: inner packet, PKCS#7, AES-128-CBC under the session key and IV, restarting from the IV for every frame (no chaining across frames), inside an outer type-1 frame. On receive, decrypt only whole 16-byte blocks.",
+        "Select delta_pro_auth_status_request / delta_pro_authenticate for DELTA Pro serials, v3_auth_status_request / v3_authenticate for payload-v3 rows, otherwise v2_auth_status_request / v2_authenticate. The reply to authenticate (src = selected auth address, set 0x35, id 0x86) carries the result code. ha-ef-ble also treats the first data packet as success when no reply comes."
+      ],
+      "time_sync": "After authenticating, a unit may send an empty packet with set 0x01 and id 0x52 asking for the time; status reports may not flow until it gets an answer. ha-ef-ble answers with three packets: a version-0x13 packet to address 0x0B (set 0x01, id 0x55) whose protobuf field 1 (varint) is UTC seconds, and two version-3 packets to 0x35 with set 0x01 and ids 0x52 then 0x53, payload u32 LE UTC seconds, s8 hours of UTC offset, s8 minutes of offset. It sends them at most once every 30 s.\n"
+    },
+    "test_vectors": {
+      "advertisement": {
+        "encrypt_type": 7,
+        "encrypted": 1,
+        "payload_hex": "13523635315a5a30303030303030303033400100000039",
+        "serial": "R651ZZ0000000003"
+      },
+      "auth_delta_pro": {
+        "auth_packet_hex": "aa0220001b0d000000000000213235863630323132433836393339363937334137343830414634463632303832333738ca3f",
+        "auth_status_packet_hex": "aa020000b50d000000000000213235897445",
+        "destination": 50,
+        "serial": "DCAZZ00000000001",
+        "token_ascii": "60212C869396973A7480AF4F62082378",
+        "user_id": "1234500000000000001",
+        "version": 2
+      },
+      "auth_v2": {
+        "auth_packet_hex": "aa0220001b0d0000000000002135358639383731334233353142304239344345313638433238333243313646433244330c88",
+        "auth_status_packet_hex": "aa020000b50d00000000000021353589c584",
+        "destination": 53,
+        "serial": "R331ZZ0000000001",
+        "token_ascii": "98713B351B0B94CE168C2832C16FC2D3",
+        "user_id": "1234500000000000001",
+        "version": 2
+      },
+      "auth_v3": {
+        "auth_frame_hex": "5a5a100142002e9d1650da2e8a12663b672c92d3fec44834c9260fe7423906d68fe350de4ff004e9268235006f8cabc64269a45f7015a13edc6876d60d74123c6ca1460252329f7c",
+        "auth_packet_hex": "aa032000700d000000000000213501013586324330443237424641333937413746444230313138353041334431303237443400e5",
+        "auth_reply_note": "Product byte 0D in the reply is illustrative.",
+        "auth_reply_packet_hex": "aa030100cb0d00000000000035210101358600326e",
+        "auth_status_packet_hex": "aa030000de0d00000000000021350101358930e4",
+        "destination": 53,
+        "serial": "R651ZZ0000000003",
+        "token_ascii": "2C0D27BFA397A7FDB011850A3D1027D4",
+        "user_id": "1234500000000000001",
+        "version": 3
+      },
+      "crc_checks": {
+        "crc16_arc": 47933,
+        "crc8_smbus": 244
+      },
+      "ecdh": {
+        "client_private_hex": "1d2c3b4a59687786950a1b2c3d4e5f6071829304",
+        "client_public_hex": "a315cc45d09c3ee03810eb096e39192b310a396896630f684caca9d580edfedf5662721466b9f6a6",
+        "device_private_hex": "0f1e2d3c4b5a69788796a5b4c3d2e1f00112233a",
+        "device_public_hex": "b44bcbd40788879fa22d3a6214907a8441bf5b3bf0ed462a06559837593e293025d3f6392c11342e",
+        "iv_hex": "e4955c2398f359195158f22e87661bb5",
+        "shared_x_hex": "339245ee84a4e3345ee6451e3cbb579dd61ef2bf",
+        "temporary_key_hex": "339245ee84a4e3345ee6451e3cbb579d"
+      },
+      "fips197_aes128": {
+        "ciphertext_hex": "69c4e0d86a7b0430d8cdb78070b4c55a",
+        "key_hex": "000102030405060708090a0b0c0d0e0f",
+        "plaintext_hex": "00112233445566778899aabbccddeeff"
+      },
+      "handshake_frames": {
+        "client_public_key_frame_hex": "5a5a00012c000100a315cc45d09c3ee03810eb096e39192b310a396896630f684caca9d580edfedf5662721466b9f6a6f04e",
+        "device_public_key_frame_hex": "5a5a00012d00010000b44bcbd40788879fa22d3a6214907a8441bf5b3bf0ed462a06559837593e293025d3f6392c11342efd43",
+        "device_public_key_note": "Status 00 and curve code 00 are illustrative; the sources do not record what units send there.",
+        "key_info_request_frame_hex": "5a5a000103000286c2"
+      },
+      "independent_plain_v2_frames": {
+        "frames": {
+          "v2_ac_output_off": "aa020700de0d0000000000002105204200ffffffffffff7bd1",
+          "v2_ac_output_on": "aa020700de0d0000000000002105204201ffffffffffff6b11",
+          "v2_dc_12v_output_off": "aa020100a00d0000000000002105205100f302",
+          "v2_dc_12v_output_on": "aa020100a00d000000000000210520510132c2",
+          "v2_usb_output_off": "aa020100a00d0000000000002102202200d746",
+          "v2_usb_output_on": "aa020100a00d00000000000021022022011686"
+        },
+        "source": "anton-ptashnik/ecoflow-api-py (MIT), ecoflow/delta2.py: whole frames written to a plaintext DELTA 2."
+      },
+      "key_info": {
+        "device_reply_frame_hex": "5a5a0001230002b884d859c6eda6b6c231c186f027dcba7bfdd9ae685a84c2ae40ed357fd9258a67be",
+        "invented_table_entry_hex": "4c6f72656d497073756d44756d6d7921",
+        "seed_hex": "032a",
+        "session_key_hex": "063c2417ff2528a938c4abdd0999941f",
+        "srand_hex": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "table_offset": 10544
+      },
+      "protobuf_unknown_fields": {
+        "expected_float": {
+          "field": 3,
+          "value": 212.5
+        },
+        "expected_varint": {
+          "field": 33,
+          "value": 90
+        },
+        "note": "Unknown fixed64, length-delimited, varint and fixed32 fields precede known values.",
+        "payload_hex": "a1060102030405060708aa0603deadbeb0069601bd06aabbccdd88025a1d00805443",
+        "skipped_fields": [
+          100,
+          101,
+          102,
+          103
+        ]
+      },
+      "provenance": "Invented keys, scalars, randoms, serials and user ID; one invented 16-byte key-table entry in place of the vendor table. Computed by this project with a pure-stdlib AES-128 (checked against FIPS-197 and an independent library) and secp160r1 arithmetic. No unit, capture or real key.",
+      "serial_keyed": {
+        "frame_hex": "aa020000b50afa674f26e781686002f7dfe114641a",
+        "iv_hex": "dc6055dea31af65703ed3235ae8d954c",
+        "key_hex": "ea3cdd03aa1078f4343f30ab8bcd97fc",
+        "note": "V2 auth_status_request under encryption type 1: 5 clear bytes, then 16 encrypted.",
+        "serial": "R601ZZ0000000002"
+      },
+      "v2_heartbeat": {
+        "expected": {
+          "battery_percent": 57,
+          "dc_12v_output_state": 0,
+          "input_power_total": 300,
+          "output_power_total": 123,
+          "usb_output_state": 1
+        },
+        "packet_hex": "aa022900a60d000000000000022120020000000000000000000000000000397b002c01000000000001000000000000000000000000000000006d93"
+      },
+      "v3_ac_on_frame": {
+        "frame_hex": "5a5a10012200f782371748b4861b34bf94607eea405d6e4ac747e01a0b984d40b955f99f5906f0a9"
+      },
+      "v3_status": {
+        "expected": {
+          "ac_input_power": 200.0,
+          "ac_output_power": -75.5,
+          "ac_output_state": 2,
+          "battery_percent": 64.0,
+          "dc_12v_output_state": 0,
+          "input_power_total": 212.5,
+          "max_charge_soc": 90,
+          "min_discharge_soc": 10,
+          "output_power_total": 86.0
+        },
+        "packet_hex": "aa1328007a015c000000000002200101fe15415cdc081f795c5cf01ee94c5c5cdc1ee95f5c5c141fd94b5c5ccb9ea44a5ed45e5cac4c06a44c564b3a",
+        "xor_key": 92
+      }
+    },
+    "v2_binary": {
+      "ac_switch_payload": "[enable, X-Boost, output voltage u32 LE, output frequency]; 0xFF in any position leaves that setting unchanged (inferred from the clients always sending FF).",
+      "agreement": "The leading power-heartbeat offsets, the DELTA 2 AC-state offset 120, the EMS limit offsets 12 and 43 and the DC heartbeat's AC-charging offset 73 are each read by both ha-ef-ble and the observation-based ecoflow-api-py.",
+      "battery_heartbeat": {
+        "note": "Per-pack report; byte 0 is the pack slot (0 internal, 1-2 extra batteries). Not transcribed further.",
+        "route": [
+          "any",
+          32,
+          50
+        ]
+      },
+      "byte_order": "Little-endian throughout.",
+      "dc_heartbeat": {
+        "fields": {
+          "ac_charge_power": {
+            "note": "Configured mains charging power.",
+            "offset": 73,
+            "type": "uint16",
+            "unit": "W"
+          },
+          "ac_output_state": {
+            "note": "1 = on. Read by the RIVER 2 client.",
+            "offset": 66,
+            "type": "uint8"
+          },
+          "dc_12v_output_state": {
+            "note": "1 = on. Read by the RIVER 2 client.",
+            "offset": 56,
+            "type": "uint8"
+          },
+          "dc_input_power": {
+            "offset": 16,
+            "type": "uint16",
+            "unit": "W"
+          }
+        },
+        "length": 94,
+        "route": [
+          5,
+          32,
+          2
+        ]
+      },
+      "ems_heartbeat": {
+        "fields": {
+          "battery_percent": {
+            "offset": 26,
+            "type": "float32",
+            "unit": "%"
+          },
+          "battery_percent_rounded": {
+            "offset": 14,
+            "type": "uint8",
+            "unit": "%"
+          },
+          "charge_time_remaining": {
+            "offset": 17,
+            "type": "uint32",
+            "unit": "min"
+          },
+          "discharge_time_remaining": {
+            "offset": 21,
+            "type": "uint32",
+            "unit": "min"
+          },
+          "max_charge_soc": {
+            "offset": 12,
+            "type": "uint8",
+            "unit": "%"
+          },
+          "min_discharge_soc": {
+            "offset": 43,
+            "type": "uint8",
+            "unit": "%"
+          }
+        },
+        "length": 46,
+        "route": [
+          3,
+          32,
+          2
+        ]
+      },
+      "inverter_heartbeat": {
+        "fields": {
+          "ac_input_power": {
+            "offset": 9,
+            "type": "uint16",
+            "unit": "W"
+          },
+          "ac_output_power": {
+            "offset": 11,
+            "type": "uint16",
+            "unit": "W"
+          },
+          "ac_output_state": {
+            "note": "1 = on. Read by the DELTA 2 client.",
+            "offset": 45,
+            "type": "uint8"
+          }
+        },
+        "route": [
+          4,
+          "any",
+          2
+        ]
+      },
+      "power_heartbeat": {
+        "fields": {
+          "ac_input_power": {
+            "models": "DELTA 2",
+            "offset": 112,
+            "type": "uint16"
+          },
+          "ac_output_power": {
+            "models": "DELTA 2",
+            "offset": 114,
+            "type": "uint16"
+          },
+          "ac_output_state": {
+            "models": "DELTA 2",
+            "offset": 120,
+            "type": "uint8"
+          },
+          "battery_percent": {
+            "offset": 14,
+            "type": "uint8"
+          },
+          "dc_12v_output_state": {
+            "offset": 33,
+            "type": "uint8"
+          },
+          "input_power_total": {
+            "offset": 17,
+            "type": "uint16"
+          },
+          "output_power_total": {
+            "offset": 15,
+            "type": "uint16"
+          },
+          "usb_output_state": {
+            "offset": 24,
+            "type": "uint8"
+          }
+        },
+        "route": [
+          2,
+          32,
+          2
+        ]
+      }
+    },
+    "v3_protobuf": {
+      "agreement": "The shared status fields below agree across RIVER 3, DELTA 3 and DELTA Pro 3. Generic config field 76 applies only to RIVER 3 / DELTA 3; DELTA Pro 3 uses bank-specific fields 15 and 16 instead. DELTA Pro Ultra uses different messages.",
+      "config_write": {
+        "ac_charge_power_limit": {
+          "note": "Watts. Values above 127 need a multi-byte varint, so no fixed template is given.",
+          "number": 54,
+          "type": "uint32"
+        },
+        "ac_output": {
+          "models": "RIVER 3 / DELTA 3 V3 rows, not DELTA Pro 3",
+          "number": 76,
+          "type": "bool"
+        },
+        "ac_output_high_voltage": {
+          "models": "DELTA Pro 3 only",
+          "note": "The high-voltage outlet bank.",
+          "number": 15,
+          "type": "bool"
+        },
+        "ac_output_low_voltage": {
+          "models": "DELTA Pro 3 only",
+          "note": "The low-voltage outlet bank.",
+          "number": 16,
+          "type": "bool"
+        },
+        "dc_12v_output": {
+          "number": 18,
+          "type": "bool"
+        },
+        "max_charge_soc": {
+          "number": 33,
+          "type": "uint32"
+        },
+        "min_discharge_soc": {
+          "number": 34,
+          "type": "uint32"
+        },
+        "power_off": {
+          "number": 3,
+          "type": "bool"
+        },
+        "usb_output": {
+          "number": 19,
+          "type": "bool"
+        }
+      },
+      "decoder": {
+        "rejected_wire_types": [
+          3,
+          4,
+          6,
+          7
+        ],
+        "truncation": "Reject a truncated key, value, fixed32/fixed64, length or length-delimited body rather than slicing a short value or reading the next report.",
+        "unknown_fields": "Skip every unknown field after validating its complete wire value; do not reject a report merely because a field number is unknown.",
+        "varint_limit": "At most 10 bytes and at most an unsigned 64-bit value for keys, values and lengths; reject overlong, overflowing or unterminated encodings.",
+        "wire_types": {
+          "0": "Read one bounded varint, then retain it only if the field number is known.",
+          "1": "Require and skip exactly 8 bytes (fixed64).",
+          "2": "Read a bounded length varint, require length <= remaining bytes, then skip exactly length bytes.",
+          "5": "Require 4 bytes; decode a known float field or skip an unknown fixed32 field."
+        }
+      },
+      "port_state_rule": {
+        "mask": 3,
+        "note": "Other values are unexplained; ha-ef-ble follows the app in treating 2 and 3 as on.",
+        "off_values": [
+          0
+        ],
+        "on_values": [
+          2,
+          3
+        ]
+      },
+      "settings_route": {
+        "cmd_id": 17,
+        "cmd_set": 254,
+        "dst": 2,
+        "src": 32,
+        "version": 19
+      },
+      "status_report": {
+        "ac_input_power": {
+          "number": 54,
+          "type": "float",
+          "unit": "W"
+        },
+        "ac_output_power": {
+          "number": 368,
+          "sign": "negative while delivering",
+          "type": "float",
+          "unit": "W"
+        },
+        "ac_output_state": {
+          "number": 367,
+          "type": "uint32"
+        },
+        "battery_percent": {
+          "number": 262,
+          "type": "float",
+          "unit": "%"
+        },
+        "battery_power": {
+          "number": 158,
+          "sign": "positive charging",
+          "type": "float",
+          "unit": "W"
+        },
+        "dc_12v_output_power": {
+          "number": 37,
+          "sign": "negative while delivering",
+          "type": "float",
+          "unit": "W"
+        },
+        "dc_12v_output_state": {
+          "number": 33,
+          "type": "uint32"
+        },
+        "error_code": {
+          "number": 1,
+          "type": "uint32"
+        },
+        "input_power_total": {
+          "number": 3,
+          "type": "float",
+          "unit": "W"
+        },
+        "max_charge_soc": {
+          "number": 270,
+          "type": "uint32",
+          "unit": "%"
+        },
+        "min_discharge_soc": {
+          "number": 271,
+          "type": "uint32",
+          "unit": "%"
+        },
+        "output_power_total": {
+          "number": 4,
+          "type": "float",
+          "unit": "W"
+        },
+        "solar_input_power": {
+          "number": 361,
+          "type": "float",
+          "unit": "W"
+        },
+        "usb_a1_output_state": {
+          "number": 13,
+          "type": "uint32"
+        },
+        "usb_c1_output_state": {
+          "number": 15,
+          "type": "uint32"
+        }
+      },
+      "status_route": {
+        "cmd_id": 21,
+        "cmd_set": 254,
+        "src": 2
+      },
+      "write_reply": "The unit confirms a settings write with a packet on the same command set; the reviewed clients do not parse it and rely on the next status report."
+    },
+    "variant_serial_prefixes": {
+      "DELTA 2 family (V2 binary)": [
+        "R331",
+        "R335",
+        "R351",
+        "R354",
+        "R701"
+      ],
+      "DELTA 3 1500 (V2 binary)": [
+        "D361",
+        "D365"
+      ],
+      "DELTA 3 family (V3 protobuf)": [
+        "P231",
+        "P321",
+        "P322",
+        "P351",
+        "D3N1",
+        "D3M1",
+        "D751",
+        "D511",
+        "PR11",
+        "PR12",
+        "PR21"
+      ],
+      "DELTA Pro (V2, auth address 0x32)": [
+        "DCA",
+        "DCC",
+        "DCE",
+        "DCF",
+        "DCG",
+        "DCJ",
+        "DCK",
+        "DCS",
+        "DCT",
+        "DCU",
+        "Z1",
+        "R511"
+      ],
+      "DELTA Pro 3 (V3 protobuf)": [
+        "MR51",
+        "MR54"
+      ],
+      "DELTA Pro Ultra (V3 protobuf, own messages)": [
+        "Y711"
+      ],
+      "RIVER 2 family (V2 binary)": [
+        "R601",
+        "R603",
+        "R611",
+        "R613",
+        "R621",
+        "R623"
+      ],
+      "RIVER 3 family (V3 protobuf)": [
+        "R651",
+        "R653",
+        "R654",
+        "R655",
+        "R631",
+        "R634",
+        "R635"
+      ]
+    }
+  },
+  "remaining_unknowns": [
+    "Every wire fact is client-derived (reported). Nothing was driven against a unit by this project.",
+    "The vendor key table is needed for type-7 sessions and is not in this spec; an implementer must source it.",
+    "Characteristic properties per model; the values follow how the clients write.",
+    "The full V2 heartbeat layouts beyond the listed offsets, which move with firmware.",
+    "V3 field meanings beyond those listed, and the DELTA Pro Ultra's own messages.",
+    "AC charging power and other settings beyond on/off and limits.",
+    "Factory reset and unbinding over BLE.",
+    "Firmware update path.",
+    "Everything in evidence.open_questions."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "commands": {
+            "delta_pro_auth_status_request": {
+              "description": "DELTA Pro only: ask for the auth state (version 0x02, destination 0x32, set 0x35, id 0x89, empty payload, no dsrc/ddst).",
+              "value": [
+                170,
+                2,
+                0,
+                0,
+                181,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                50,
+                53,
+                137,
+                116,
+                69
+              ],
+              "verification": "reported"
+            },
+            "delta_pro_authenticate": {
+              "description": "DELTA Pro only: prove the account binding (version 0x02, destination 0x32, set 0x35, id 0x86). Emit uppercase hex MD5(user_id || serial) as 32 ASCII bytes; the reply carries a one-byte result code.",
+              "parameters": {
+                "auth_token": {
+                  "description": "Encoder-filled from user_id and serial: ASCII uppercase hex MD5(user_id || serial), both inputs as ASCII. Not the raw user ID.",
+                  "max_length": 32,
+                  "min_length": 32,
+                  "source": "credential:user_id",
+                  "type": "bytes"
+                },
+                "crc16": {
+                  "description": "CRC-16/ARC over bytes 0..n-3 of this packet, low byte first; encoder-filled, never a control.",
+                  "endianness": "little",
+                  "type": "uint16"
+                },
+                "serial": {
+                  "description": "Token derivation input only: the unit's exact 16-character ASCII serial from manufacturer data; do not emit it directly.",
+                  "max_length": 16,
+                  "min_length": 16,
+                  "type": "string"
+                },
+                "user_id": {
+                  "description": "Token derivation input only: the owner's own EcoFlow account user ID as decimal ASCII; do not emit it directly.",
+                  "max_length": 32,
+                  "min_length": 1,
+                  "source": "credential:user_id",
+                  "type": "string"
+                }
+              },
+              "template": [
+                170,
+                2,
+                32,
+                0,
+                27,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                50,
+                53,
+                134,
+                "{auth_token}",
+                "{crc16}"
+              ],
+              "verification": "reported"
+            },
+            "v2_ac_output_off": {
+              "advanced": true,
+              "advanced_reason": "Cuts mains power to every AC load plugged into the unit. Recover by sending v2_ac_output_on or pressing the AC button on the front panel.",
+              "description": "V2 RIVER 2 / DELTA 2 / DELTA 3 1500 class units, not DELTA Pro: switch AC off with the same destination-0x05 frame and enable 00.",
+              "value": [
+                170,
+                2,
+                7,
+                0,
+                222,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                5,
+                32,
+                66,
+                0,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                123,
+                209
+              ],
+              "verification": "reported"
+            },
+            "v2_ac_output_on": {
+              "advanced": true,
+              "advanced_reason": "Energises the unit's mains AC sockets. Anything plugged in starts, and the sockets become live. Recover by sending v2_ac_output_off or pressing the AC button on the front panel.",
+              "description": "V2 RIVER 2 / DELTA 2 / DELTA 3 1500 class units, not DELTA Pro: switch AC on at destination 0x05, set 0x20, id 0x42. Payload [01, FF×6]: enable, X-Boost, output voltage u32, output frequency; FF leaves a setting unchanged.",
+              "value": [
+                170,
+                2,
+                7,
+                0,
+                222,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                5,
+                32,
+                66,
+                1,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                107,
+                17
+              ],
+              "verification": "reported"
+            },
+            "v2_auth_status_request": {
+              "description": "V2 units other than DELTA Pro: ask for the auth state (version 0x02, destination 0x35, set 0x35, id 0x89, empty payload, no dsrc/ddst).",
+              "value": [
+                170,
+                2,
+                0,
+                0,
+                181,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                53,
+                53,
+                137,
+                197,
+                132
+              ],
+              "verification": "reported"
+            },
+            "v2_authenticate": {
+              "description": "V2 units other than DELTA Pro: prove the account binding (version 0x02, destination 0x35, set 0x35, id 0x86). Emit uppercase hex MD5(user_id || serial) as 32 ASCII bytes; the reply carries a one-byte result code.",
+              "parameters": {
+                "auth_token": {
+                  "description": "Encoder-filled from user_id and serial: ASCII uppercase hex MD5(user_id || serial), both inputs as ASCII. Not the raw user ID.",
+                  "max_length": 32,
+                  "min_length": 32,
+                  "source": "credential:user_id",
+                  "type": "bytes"
+                },
+                "crc16": {
+                  "description": "CRC-16/ARC over bytes 0..n-3 of this packet, low byte first; encoder-filled, never a control.",
+                  "endianness": "little",
+                  "type": "uint16"
+                },
+                "serial": {
+                  "description": "Token derivation input only: the unit's exact 16-character ASCII serial from manufacturer data; do not emit it directly.",
+                  "max_length": 16,
+                  "min_length": 16,
+                  "type": "string"
+                },
+                "user_id": {
+                  "description": "Token derivation input only: the owner's own EcoFlow account user ID as decimal ASCII; do not emit it directly.",
+                  "max_length": 32,
+                  "min_length": 1,
+                  "source": "credential:user_id",
+                  "type": "string"
+                }
+              },
+              "template": [
+                170,
+                2,
+                32,
+                0,
+                27,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                53,
+                53,
+                134,
+                "{auth_token}",
+                "{crc16}"
+              ],
+              "verification": "reported"
+            },
+            "v2_dc_12v_output_off": {
+              "description": "V2 units except R511: switch the 12 V car-socket output off (destination 0x05, payload 00).",
+              "value": [
+                170,
+                2,
+                1,
+                0,
+                160,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                5,
+                32,
+                81,
+                0,
+                243,
+                2
+              ],
+              "verification": "reported"
+            },
+            "v2_dc_12v_output_on": {
+              "description": "V2 units except R511: switch the 12 V car-socket output on (destination 0x05, set 0x20, id 0x51, payload 01). R511 uses v2_r511_dc_12v_output_on instead.",
+              "value": [
+                170,
+                2,
+                1,
+                0,
+                160,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                5,
+                32,
+                81,
+                1,
+                50,
+                194
+              ],
+              "verification": "reported"
+            },
+            "v2_delta_pro_ac_output_off": {
+              "advanced": true,
+              "advanced_reason": "Cuts mains power to every DELTA Pro AC load. Recover by sending v2_delta_pro_ac_output_on or pressing the AC button on the front panel.",
+              "description": "DELTA Pro only: switch AC off with the same destination-0x04 frame and enable 00.",
+              "value": [
+                170,
+                2,
+                7,
+                0,
+                222,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                4,
+                32,
+                66,
+                0,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                42,
+                20
+              ],
+              "verification": "reported"
+            },
+            "v2_delta_pro_ac_output_on": {
+              "advanced": true,
+              "advanced_reason": "Energises the DELTA Pro's mains AC sockets. Recover by sending v2_delta_pro_ac_output_off or pressing the AC button on the front panel.",
+              "description": "DELTA Pro only: switch AC on at destination 0x04 (not the generic V2 destination 0x05), set 0x20, id 0x42, payload [01, FF×6].",
+              "value": [
+                170,
+                2,
+                7,
+                0,
+                222,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                4,
+                32,
+                66,
+                1,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                58,
+                212
+              ],
+              "verification": "reported"
+            },
+            "v2_r511_dc_12v_output_off": {
+              "description": "DELTA Pro R511 only: switch the 12 V car-socket output off at destination 0x07, payload 00.",
+              "value": [
+                170,
+                2,
+                1,
+                0,
+                160,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                7,
+                32,
+                81,
+                0,
+                242,
+                186
+              ],
+              "verification": "reported"
+            },
+            "v2_r511_dc_12v_output_on": {
+              "description": "DELTA Pro R511 only: switch the 12 V car-socket output on at destination 0x07 (not generic 0x05), set 0x20, id 0x51, payload 01.",
+              "value": [
+                170,
+                2,
+                1,
+                0,
+                160,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                7,
+                32,
+                81,
+                1,
+                51,
+                122
+              ],
+              "verification": "reported"
+            },
+            "v2_set_max_charge_soc": {
+              "description": "V2: set the charge limit, the state of charge at which charging stops (address 0x03, set 0x20, id 0x31, payload one byte). Keep it above the discharge limit.",
+              "parameters": {
+                "crc16": {
+                  "description": "CRC-16/ARC over bytes 0..n-3, low byte first; encoder-filled, never a control.",
+                  "endianness": "little",
+                  "type": "uint16"
+                },
+                "percent": {
+                  "description": "Charge limit in percent. The vendor app offers 50-100; the sources do not say what the unit does outside that.",
+                  "max": 100,
+                  "min": 50,
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                170,
+                2,
+                1,
+                0,
+                160,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                3,
+                32,
+                49,
+                "{percent}",
+                "{crc16}"
+              ],
+              "verification": "reported"
+            },
+            "v2_set_min_discharge_soc": {
+              "description": "V2: set the discharge limit, the state of charge at which outputs stop (address 0x03, set 0x20, id 0x33, payload one byte).",
+              "parameters": {
+                "crc16": {
+                  "description": "CRC-16/ARC over bytes 0..n-3, low byte first; encoder-filled, never a control.",
+                  "endianness": "little",
+                  "type": "uint16"
+                },
+                "percent": {
+                  "description": "Discharge limit in percent. ha-ef-ble clamps it to 0-30 on the RIVER 2.",
+                  "max": 30,
+                  "min": 0,
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                170,
+                2,
+                1,
+                0,
+                160,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                3,
+                32,
+                51,
+                "{percent}",
+                "{crc16}"
+              ],
+              "verification": "reported"
+            },
+            "v2_usb_output_off": {
+              "description": "V2: switch the USB outputs off (payload 00).",
+              "value": [
+                170,
+                2,
+                1,
+                0,
+                160,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                2,
+                32,
+                34,
+                0,
+                215,
+                70
+              ],
+              "verification": "reported"
+            },
+            "v2_usb_output_on": {
+              "description": "V2: switch the USB outputs on (address 0x02, set 0x20, id 0x22, payload 01). On a DELTA 2 this is the panel's USB/DC button.",
+              "value": [
+                170,
+                2,
+                1,
+                0,
+                160,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                2,
+                32,
+                34,
+                1,
+                22,
+                134
+              ],
+              "verification": "reported"
+            },
+            "v3_ac_output_off": {
+              "advanced": true,
+              "advanced_reason": "Cuts mains power to every AC load plugged into the unit. Recover by sending v3_ac_output_on or pressing the AC button on the front panel.",
+              "description": "V3 RIVER 3 / DELTA 3 class units, not DELTA Pro 3: switch AC off with generic field 76 = false.",
+              "value": [
+                170,
+                19,
+                3,
+                0,
+                67,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                224,
+                4,
+                0,
+                243,
+                130
+              ],
+              "verification": "reported"
+            },
+            "v3_ac_output_on": {
+              "advanced": true,
+              "advanced_reason": "Energises the unit's mains AC sockets. Anything plugged in starts, and the sockets become live. Recover by sending v3_ac_output_off or pressing the AC button on the front panel.",
+              "description": "V3 RIVER 3 / DELTA 3 class units, not DELTA Pro 3: switch AC on with a settings write (destination 0x02, set 0xFE, id 0x11, version 0x13) whose protobuf payload is generic field 76 = true.",
+              "value": [
+                170,
+                19,
+                3,
+                0,
+                67,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                224,
+                4,
+                1,
+                50,
+                66
+              ],
+              "verification": "reported"
+            },
+            "v3_auth_status_request": {
+              "description": "V3 units: ask for the auth state (version 0x03, destination 0x35, set 0x35, id 0x89, empty payload, dsrc/ddst 01 01).",
+              "value": [
+                170,
+                3,
+                0,
+                0,
+                222,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                53,
+                1,
+                1,
+                53,
+                137,
+                48,
+                228
+              ],
+              "verification": "reported"
+            },
+            "v3_authenticate": {
+              "description": "V3 units: prove the account binding (version 0x03, destination 0x35, set 0x35, id 0x86). Emit uppercase hex MD5(user_id || serial) as 32 ASCII bytes. The out-of-scope 320 W DC charger (P521) is the known lowercase exception.",
+              "parameters": {
+                "auth_token": {
+                  "description": "Encoder-filled from user_id and serial: ASCII uppercase hex MD5(user_id || serial), both inputs as ASCII. Not the raw user ID.",
+                  "max_length": 32,
+                  "min_length": 32,
+                  "source": "credential:user_id",
+                  "type": "bytes"
+                },
+                "crc16": {
+                  "description": "CRC-16/ARC over bytes 0..n-3 of this packet, low byte first; encoder-filled, never a control.",
+                  "endianness": "little",
+                  "type": "uint16"
+                },
+                "serial": {
+                  "description": "Token derivation input only: the unit's exact 16-character ASCII serial from manufacturer data; do not emit it directly.",
+                  "max_length": 16,
+                  "min_length": 16,
+                  "type": "string"
+                },
+                "user_id": {
+                  "description": "Token derivation input only: the owner's own EcoFlow account user ID as decimal ASCII; do not emit it directly.",
+                  "max_length": 32,
+                  "min_length": 1,
+                  "source": "credential:user_id",
+                  "type": "string"
+                }
+              },
+              "template": [
+                170,
+                3,
+                32,
+                0,
+                112,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                33,
+                53,
+                1,
+                1,
+                53,
+                134,
+                "{auth_token}",
+                "{crc16}"
+              ],
+              "verification": "reported"
+            },
+            "v3_dc_12v_output_off": {
+              "description": "V3: switch the 12 V car-socket output off (field 18 = false).",
+              "value": [
+                170,
+                19,
+                3,
+                0,
+                67,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                144,
+                1,
+                0,
+                241,
+                9
+              ],
+              "verification": "reported"
+            },
+            "v3_dc_12v_output_on": {
+              "description": "V3: switch the 12 V car-socket output on (field 18 = true).",
+              "value": [
+                170,
+                19,
+                3,
+                0,
+                67,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                144,
+                1,
+                1,
+                48,
+                201
+              ],
+              "verification": "reported"
+            },
+            "v3_delta_pro_3_ac_high_voltage_off": {
+              "advanced": true,
+              "advanced_reason": "Cuts mains power to the DELTA Pro 3 high-voltage outlet bank. Recover by sending v3_delta_pro_3_ac_high_voltage_on or pressing the AC button on the front panel.",
+              "description": "DELTA Pro 3 only: switch the high-voltage AC outlet bank off with bank-specific field 15 = false.",
+              "value": [
+                170,
+                19,
+                2,
+                0,
+                86,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                120,
+                0,
+                13,
+                146
+              ],
+              "verification": "reported"
+            },
+            "v3_delta_pro_3_ac_high_voltage_on": {
+              "advanced": true,
+              "advanced_reason": "Energises the DELTA Pro 3 high-voltage mains outlet bank. Recover by sending v3_delta_pro_3_ac_high_voltage_off or pressing the AC button on the front panel.",
+              "description": "DELTA Pro 3 only: switch the high-voltage AC outlet bank on with bank-specific field 15 = true; do not substitute generic field 76.",
+              "value": [
+                170,
+                19,
+                2,
+                0,
+                86,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                120,
+                1,
+                204,
+                82
+              ],
+              "verification": "reported"
+            },
+            "v3_delta_pro_3_ac_low_voltage_off": {
+              "advanced": true,
+              "advanced_reason": "Cuts mains power to the DELTA Pro 3 low-voltage outlet bank. Recover by sending v3_delta_pro_3_ac_low_voltage_on or pressing the AC button on the front panel.",
+              "description": "DELTA Pro 3 only: switch the low-voltage AC outlet bank off with bank-specific field 16 = false.",
+              "value": [
+                170,
+                19,
+                3,
+                0,
+                67,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                128,
+                1,
+                0,
+                240,
+                204
+              ],
+              "verification": "reported"
+            },
+            "v3_delta_pro_3_ac_low_voltage_on": {
+              "advanced": true,
+              "advanced_reason": "Energises the DELTA Pro 3 low-voltage mains outlet bank. Recover by sending v3_delta_pro_3_ac_low_voltage_off or pressing the AC button on the front panel.",
+              "description": "DELTA Pro 3 only: switch the low-voltage AC outlet bank on with bank-specific field 16 = true; do not substitute generic field 76.",
+              "value": [
+                170,
+                19,
+                3,
+                0,
+                67,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                128,
+                1,
+                1,
+                49,
+                12
+              ],
+              "verification": "reported"
+            },
+            "v3_power_off": {
+              "advanced": true,
+              "advanced_reason": "Turns the power station off, which cuts every AC, DC and USB output and ends the BLE link. Nothing can switch it back on over BLE. Recover with the power button on the front panel.",
+              "description": "V3: switch the whole unit off (field 3 = true). ha-ef-ble ships it disabled by default.",
+              "value": [
+                170,
+                19,
+                2,
+                0,
+                86,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                24,
+                1,
+                228,
+                82
+              ],
+              "verification": "reported"
+            },
+            "v3_set_max_charge_soc": {
+              "description": "V3: set the charge limit (field 33, varint percent). The template is valid for 0-127, where a varint is one byte.",
+              "parameters": {
+                "crc16": {
+                  "description": "CRC-16/ARC over bytes 0..n-3, low byte first; encoder-filled, never a control.",
+                  "endianness": "little",
+                  "type": "uint16"
+                },
+                "percent": {
+                  "description": "Charge limit in percent. Keep it above the discharge limit.",
+                  "max": 100,
+                  "min": 50,
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                170,
+                19,
+                3,
+                0,
+                67,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                136,
+                2,
+                "{percent}",
+                "{crc16}"
+              ],
+              "verification": "reported"
+            },
+            "v3_set_min_discharge_soc": {
+              "description": "V3: set the discharge limit (field 34, varint percent).",
+              "parameters": {
+                "crc16": {
+                  "description": "CRC-16/ARC over bytes 0..n-3, low byte first; encoder-filled, never a control.",
+                  "endianness": "little",
+                  "type": "uint16"
+                },
+                "percent": {
+                  "description": "Discharge limit in percent. Keep it below the charge limit.",
+                  "max": 30,
+                  "min": 0,
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                170,
+                19,
+                3,
+                0,
+                67,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                144,
+                2,
+                "{percent}",
+                "{crc16}"
+              ],
+              "verification": "reported"
+            },
+            "v3_usb_output_off": {
+              "description": "V3: switch the USB outputs off (field 19 = false).",
+              "value": [
+                170,
+                19,
+                3,
+                0,
+                67,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                152,
+                1,
+                0,
+                112,
+                203
+              ],
+              "verification": "reported"
+            },
+            "v3_usb_output_on": {
+              "description": "V3: switch the USB outputs on (field 19 = true). Used by the DELTA Pro 3 and DELTA 3 clients; the RIVER 3 client does not send it.",
+              "value": [
+                170,
+                19,
+                3,
+                0,
+                67,
+                13,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                32,
+                2,
+                1,
+                1,
+                254,
+                17,
+                152,
+                1,
+                1,
+                177,
+                11
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Command write",
+          "notes": "Every command below is the INNER packet before session encryption (protocol_details.framing.inner_packet). To send one in a type-7 session, AES-128-CBC it under the session key and IV with PKCS#7 padding and wrap it in an outer frame of type 1 (protocol_details.framing.outer_frame). In type 1, keep its first 5 bytes clear and encrypt the rest; in type 0, write it as it is. The trailing {crc16} parameter is CRC-16/ARC over every preceding byte of the packet. The schema has no auto role for that CRC yet, so it is spelled out here; an encoder fills it and never shows it as a control. Select authentication by packet version and model, and apply each command_index model/prefix scope exactly: DELTA Pro has its own V2 routes, R511 has its own 12 V route, and DELTA Pro 3 never uses generic AC field 76.\n",
+          "properties": [
+            "write",
+            "write_without_response"
+          ],
+          "role": "command",
+          "uuid": "00000002-0000-1000-8000-00805f9b34fb",
+          "verification": "reported"
+        },
+        {
+          "name": "Notify",
+          "notes": "Handshake replies (outer type 0) and session frames (outer type 1) from the unit. Status arrives unprompted after authentication.",
+          "properties": [
+            "notify"
+          ],
+          "role": "notify",
+          "uuid": "00000003-0000-1000-8000-00805f9b34fb",
+          "verification": "reported"
+        }
+      ],
+      "name": "EcoFlow command service",
+      "notes": "The UUIDs sit on the Bluetooth base (they read as 16-bit 0x0001-0x0003) though they are not SIG services. Outer frames fragment across notifications. Reassemble by scanning for 5A 5A and the little-endian length at bytes 4-5, and drop a frame whose CRC-16 fails. ha-ef-ble writes with response in a type-7 session and without response in types 0 and 1.\n",
+      "uuid": "00000001-0000-1000-8000-00805f9b34fb"
+    },
+    {
+      "characteristics": [
+        {
+          "name": "UART write",
+          "properties": [
+            "write",
+            "write_without_response"
+          ],
+          "uuid": "6e400002-b5a3-f393-e0a9-e50e24dcca9e",
+          "verification": "hypothesis"
+        },
+        {
+          "name": "UART notify",
+          "properties": [
+            "notify"
+          ],
+          "uuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+          "verification": "hypothesis"
+        }
+      ],
+      "name": "Nordic UART service (alternative transport)",
+      "notes": "ha-ef-ble also accepts 6e400002-b5a3-f393-e0a9-e50e24dcca9e (write) and 6e400003-b5a3-f393-e0a9-e50e24dcca9e (notify) when the 00000001 service is absent, and carries the same frames on them. Which models expose it is not recorded in the sources.\n",
+      "uuid": "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+    }
+  ]
+}

@@ -14,6 +14,7 @@
 # redirect answers A only; AAAA still comes from upstream.
 #
 # Devices:
+#   Coway Airmega Wi-Fi air purifiers (AP-1022K Icon S, AP-1720G 250S) — owner-run local server (coway-air-purifier-local)
 #   Fitbit Aria (FB201) — protocol v3 replacement server (fitbit-aria-fb201)
 #   June Intelligent Oven (june-oven)
 #   June Intelligent Oven (Project July, second generation) (june-oven-project-july)
@@ -75,6 +76,7 @@
 /ip dns static
 remove [find where comment~"^liberatedbread:all:"]
 add name=aps1-api.tplinkra.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
+add name=cert.iotp.coway.com type=NXDOMAIN comment="liberatedbread:all: coway-air-purifier-local"
 add name=dev-devices-ota.junelife.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=deventry.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=devices-ota.walker-cloud.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
@@ -83,6 +85,7 @@ add name=devs.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-
 add name=download.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=downloads.project-july.org type=NXDOMAIN comment="liberatedbread:all: june-oven-project-july"
 add name=emp.lgsmartplatform.com match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: lg-webos"
+add name=icert-fs.iocareus.com type=NXDOMAIN comment="liberatedbread:all: coway-air-purifier-local"
 add name=lgad.cjpowercast.com.edgesuite.net type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=lgsmartad.com match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=lgtvcommon.com match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: lg-webos"
@@ -91,6 +94,7 @@ add name=n-devs.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplin
 add name=n-use1-devs.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=nsu.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=rdx2.lgtvsdp.com match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: lg-webos"
+add name=rootca-fs.iocareus.com.s3.ap-northeast-2.amazonaws.com type=NXDOMAIN comment="liberatedbread:all: coway-air-purifier-local"
 add name=snu.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=su-dev.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=su-ssl.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
