@@ -174,17 +174,9 @@ device:
               WebSocket. It expires: the planbnet library reads the JWT exp
               claim and also treats errorcode 2007 as expiry. In either case,
               run get_token again with the stored local_password and retry
-              once. In the exact-version accountless flow, the initial pre-
-              T&C token is restricted; initialize and refresh before normal
-              API use.
-          refresh_token:
-            command: "get_token"
-            reply_path: "refresh_token"
-            notes: >
-              Local OAuth2 refresh credential returned by the held firmware's
-              token flow. Use commands.refresh_token after accountless T&C
-              initialization to obtain full authorization. Examples contain
-              only opaque synthetic placeholders, never real tokens.
+              once. This broader normal setup does not require or establish a
+              refresh_token field; that field is scoped to the exact-version
+              alternative below.
         steps:
           - action: "Connect the controller to the router with Ethernet and power it; reserve its DHCP address in the router."
             actor: "user"
@@ -236,14 +228,18 @@ device:
           local_password:
             user_entered: true
             notes: "The new owner-chosen local admin password, not the label default and not a real example in this spec."
-          access_token:
-            command: "refresh_token"
+          pre_tac_access_token:
+            command: "get_token"
             reply_path: "access_token"
-            notes: "Full authorization only after local T&C initialization and refresh; the earlier pre-T&C token is restricted."
+            notes: "Restricted pre-T&C bearer credential issued by the password grant; use only for initialize_accountless, never as the final normal API token."
           refresh_token:
             command: "get_token"
             reply_path: "refresh_token"
-            notes: "Obtained with the restricted pre-T&C token, then used once in commands.refresh_token in this sequence."
+            notes: "Issued alongside pre_tac_access_token on the held versions, then used in commands.refresh_token after initialization and its reported settling interval."
+          access_token:
+            command: "refresh_token"
+            reply_path: "access_token"
+            notes: "Final full-authorization credential issued only by the post-T&C refresh; distinct from pre_tac_access_token."
         steps:
           - action: "Confirm the exact held version: Classic 3.1.1111.0 or SHC 2 shca-core 1.2.44.498. Do not assume this accountless route on another version."
             actor: "user"
@@ -254,16 +250,19 @@ device:
             actor: "user"
           - action: "Replace the label default with a new local admin password using the local password-change flow."
             actor: "user"
-          - action: "Run commands.get_token locally as admin with the new password to obtain the pre-T&C access and refresh tokens."
+          - action: "Run commands.get_token locally as admin with the new password; store the response access_token as pre_tac_access_token and retain the held-version refresh_token."
             actor: "client"
-            expect: "A restricted pre-T&C token, not full admin authorization."
-          - action: "Run commands.initialize_accountless with the restricted bearer token: POST /user/initializeshc with {tacAccepted: true}."
+            expect: "A restricted pre_tac_access_token, not final full-admin access_token."
+          - action: "Run commands.initialize_accountless using the pre_tac_bearer scheme: POST /user/initializeshc with {tacAccepted: true}."
             actor: "client"
             expect: "The controller accepts local T&C and completes accountless initialization without a backend relationship request on the held versions."
-          - action: "Run commands.refresh_token with the pre-T&C refresh token; do not continue normal API calls with the restricted access token."
+          - action: "Wait 12 seconds after initialization before refreshing, matching the analyzed local UI's reported settling interval."
             actor: "client"
-            expect: "A refreshed access token with full admin authorization."
-          - action: "Use only the refreshed full token for the normal initialized API and event connection documented by this spec."
+            notes: "The 12-second interval is reported from both held local UI bundles; whether hardware requires it is unverified."
+          - action: "Run commands.refresh_token with the pre-T&C refresh token; do not continue normal API calls with pre_tac_access_token."
+            actor: "client"
+            expect: "A final access_token with full admin authorization, issued by refresh_token."
+          - action: "Use only the refreshed final access_token for the normal initialized API and event connection documented by this spec."
             actor: "client"
       - type: "cloud_account"
         name: "LIVISI app and cloud account (retired 2024-03-01)"
@@ -403,7 +402,7 @@ protocol_details:
         operation: "password_grant"
         actor: "client"
         command: "get_token"
-        result: "restricted_pre_tac_token"
+        result: "restricted_pre_tac_access_token"
       - order: 4
         operation: "initialize_accountless"
         actor: "client"
@@ -411,8 +410,14 @@ protocol_details:
         method: "POST"
         path: "/user/initializeshc"
         body: {"tacAccepted": true}
-        authorization: "restricted_pre_tac_bearer"
+        authorization: "pre_tac_bearer"
       - order: 5
+        operation: "settle_after_initialize"
+        actor: "client"
+        delay_seconds: 12
+        verification: "reported"
+        hardware_necessity: "unverified"
+      - order: 6
         operation: "refresh_token"
         actor: "client"
         command: "refresh_token"
@@ -478,20 +483,28 @@ auth_schemes:
       binding and the planbnet/livisi library: "clientId" / "clientPass",
       i.e. the header "Authorization: Basic Y2xpZW50SWQ6Y2xpZW50UGFzcw==".
       They identify no user and no unit.
+  pre_tac_bearer:
+    type: "header"
+    credential: "pre_tac_access_token"
+    headers:
+      Authorization: "Bearer {pre_tac_access_token}"
+    description: "Restricted pre-T&C token issued by get_token on the two held versions; only for initialize_accountless before the final refresh."
   bearer:
     type: "header"
     credential: "access_token"
     headers:
       Authorization: "Bearer {access_token}"
-    description: "The token from get_token, on every API request after login."
+    description: "Final normal API token: get_token output in the primary setup, refresh_token output in the exact-version accountless alternative."
 
 commands:
   get_token:
     description: >
       Log in. OAuth2 resource-owner password grant against the controller
       itself: fixed user "admin", the local password, fixed client
-      credentials in HTTP Basic. The reply's access_token is the bearer token
-      for everything else.
+      credentials in HTTP Basic. The primary setup uses the reply's
+      access_token as its final bearer token. The exact-version alternative
+      stores that same reply field as restricted pre_tac_access_token and
+      obtains final access_token only from the later refresh.
     transport: "http"
     method: "POST"
     path: "/auth/token"
@@ -512,10 +525,10 @@ commands:
     returns:
       - name: "access_token"
         type: "string"
-        description: "JWT bearer token. In the exact-version accountless flow the pre-T&C value is restricted until initialization and refresh."
+        description: "JWT bearer token. It is the primary setup's final access_token; the exact-version alternative stores it separately as restricted pre_tac_access_token until refresh."
       - name: "refresh_token"
         type: "string"
-        description: "Local OAuth2 refresh credential consumed by commands.refresh_token."
+        description: "Established only on Classic 3.1.1111.0 and SHC 2 shca-core 1.2.44.498; unknown and not required on the broader primary setup's older firmware."
     verification: "reported"
     example_body: '{"username":"admin","password":"Example-Pass1!","grant_type":"password"}'
     example_notes: >
@@ -538,8 +551,8 @@ commands:
     description: >
       Accept local T&C and initialize accountless Local SmartHome on Classic
       3.1.1111.0 or SHC 2 shca-core 1.2.44.498 after physical confirmation and
-      password change. Authenticate with the restricted pre-T&C bearer token,
-      then run refresh_token before normal API use.
+      password change. Authenticate with pre_tac_access_token through the
+      pre_tac_bearer scheme, then run refresh_token before normal API use.
     advanced: true
     advanced_reason: >
       One-time controller initialization after owner physical confirmation;
@@ -551,7 +564,7 @@ commands:
     headers:
       Content-Type: "application/json"
       Accept: "application/json"
-    auth: ["bearer"]
+    auth: ["pre_tac_bearer"]
     body: '{"tacAccepted":true}'
     verification: "reported"
     example_body: '{"tacAccepted":true}'
@@ -567,6 +580,9 @@ commands:
       Refresh a local OAuth2 token. In the exact-version accountless flow this
       call is mandatory after initialize_accountless: the pre-T&C token is
       restricted, and the refreshed token carries full admin authorization.
+      Both analyzed local UI bundles wait 12 seconds between initialization
+      and refresh; whether hardware requires that settling interval is
+      unverified.
     transport: "http"
     method: "POST"
     path: "/auth/token"
@@ -579,17 +595,18 @@ commands:
       refresh_token:
         type: "string"
         source: "credential:refresh_token"
-        description: "The refresh credential returned with the pre-T&C password-grant token; use an owner-held value, never the synthetic example placeholder."
+        description: "The held-version refresh credential returned with the pre-T&C password-grant token; use an owner-held value, never the synthetic example placeholder."
     returns:
       - name: "access_token"
         type: "string"
-        description: "Refreshed JWT bearer token with full admin authorization after T&C initialization."
+        description: "Final full-admin JWT bearer token issued by this refresh after T&C initialization."
       - name: "refresh_token"
         type: "string"
-        description: "Refresh credential for a later local refresh when returned by the controller."
+        description: "Held-version refresh credential for a later local refresh when returned by the controller; unknown on other firmware."
     verification: "reported"
     example_body: '{"refresh_token":"<synthetic-refresh-token>","grant_type":"refresh_token"}'
     example_notes: "Rendered with an opaque invented placeholder, not a real or encoded token."
+    notes: "Preserve the reported 12-second initialize-to-refresh interval when reproducing the analyzed UI sequence, without presenting its hardware necessity as verified."
 
   get_status:
     description: "Controller identity and configuration version: which generation, which firmware, whether the config changed."
@@ -1008,9 +1025,13 @@ http_endpoints:
     description: >
       OAuth2 password grant (commands.get_token) and refresh grant
       (commands.refresh_token). Client auth: HTTP Basic clientId:clientPass.
-      Port 8080, plain HTTP. The planbnet library reads access_token; the held
-      transition firmware's local UI also consumes expires_in and
-      refresh_token. No token response was captured on hardware.
+      Port 8080, plain HTTP. The planbnet library establishes access_token on
+      the broader normal setup. The held transition firmware's local UI also
+      consumes expires_in and refresh_token on Classic 3.1.1111.0 and SHC 2
+      shca-core 1.2.44.498. The synthetic response example below is scoped to
+      those held versions; on other firmware, fields beyond access_token are
+      unknown and must not be required. No token response was captured on
+      hardware.
     request_body:
       content_type: "application/json"
       fields:
@@ -1035,10 +1056,10 @@ http_endpoints:
           description: "JWT bearer token (header.payload.signature, base64url). The payload's exp claim is the expiry in Unix seconds; Classic signs with RSA/SHA-256, while SHC 2's production algorithm and key provenance remain unresolved."
         - name: "refresh_token"
           type: "string"
-          description: "Local OAuth2 refresh credential used by commands.refresh_token."
+          description: "Held-version-only local OAuth2 refresh credential used by commands.refresh_token; unknown and not required on other firmware."
         - name: "expires_in"
           type: "integer"
-          description: "Token lifetime in seconds when returned; the numeric example is synthetic, not a measured lifetime."
+          description: "Held-version-only token lifetime in seconds when returned; unknown and not required on other firmware. The numeric example is synthetic, not a measured lifetime."
       example: '{"access_token":"<synthetic-access-token>","token_type":"Bearer","expires_in":172800,"refresh_token":"<synthetic-refresh-token>"}'
   - method: "GET"
     path: "/status"
@@ -1477,6 +1498,7 @@ local_access:
 remaining_unknowns:
   - "Per-device entities are not declared. GET /device, /capability and /capability/states answer JSON arrays, and the schema's `instances` needs an object keyed by child id, so a spec-driven client cannot enumerate switches, dimmers or thermostats from this file. The commands are complete; binding them needs array-keyed instances (`instances.keyed_by` over an array element field) or a join of capability -> device."
   - "Actual token lifetime and the production SHC 2 JWT algorithm and key provenance/storage. Classic uses local RSA/SHA-256; synthetic examples assert no SHC 2 algorithm."
+  - "On firmware outside Classic 3.1.1111.0 and SHC 2 shca-core 1.2.44.498, token fields beyond access_token, including refresh_token and expires_in, remain unknown and are not required by the primary normal setup."
   - "controllerType at the top level of /status on SHC 2 is not shown by openHAB's SHC 2 fixture, which has only the `gateway` object. It is effectively confirmed by the planbnet library, which chooses the SHC 2 event port (9090) from a top-level controllerType of Avatar and could not reach an SHC 2 otherwise; the fixture most likely omits it. The GET /device controller type (SHC vs SHCA) stays the fallback discriminator."
   - "Namespace for shutterLevel SetState: CosipDevices.RWE (planbnet) vs core.RWE (openHAB)."
   - "Physical button identity and hold timing for first-time confirmation or password recovery. Classic's five-minute recovery window and SHC 2 default-user recreation/token invalidation do not establish that timing."

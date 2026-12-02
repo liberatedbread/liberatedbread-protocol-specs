@@ -83,10 +83,13 @@ Content-Type: application/json
 The Basic header is the fixed OAuth client `clientId:clientPass`, not an owner
 secret. The reply's `access_token` goes into `Authorization: Bearer …` on every
 later request. It expires: on `errorcode` 2007, log in again and retry once.
-Classic signs and validates JWTs locally with **RSA/SHA-256**. SHC 2 validates
-signature, expiry and issuer locally, but its production signing algorithm and
-key provenance/storage remain unresolved. Examples here and in the YAML use
-opaque synthetic placeholders and imply no SHC 2 algorithm.
+This broader normal setup requires only `access_token`; `refresh_token` and
+`expires_in` are established only on the two held versions below and remain
+unknown on other firmware. Classic signs and validates JWTs locally with
+**RSA/SHA-256**. SHC 2 validates signature, expiry and issuer locally, but its
+production signing algorithm and key provenance/storage remain unresolved.
+Examples here and in the YAML use opaque synthetic placeholders and imply no
+SHC 2 algorithm.
 
 ### Accountless first-time setup on the analyzed versions only
 
@@ -106,21 +109,25 @@ is therefore **not a WAN-less cold-boot guarantee**.
 2. Perform the **physical confirmation** requested by that app. No additional
    button-hold timing is asserted.
 3. Change the label default to a new local admin password.
-4. Run the password grant above. The initial **pre-T&C access token is
-   restricted**, not full admin authorization; retain the returned refresh
-   credential.
-5. Initialize locally with that restricted bearer token:
+4. Run the password grant above. Store its `access_token` response field as
+   **`pre_tac_access_token`**: it is restricted, not the final full-admin
+   credential. Retain the returned `refresh_token` as well.
+5. Initialize locally using the `pre_tac_bearer` scheme, whose header is
+   `Authorization: Bearer {pre_tac_access_token}`:
 
    ```http
    POST /user/initializeshc HTTP/1.1
    Host: 192.168.1.50:8080
-   Authorization: Bearer <pre-T&C access token>
+   Authorization: Bearer <pre_tac_access_token>
    Content-Type: application/json
 
    {"tacAccepted":true}
    ```
 
-6. Refresh locally before ordinary API use:
+6. Wait **12 seconds** before refreshing, matching both analyzed local UI
+   bundles. This is a reported initialize-to-refresh settling interval; whether
+   hardware requires it is unverified.
+7. Refresh locally before ordinary API use:
 
    ```http
    POST /auth/token HTTP/1.1
@@ -131,9 +138,10 @@ is therefore **not a WAN-less cold-boot guarantee**.
    {"refresh_token":"<pre-T&C refresh token>","grant_type":"refresh_token"}
    ```
 
-7. Use the refreshed **full-admin** token for the normal API and event stream.
-   Classic performs accountless initialization without a backend request;
-   SHC 2 skips its backend relationship request in this mode.
+8. The refresh response supplies the final **`access_token`** with full-admin
+   authorization. Use it—not `pre_tac_access_token`—for the normal API and
+   event stream. Classic performs accountless initialization without a backend
+   request; SHC 2 skips its backend relationship request in this mode.
 
 A **registered SHC 2 with local access disabled rejects this password grant**.
 No bypass is documented, and the spec does not expose a generic runtime

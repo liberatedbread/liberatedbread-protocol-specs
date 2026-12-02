@@ -122,16 +122,23 @@ def test_a_password_with_json_metacharacters_still_renders(spec):
     assert out == {"username": "admin", "password": tricky, "grant_type": "password"}
 
 
-def test_the_token_comes_from_the_login_reply(spec):
-    setup = spec["device"]["setup"]["methods"][0]
-    issued = setup["issues_credentials"]["access_token"]
-    assert issued["command"] == "get_token"
+def test_primary_login_requires_access_token_but_not_refresh_token(spec):
+    primary = spec["device"]["setup"]["methods"][0]
+    issued = primary["issues_credentials"]
+    access = issued["access_token"]
+    assert access["command"] == "get_token"
+    assert "refresh_token" not in issued
+
+    alternative = spec["device"]["setup"]["methods"][1]
+    refresh = alternative["issues_credentials"]["refresh_token"]
+    assert refresh["command"] == "get_token"
     token_endpoint = next(e for e in spec["http_endpoints"] if e["path"] == "/auth/token")
     reply = json.loads(token_endpoint["response_body"]["example"])
-    assert reply[issued["reply_path"]] == "<synthetic-access-token>"
-    refresh = setup["issues_credentials"]["refresh_token"]
-    assert refresh["command"] == "get_token"
+    assert reply[access["reply_path"]] == "<synthetic-access-token>"
     assert reply[refresh["reply_path"]] == "<synthetic-refresh-token>"
+    assert "scoped to" in token_endpoint["description"]
+    assert "fields beyond access_token are" in token_endpoint["description"]
+    assert "unknown" in token_endpoint["description"]
     assert spec["auth_schemes"]["bearer"]["headers"]["Authorization"] == "Bearer {access_token}"
 
 
@@ -226,15 +233,21 @@ def test_accountless_scope_cold_boot_and_real_initialization_sequence(spec):
         "password_change",
         "password_grant",
         "initialize_accountless",
+        "settle_after_initialize",
         "refresh_token",
     ]
-    assert sequence[2]["result"] == "restricted_pre_tac_token"
+    assert sequence[2]["result"] == "restricted_pre_tac_access_token"
     assert sequence[3]["path"] == "/user/initializeshc"
     assert sequence[3]["body"] == {"tacAccepted": True}
-    assert sequence[3]["authorization"] == "restricted_pre_tac_bearer"
-    assert sequence[4]["result"] == "full_admin_authorization"
+    assert sequence[3]["authorization"] == "pre_tac_bearer"
+    assert sequence[4]["delay_seconds"] == 12
+    assert sequence[4]["verification"] == "reported"
+    assert sequence[4]["hardware_necessity"] == "unverified"
+    assert sequence[5]["result"] == "full_admin_authorization"
     assert spec["commands"]["initialize_accountless"]["advanced"] is True
     assert spec["commands"]["refresh_token"]["path"] == "/auth/token"
+    assert "12 seconds" in spec["commands"]["refresh_token"]["description"]
+    assert "unverified" in spec["commands"]["refresh_token"]["description"]
 
     guide = " ".join(
         (SPEC_PATH.parents[2] / "docs" / "devices" / "livisi-smarthome.md")
@@ -244,8 +257,74 @@ def test_accountless_scope_cold_boot_and_real_initialization_sequence(spec):
     assert "Classic 3.1.1111.0" in guide
     assert "shca-core` 1.2.44.498" in guide
     assert "not a WAN-less cold-boot guarantee" in guide
-    assert "pre-T&C access token is restricted" in guide
+    assert "pre_tac_access_token" in guide
+    assert "12 seconds" in guide
+    assert "hardware requires it is unverified" in guide
     assert '"grant_type":"refresh_token"' in guide
+
+
+def assert_command_requirements_satisfied(spec, command_name, available):
+    command = spec["commands"][command_name]
+    for scheme_name in command.get("auth") or []:
+        scheme = spec["auth_schemes"][scheme_name]
+        credential = scheme.get("credential")
+        if credential is not None:
+            assert credential in available, (
+                command_name,
+                scheme_name,
+                credential,
+                sorted(available),
+            )
+            placeholders = set(
+                PLACEHOLDER.findall(" ".join((scheme.get("headers") or {}).values()))
+            )
+            assert placeholders == {credential}
+    for parameter in (command.get("parameters") or {}).values():
+        source = parameter.get("source") or ""
+        if source.startswith("credential:"):
+            credential = source.split(":", 1)[1]
+            assert credential in available, (command_name, credential)
+
+
+def test_alternative_auth_schemes_resolve_in_step_order(spec):
+    methods = spec["device"]["setup"]["methods"]
+    primary, alternative = methods[:2]
+    assert "refresh_token" not in primary["issues_credentials"]
+    issued = alternative["issues_credentials"]
+    assert issued["pre_tac_access_token"]["command"] == "get_token"
+    assert issued["pre_tac_access_token"]["reply_path"] == "access_token"
+    assert issued["refresh_token"]["command"] == "get_token"
+    assert issued["access_token"]["command"] == "refresh_token"
+    assert issued["access_token"]["reply_path"] == "access_token"
+
+    available = {"local_password"}
+    sequence = spec["protocol_details"]["accountless_first_time_setup"]["sequence"]
+    for step in sequence:
+        if step["operation"] == "settle_after_initialize":
+            assert step["delay_seconds"] == 12
+            assert step["hardware_necessity"] == "unverified"
+            continue
+        command_name = step.get("command")
+        if command_name is None:
+            continue
+        command = spec["commands"][command_name]
+        if "authorization" in step:
+            assert step["authorization"] in command["auth"]
+        assert_command_requirements_satisfied(spec, command_name, available)
+        if command_name == "initialize_accountless":
+            assert command["auth"] == ["pre_tac_bearer"]
+            assert "pre_tac_access_token" in available
+            assert "access_token" not in available
+        for credential, definition in issued.items():
+            if definition.get("command") == command_name:
+                available.add(credential)
+        if command_name == "get_token":
+            assert {"pre_tac_access_token", "refresh_token"} <= available
+            assert "access_token" not in available
+        if command_name == "refresh_token":
+            assert "access_token" in available
+
+    assert_command_requirements_satisfied(spec, "get_status", available)
 
 
 def authorization_after(operations):
@@ -283,6 +362,7 @@ def test_synthetic_pre_post_tac_claims_require_ordered_refresh(spec):
         "restricted"
     )
     assert authorization_after(operations[:4]) == "pre_tac"
+    assert authorization_after(operations[:5]) == "pre_tac"
     assert authorization_after(operations) == "post_tac_refresh"
     assert fixtures[authorization_after(operations)]["authorization"] == (
         "full_admin"
