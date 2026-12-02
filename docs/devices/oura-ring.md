@@ -76,7 +76,9 @@ An already connected, bonded and app-authenticated host can instead send the
 advanced `1a 00` protocol reset. Upstream observed the Ring 4 link drop before a
 reply, so silence is not itself a success acknowledgement. Both reset paths
 require resetting the next-sync cursor to zero; the hardware path restarted
-event time near zero upstream, while the protocol path left it running.
+event time near zero upstream, while the protocol path left it running. Resetting
+the cursor must not delete the owner's already-exported archive, which remains
+available for deduplication.
 
 **Rebinding:** with the same valid key, a new host needs only its BLE bond and a
 fresh nonce authentication. Keep the history cursor across ordinary reconnects.
@@ -142,6 +144,19 @@ AES primitive vector.
 Battery is app-authenticated on keyed rings. Exact authentication gates for
 other operations remain firmware-dependent.
 
+### Firmware-update entry (advanced, bounded)
+
+The advanced `0e 01 ff` request enters firmware-update mode; it is distinct from
+the destructive `1a 00` factory reset and has no factory-reset cursor semantics.
+A `0f 01 <result>` response carries its result at raw frame offset 2: `0` accepts
+mode entry, `1` reports low battery and `2` reports sleep-analysis busy. Acceptance
+does not mean firmware was installed.
+
+Only mode entry and those result codes are established. Image format, signing,
+transport and transfer commands, update-mode identity/layout, normal exit and
+interrupted-update recovery are unknown. Use the advanced command only with an
+owner-approved recovery path; this spec does not provide a firmware updater.
+
 ### History synchronization
 
 The legacy request is:
@@ -164,29 +179,35 @@ establishes support. Its request is:
 
 Use `start_ms = canonical_cursor_deciseconds * 100`; 4096 is the recommended
 bounded batch size. Extended `0x43` envelopes use uint16-LE lengths and bundle
-`control | tag | ext_len | timestamp_varint | body` records. The first timestamp
-is absolute milliseconds and later small values are millisecond deltas. Normalize
-back to deciseconds for storage and cursor handling; do not mix the clock domains.
+`control | tag | ext_len | timestamp_varint | body` records. Retain partial length
+prefixes, expected sizes and payload across notifications; a summary with an
+incomplete envelope aborts the batch. The first timestamp is absolute milliseconds
+and later small values are millisecond deltas. Normalize back to deciseconds for
+storage and cursor handling; do not mix the clock domains.
 
 A batch is complete only with its summary:
 
 - legacy tag `0x11`: event count, sleep progress, uint32-LE `bytes_left`;
 - extended tag `0x2f` / operation `0x42`: uint16-LE count, progress, uint32-LE
-  `bytes_left`, buffer id and result. Nonzero result fails even at zero bytes left.
+  `bytes_left`, buffer id and result. Any nonzero buffer ID or result fails even
+  when `bytes_left` is zero.
 
 Commit raw events and `next_cursor = max_timestamp + 1` atomically only after a
-valid summary. Continue while `bytes_left > 0`. Drop replayed events older than
-the requested cursor, reject jumps over 180 days, and deduplicate on
-serial/tag/timestamp/body. Do not send the app's `GetEvent(max_events=0)`
-acknowledgement; upstream found it behaves as another fetch and can stall. After
-`bytes_left == 0`, allow at most three small (<32 event) live-tail batches, then
-stop and resume from the cursor next sync.
+valid summary. Drop replayed events older than the requested cursor and drop/count
+jumps over 180 days while committing other valid events. Deduplicate on
+serial/tag/timestamp/body. If no accepted event advances the cursor, stop only
+when `bytes_left == 0`; otherwise abort with “no progress with bytes remaining,”
+without advancing the cursor or repeating the same fetch. Continue while
+`bytes_left > 0` only after progress. Do not send the app's
+`GetEvent(max_events=0)` acknowledgement; upstream found it behaves as another
+fetch and can stall. After `bytes_left == 0`, allow at most three small (<32 event)
+live-tail batches, then stop and resume from the cursor next sync.
 
 Normal sync must not start RData. Unknown event bodies are stored raw, without
 invented health semantics or scores.
 
 ## References
 
-- [open_oura (pinned implementation)](https://github.com/Th0rgal/open_oura/tree/e57c43ce5fe0cf9a646afa790bda3731be767507) — protocol, owner-key, sync and reset evidence
+- [open_oura (pinned implementation)](https://github.com/Th0rgal/open_oura/tree/e57c43ce5fe0cf9a646afa790bda3731be767507) — protocol, owner-key, sync, reset and DFU-entry evidence
 - [ringverse Oura notes](https://github.com/ringverse/protocol/tree/main/oura) — Ring 4 packet context; not evidence for universal features
 - [Oura Ring 4 booklet (archived PDF)](https://web.archive.org/web/20260311041751/https://support.ouraring.com/hc/en-us/article_attachments/38066569084563) — official model safety/regulatory booklet, verified during spec preparation

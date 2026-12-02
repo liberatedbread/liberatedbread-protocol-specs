@@ -197,14 +197,20 @@ class SessionCrypto:
     def open(self, direction: str, packet: bytes) -> bytes:
         self._require_active()
         if len(packet) < 16:
+            self.drop()
             raise ValueError("missing authentication tag")
         counter = self.counters[direction]
         steps = 1 + (len(packet) - 16) // 16
-        next_counter = checked_advance(counter, steps)
+        try:
+            next_counter = checked_advance(counter, steps)
+        except ValueError:
+            self.drop()
+            raise
         j0 = counter_block(self.nonce, counter, direction == "in")
         tag, ciphertext = packet[:16], packet[16:]
         expected = bytes(a ^ b for a, b in zip(aes_encrypt_block(self.key, j0), ghash(self.key, b"", ciphertext), strict=True))
         if not hmac.compare_digest(tag, expected):
+            self.drop()
             raise ValueError("authentication tag mismatch")
         plaintext = ctr_crypt(self.key, j0, ciphertext)
         self.counters[direction] = next_counter
@@ -263,10 +269,12 @@ def parse_frame(data: bytes) -> dict:
 def parse_stream(chunks) -> list[dict]:
     buffer = bytearray()
     frames = []
+    discarded_garbage = False
     for chunk in chunks:
         buffer.extend(chunk)
         while buffer:
             if buffer[0] != 0xFF:
+                discarded_garbage = True
                 del buffer[0]
                 continue
             if len(buffer) < 4:
@@ -280,9 +288,79 @@ def parse_stream(chunks) -> list[dict]:
                 break
             frames.append(parse_frame(bytes(buffer[:total])))
             del buffer[:total]
+            discarded_garbage = False
     if buffer:
         raise ValueError("truncated trailing frame")
+    if discarded_garbage:
+        raise ValueError("trailing garbage")
     return frames
+
+
+class CommandSession:
+    def __init__(self, key: bytes, nonce: bytes):
+        self.key = key
+        self.crypto = SessionCrypto(key, nonce)
+        self.validations = set()
+        self.pending = False
+
+    @property
+    def active(self):
+        return self.crypto.active
+
+    def drop(self):
+        self.crypto.drop()
+        self.pending = False
+
+    def _fail(self, message: str):
+        self.drop()
+        raise ValueError(message)
+
+    def rebuild(self, nonce: bytes):
+        if self.active:
+            raise ValueError("cannot rebuild an active session")
+        if nonce == self.crypto.nonce:
+            raise ValueError("fresh nonce required")
+        return CommandSession(self.key, nonce)
+
+    def validate_challenges(self, outbound_ok: bool = True, inbound_ok: bool = True):
+        self.crypto._require_active()
+        if not outbound_ok:
+            self._fail("challenge mismatch")
+        self.crypto.gmac("out", bytes(range(16)))
+        self.validations.add("outbound")
+        if not inbound_ok:
+            self._fail("challenge mismatch")
+        self.crypto.gmac("in", b"Kyle is awesome!")
+        self.validations.add("inbound")
+
+    def send_application(self, plaintext: bytes = b"\x00\x7f") -> bytes:
+        self.crypto._require_active()
+        if self.validations != {"outbound", "inbound"}:
+            raise ValueError("challenge validation required")
+        if self.pending:
+            raise ValueError("command already pending")
+        packet = self.crypto.seal("out", plaintext)
+        self.pending = True
+        return packet
+
+    def timeout(self):
+        self._fail("response timeout")
+
+    def receive(self, packet: bytes, status: int = 0, malformed: bool = False, late: bool = False) -> bytes:
+        if late or not self.active or not self.pending:
+            self.drop()
+            raise ValueError("late or unsolicited reply")
+        try:
+            if malformed:
+                raise ValueError("malformed response frame")
+            if status:
+                raise ValueError("nonzero response status")
+            plaintext = self.crypto.open("in", packet)
+        except ValueError:
+            self.drop()
+            raise
+        self.pending = False
+        return plaintext
 
 
 # --- Application payload codecs ----------------------------------------------
@@ -434,13 +512,19 @@ def test_challenge_post_handshake_counter_and_tamper_rules(spec):
     assert crypto.counters["out"] == expected["next_outbound_counter"] == 3
 
     before = crypto.counters["in"]
-    packet = bytearray(crypto.seal("in", b"\x00\x7f"))
-    packet[-1] ^= 1
+    sender = SessionCrypto(key, nonce, inbound=before)
+    packet = bytearray(sender.seal("in", b"\x00\x7f"))
+    packet[0] ^= 1
     with pytest.raises(ValueError, match="tag mismatch"):
         crypto.open("in", bytes(packet))
-    assert crypto.counters["in"] == before + 1, "seal advances only the sending direction"
+    assert crypto.counters["in"] == before
+    assert crypto.active is False
+
+    short_packet_receiver = SessionCrypto(key, nonce)
     with pytest.raises(ValueError, match="missing authentication tag"):
-        crypto.open("in", b"\x00" * 15)
+        short_packet_receiver.open("in", b"\x00" * 15)
+    assert short_packet_receiver.active is False
+    assert short_packet_receiver.counters["in"] == 1
 
 
 def test_counter_lengths_direction_and_overflow():
@@ -473,28 +557,81 @@ def test_normal_extended_split_coalesced_and_malformed_frames(spec):
     coalesced = battery + second
     assert len(parse_stream([coalesced])) == 2
     assert len(parse_stream([bytes([value]) for value in coalesced])) == 2
+    assert len(parse_stream([b"\x00\x01" + battery])) == 1
+    assert len(parse_stream([battery + b"\x00" + second])) == 2
+    with pytest.raises(ValueError, match="trailing garbage"):
+        parse_stream([coalesced + b"\x00"])
     with pytest.raises(ValueError, match="truncated trailing"):
         parse_stream([coalesced + b"\xff"])
     with pytest.raises(ValueError, match="missing authentication tag"):
         SessionCrypto(bytes(16), bytes(12)).open("in", b"\x00" * 15)
 
 
+def ready_command_session(key: bytes, nonce: bytes) -> CommandSession:
+    session = CommandSession(key, nonce)
+    session.validate_challenges()
+    session.send_application()
+    return session
+
+
 def test_timeout_drops_session_and_rebuild_requires_fresh_nonce():
     key = bytes(range(16))
-    old = SessionCrypto(key, bytes(range(12)))
-    old.seal("out", b"\x00\x7f")
-    old.drop()
+    old = ready_command_session(key, bytes(range(12)))
+    with pytest.raises(ValueError, match="response timeout"):
+        old.timeout()
+    assert old.active is False
     with pytest.raises(ValueError, match="discarded session"):
-        old.seal("out", b"\x00\x7f")
-    with pytest.raises(ValueError, match="discarded session"):
-        old.open("in", b"\x00" * 16)
-    # Rebuild is a new context: no old counter/nonce state can leak into it.
-    fresh = SessionCrypto(key, bytes(range(12, 24)))
-    assert fresh.nonce != old.nonce
-    assert fresh.counters == {"out": 1, "in": 1}
-    fresh.gmac("out", bytes(range(16)))
-    fresh.gmac("in", b"Kyle is awesome!")
-    assert fresh.counters == {"out": 2, "in": 2}
+        old.crypto.seal("out", b"\x00\x7f")
+    with pytest.raises(ValueError, match="fresh nonce required"):
+        old.rebuild(old.crypto.nonce)
+
+    fresh = old.rebuild(bytes(range(12, 24)))
+    assert fresh.crypto.nonce != old.crypto.nonce
+    assert fresh.crypto.counters == {"out": 1, "in": 1}
+    with pytest.raises(ValueError, match="challenge validation required"):
+        fresh.send_application()
+    assert fresh.crypto.counters == {"out": 1, "in": 1}
+    fresh.validate_challenges()
+    assert fresh.crypto.counters == {"out": 2, "in": 2}
+    fresh.send_application()
+    assert fresh.crypto.counters["out"] == 3
+
+    with pytest.raises(ValueError, match="late or unsolicited reply"):
+        old.receive(bytes(16), late=True)
+    assert old.active is False
+    assert fresh.active is True
+
+
+def test_command_session_malformed_status_and_tag_failures_drop():
+    key = bytes(range(16))
+    nonce = bytes(range(12))
+    for kwargs, message in (({"malformed": True}, "malformed response frame"), ({"status": 1}, "nonzero response status")):
+        session = ready_command_session(key, nonce)
+        with pytest.raises(ValueError, match=message):
+            session.receive(bytes(16), **kwargs)
+        assert session.active is False
+
+    session = ready_command_session(key, nonce)
+    before = session.crypto.counters["in"]
+    sender = SessionCrypto(key, nonce, inbound=before)
+    packet = bytearray(sender.seal("in", b"\x00\x7f"))
+    packet[0] ^= 1
+    with pytest.raises(ValueError, match="tag mismatch"):
+        session.receive(bytes(packet))
+    assert session.crypto.counters["in"] == before
+    assert session.active is False
+
+
+def test_challenge_mismatch_drops_before_application_reuse():
+    key = bytes(range(16))
+    nonce = bytes(range(12))
+    for kwargs in ({"outbound_ok": False}, {"inbound_ok": False}):
+        session = CommandSession(key, nonce)
+        with pytest.raises(ValueError, match="challenge mismatch"):
+            session.validate_challenges(**kwargs)
+        assert session.active is False
+        with pytest.raises(ValueError, match="discarded session"):
+            session.send_application()
 
 
 def test_firmware_606_codecs_and_malformed_values(spec):

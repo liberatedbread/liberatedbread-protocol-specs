@@ -164,91 +164,132 @@ def read_varint(data: bytes, offset: int, limit: int) -> tuple[int, int]:
     raise ValueError("overlong timestamp varint")
 
 
-def parse_extended_bundle(payload: bytes) -> list[dict]:
-    # payload excludes the outer 0x2f tag and extended 0x43 tag.
+def parse_dfu_response(data: bytes, results: dict[int, str]) -> dict:
+    frames = parse_frames(data)
+    if len(frames) != 1 or frames[0][0] != 0x0F or len(frames[0][1]) != 1:
+        raise ValueError("malformed DFU-entry response")
+    result = data[2]
+    if result not in results:
+        raise ValueError("unknown DFU-entry result")
+    return {"result": result, "meaning": results[result]}
+
+
+def parse_extended_envelope(payload: bytes) -> list[dict]:
     events = []
     offset = 0
+    previous_ms = None
+    previous_ds = None
     while offset < len(payload):
-        if len(payload) - offset < 2:
-            raise ValueError("truncated envelope length")
-        size = int.from_bytes(payload[offset : offset + 2], "little")
-        offset += 2
-        end = offset + size
-        if size == 0 or end > len(payload):
-            raise ValueError("truncated envelope")
-        previous_ms = None
-        previous_ds = None
-        while offset < end:
-            if end - offset < 3:
-                raise ValueError("truncated bundled event")
-            _control, tag, ext_len = payload[offset : offset + 3]
-            offset += 3
-            record_end = offset + ext_len
-            if tag < 0x41 or record_end > end:
-                raise ValueError("malformed bundled event")
-            encoded_ms, body_start = read_varint(payload, offset, record_end)
-            milliseconds = encoded_ms if previous_ms is None or encoded_ms >= 100_000_000 else previous_ms + encoded_ms
-            deciseconds = milliseconds // 100
-            if previous_ds is not None and encoded_ms > 0 and deciseconds <= previous_ds:
-                deciseconds = previous_ds + 1
-            events.append({
-                "tag": tag,
-                "timestamp_milliseconds": milliseconds,
-                "timestamp_deciseconds": deciseconds,
-                "body": payload[body_start:record_end],
-            })
-            previous_ms, previous_ds = milliseconds, deciseconds
-            offset = record_end
-        if offset != end:
-            raise ValueError("envelope overrun")
+        if len(payload) - offset < 3:
+            raise ValueError("truncated bundled event")
+        _control, tag, ext_len = payload[offset : offset + 3]
+        offset += 3
+        record_end = offset + ext_len
+        if tag < 0x41 or record_end > len(payload):
+            raise ValueError("malformed bundled event")
+        encoded_ms, body_start = read_varint(payload, offset, record_end)
+        milliseconds = encoded_ms if previous_ms is None or encoded_ms >= 100_000_000 else previous_ms + encoded_ms
+        deciseconds = milliseconds // 100
+        if previous_ds is not None and encoded_ms > 0 and deciseconds <= previous_ds:
+            deciseconds = previous_ds + 1
+        events.append({
+            "tag": tag,
+            "timestamp_milliseconds": milliseconds,
+            "timestamp_deciseconds": deciseconds,
+            "body": payload[body_start:record_end],
+        })
+        previous_ms, previous_ds = milliseconds, deciseconds
+        offset = record_end
+    if offset != len(payload):
+        raise ValueError("envelope overrun")
     return events
 
 
-def decode_batch(data: bytes, requested_cursor: int, extended: bool = False) -> dict:
+class ExtendedEnvelopeReassembler:
+    def __init__(self):
+        self.buffer = bytearray()
+        self.expected_size = None
+
+    def feed(self, chunk: bytes) -> list[dict]:
+        self.buffer.extend(chunk)
+        events = []
+        while True:
+            if self.expected_size is None:
+                if len(self.buffer) < 2:
+                    break
+                self.expected_size = int.from_bytes(self.buffer[:2], "little")
+                if self.expected_size == 0:
+                    raise ValueError("empty extended envelope")
+            end = 2 + self.expected_size
+            if len(self.buffer) < end:
+                break
+            envelope = bytes(self.buffer[2:end])
+            del self.buffer[:end]
+            self.expected_size = None
+            events.extend(parse_extended_envelope(envelope))
+        return events
+
+    def require_complete(self):
+        if self.expected_size is not None or self.buffer:
+            raise ValueError("incomplete extended envelope at summary")
+
+
+def decode_batch(data, requested_cursor: int, extended: bool = False) -> dict:
+    notifications = [data] if isinstance(data, bytes) else data
     events = []
     summary = None
-    for tag, payload in parse_frames(data):
-        if tag >= 0x41:
-            if len(payload) < 4:
-                raise ValueError("short history event")
-            events.append({
-                "tag": tag,
-                "timestamp_deciseconds": int.from_bytes(payload[:4], "little"),
-                "body": payload[4:],
-            })
-        elif tag == 0x2F and payload[:1] == b"\x43":
-            events.extend(parse_extended_bundle(payload[1:]))
-        elif tag == 0x11 and not extended:
-            if len(payload) != 6 or summary is not None:
-                raise ValueError("malformed or duplicate legacy summary")
-            summary = {"bytes_left": int.from_bytes(payload[2:6], "little"), "result": 0}
-        elif tag == 0x2F and payload[:1] == b"\x42" and extended:
-            if len(payload) != 10 or summary is not None:
-                raise ValueError("malformed or duplicate extended summary")
-            summary = {
-                "bytes_left": int.from_bytes(payload[4:8], "little"),
-                "buffer_id": payload[8],
-                "result": payload[9],
-            }
+    reassembler = ExtendedEnvelopeReassembler()
+    for notification in notifications:
+        for tag, payload in parse_frames(notification):
+            if tag >= 0x41:
+                if len(payload) < 4:
+                    raise ValueError("short history event")
+                events.append({
+                    "tag": tag,
+                    "timestamp_deciseconds": int.from_bytes(payload[:4], "little"),
+                    "body": payload[4:],
+                })
+            elif tag == 0x2F and payload[:1] == b"\x43":
+                events.extend(reassembler.feed(payload[1:]))
+            elif tag == 0x11 and not extended:
+                if len(payload) != 6 or summary is not None:
+                    raise ValueError("malformed or duplicate legacy summary")
+                summary = {"bytes_left": int.from_bytes(payload[2:6], "little"), "result": 0}
+            elif tag == 0x2F and payload[:1] == b"\x42" and extended:
+                if len(payload) != 10 or summary is not None:
+                    raise ValueError("malformed or duplicate extended summary")
+                summary = {
+                    "bytes_left": int.from_bytes(payload[4:8], "little"),
+                    "buffer_id": payload[8],
+                    "result": payload[9],
+                }
     if summary is None:
         raise ValueError("missing summary")
+    if extended:
+        reassembler.require_complete()
+        if summary["buffer_id"] != 0:
+            raise ValueError("nonzero extended buffer ID")
     if summary["result"]:
         raise ValueError("nonzero extended result")
     accepted = []
     replayed = 0
+    dropped_implausible = 0
     maximum = requested_cursor
     for event in accepted_candidates(events):
         timestamp = event["timestamp_deciseconds"]
         if timestamp < requested_cursor:
             replayed += 1
         elif timestamp > requested_cursor + MAX_CURSOR_ADVANCE_DS:
-            raise ValueError("implausible cursor jump")
+            dropped_implausible += 1
         else:
             accepted.append(event)
             maximum = max(maximum, timestamp)
+    if not accepted and summary["bytes_left"] > 0:
+        raise ValueError("no progress with bytes remaining")
     return {
         "events": accepted,
         "replayed": replayed,
+        "dropped_implausible": dropped_implausible,
         "bytes_left": summary["bytes_left"],
         "next_cursor": maximum + 1 if accepted else requested_cursor,
     }
@@ -264,7 +305,7 @@ class CursorStore:
         self.cursor = 0
         self.raw_events = []
 
-    def commit(self, data: bytes, extended: bool = False):
+    def commit(self, data, extended: bool = False):
         batch = decode_batch(data, self.cursor, extended)
         replacement = self.raw_events + batch["events"]
         next_cursor = batch["next_cursor"]
@@ -274,7 +315,6 @@ class CursorStore:
 
     def factory_reset(self):
         self.cursor = 0
-        self.raw_events = []
 
 
 def legacy_request(cursor: int, maximum: int, flags: int = -1) -> bytes:
@@ -326,8 +366,14 @@ def test_sync_vectors_and_atomic_cursor_lifecycle(spec):
     assert event["body"] == b"\xbb\xcc"
     assert store.cursor == 2
 
+    archive = list(store.raw_events)
+    assert len(archive) == 2
     store.factory_reset()
-    assert store.cursor == 0 and store.raw_events == []
+    assert store.cursor == 0
+    assert store.raw_events == archive
+    assert {(event["tag"], event["timestamp_deciseconds"], event["body"]) for event in store.raw_events} == {
+        (event["tag"], event["timestamp_deciseconds"], event["body"]) for event in archive
+    }
 
 
 def test_malformed_batches_never_advance_cursor(spec):
@@ -340,13 +386,95 @@ def test_malformed_batches_never_advance_cursor(spec):
             store.commit(bytes.fromhex(data), extended="Extended nonzero" in vector["name"])
         assert store.cursor == 100
         assert store.raw_events == []
-    poison = (
-        b"\x43\x04"
-        + struct.pack("<I", MAX_CURSOR_ADVANCE_DS + 1)
-        + bytes.fromhex("1106000000000000")
-    )
-    with pytest.raises(ValueError, match="implausible cursor jump"):
-        decode_batch(poison, 0)
+
+
+def test_extended_envelope_reassembly_across_notifications(spec):
+    extended = spec["protocol_details"]["history_sync"]["sync_vectors"][2]
+    bundle = extended["bundle_packet_hex"]
+    summary = extended["summary_hex"]
+    expected = decode_batch(bytes.fromhex(bundle + summary), 0, extended=True)
+    notification_variants = [
+        ["2f024306", "2f084300aa430364bbcc", summary],
+        ["2f05430600aa43", "2f05430364bbcc", summary],
+    ]
+    for notifications in notification_variants:
+        batch = decode_batch([bytes.fromhex(value) for value in notifications], 0, extended=True)
+        assert batch == expected
+        assert batch["events"][0]["body"] == b"\xbb\xcc"
+        assert batch["next_cursor"] == 2
+
+
+def test_summary_with_partial_extended_envelope_is_atomic(spec):
+    extended = spec["protocol_details"]["history_sync"]["sync_vectors"][2]
+    store = CursorStore()
+    archive = [{"tag": 67, "timestamp_deciseconds": 1, "body": b"archive"}]
+    store.raw_events = list(archive)
+    notifications = [
+        bytes.fromhex(extended["bundle_packet_hex"]),
+        bytes.fromhex("2f024306"),
+        bytes.fromhex(extended["summary_hex"]),
+    ]
+    with pytest.raises(ValueError, match="incomplete extended envelope"):
+        store.commit(notifications, extended=True)
+    assert store.cursor == 0
+    assert store.raw_events == archive
+
+
+def test_no_progress_aborts_and_mixed_poison_batch_commits_valid(spec):
+    replay = spec["protocol_details"]["history_sync"]["sync_vectors"][1]
+    store = CursorStore()
+    store.cursor = 100
+    replay_with_backlog = bytes.fromhex(replay["event_hex"] + "1106010001000000")
+    with pytest.raises(ValueError, match="no progress with bytes remaining"):
+        store.commit(replay_with_backlog)
+    assert store.cursor == 100
+    assert store.raw_events == []
+
+    valid = b"\x43\x06" + struct.pack("<I", 100) + b"ok"
+    poison = b"\x43\x04" + struct.pack("<I", 100 + MAX_CURSOR_ADVANCE_DS + 1)
+    summary = b"\x11\x06\x02\x00" + struct.pack("<I", 0)
+    batch = store.commit(poison + valid + summary)
+    assert batch["dropped_implausible"] == 1
+    assert [event["timestamp_deciseconds"] for event in batch["events"]] == [100]
+    assert batch["events"][0]["body"] == b"ok"
+    assert store.cursor == 101
+    assert store.raw_events == batch["events"]
+
+
+def test_extended_summary_rejects_nonzero_buffer_atomically(spec):
+    summary = bytearray.fromhex(spec["protocol_details"]["history_sync"]["extended"]["summary"]["successful_empty_hex"])
+    summary[10] = 1
+    store = CursorStore()
+    store.cursor = 100
+    with pytest.raises(ValueError, match="buffer ID"):
+        store.commit(bytes(summary), extended=True)
+    assert store.cursor == 100
+    assert store.raw_events == []
+
+
+def test_dfu_entry_command_feature_and_synthetic_results(spec):
+    details = spec["protocol_details"]["dfu_entry"]
+    assert details["result_frame_offset"] == 2
+    for vector in details["test_vectors"]:
+        parsed = parse_dfu_response(bytes.fromhex(vector["frame_hex"]), details["results"])
+        assert parsed["result"] == vector["result"]
+        assert parsed["meaning"] == details["results"][vector["result"]]
+    with pytest.raises(ValueError, match="unknown DFU-entry result"):
+        parse_dfu_response(bytes.fromhex("0f0103"), details["results"])
+    with pytest.raises(ValueError, match="malformed DFU-entry response"):
+        parse_dfu_response(bytes.fromhex("0f00"), details["results"])
+
+    commands = spec["services"][0]["characteristics"][0]["commands"]
+    assert commands["enter_dfu"]["advanced"] is True
+    assert commands["enter_dfu"]["value"] == [0x0E, 0x01, 0xFF]
+    assert commands["enter_dfu"]["value"] != commands["factory_reset"]["value"]
+    feature = next(item for item in spec["features"] if item["type"] == "firmware_update")
+    dfu = feature["dfu"]
+    assert dfu["mechanisms"] == ["unknown"]
+    assert "transport" not in dfu
+    assert dfu["enter"] == {"how": "command", "command": "enter_dfu"}
+    assert dfu["image"] == {"signing": "unknown", "algorithm": "unknown", "source": "unknown"}
+    assert dfu["recovery"]["interrupted"] == "unknown"
 
 
 def test_metadata_vector_and_declared_boundaries(spec):
