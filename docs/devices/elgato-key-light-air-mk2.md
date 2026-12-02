@@ -139,8 +139,11 @@ on hardware rather than inferred from vendor-generated leaves.
    reorder or duplicate types.
 3. Write `CMD_INST_STATE` only after all three streams finish. Poll-read for
    exactly `ACK_SRVC_1_CACR_1_TLSK_1` for up to 30 seconds.
-4. Treat any `NAK` or zero status bit as failure. No resume operation is
-   documented; stop and require a fresh attended `CMD_INIT` for a later retry.
+4. Treat any `NAK` or zero status bit as failure and enter `aborted`. Stop
+   writing; do not issue `CMD_INIT` directly from that state. Disconnect BLE,
+   which is the only `aborted` → `closed` transition, then start a fresh
+   attended installation session with a new `CMD_INIT`. No resume operation is
+   documented.
 5. Test a fresh WSS handshake with the owner root and separate client chain.
    The final ACK proves framed storage, **not** live TLS acceptance or immediate
    certificate reload.
@@ -213,8 +216,12 @@ power. White point stays in mireds.
 An already authorized client can request:
 
 ```json
-{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":0}}
+{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":0,"idleTime":30,"pingInterval":30}}
 ```
+
+All three parameter fields are required because the firmware reads each numeric
+value. `idleTime: 30` and `pingInterval: 30` are the app serializer's defaults;
+do not send a one-field `client_verify_enable` map.
 
 This is an **advanced, attended** operation. Static code shows that zero is
 persisted, WSS initialization then skips loading the client CA, and mDNS uses
@@ -223,9 +230,15 @@ immediately. An attended `post.elgato.restart` or power cycle may be needed.
 Confirm the new mDNS marker and the absence of a client-certificate request on
 a fresh handshake before relying on it.
 
-Keep server-chain verification enabled. Restore with the same method and
-integer `1`, then verify `CERT_1_VER_EN` and a client-certificate request after
-any required restart. Neither operation is bound to a default entity.
+Keep server-chain verification enabled. Restore with the complete map using
+integer `1`:
+
+```json
+{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":1,"idleTime":30,"pingInterval":30}}
+```
+
+Then verify `CERT_1_VER_EN` and a client-certificate request after any required
+restart. Neither operation is bound to a default entity.
 
 ## Restart, reset, and firmware
 

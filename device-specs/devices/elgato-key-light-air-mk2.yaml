@@ -324,10 +324,10 @@ device:
     required: true
     confidence: "medium"
     security_mode: "app_layer"
-    bonding: "none"
+    bonding: "unknown"
     exclusivity:
       single_connection: "unknown"
-      single_bond: false
+      single_bond: "unknown"
       recovery: >
         Use the client chain matching the CA currently installed on the light
         and keep server-chain verification enabled. If another client changed
@@ -561,9 +561,10 @@ protocol_details:
         - {from: "srvc_sent", action: "valid complete TLSK stream", to: "tlsk_sent"}
         - {from: "tlsk_sent", action: "CMD_INST_STATE and exact ACK_SRVC_1_CACR_1_TLSK_1", to: "complete"}
         - {from: "any non-complete state", action: "NAK, timeout, invalid order/tag/sequence/length/CRC, or any zero final status bit", to: "aborted"}
+        - {from: "aborted", action: "Disconnect BLE, then start a fresh attended installation session", to: "closed"}
       rules:
         - "Do not send any blob before ACK_READY, reorder or duplicate blob types, or issue the final status command before TLSK is complete."
-        - "An abort has no documented resume operation. Stop writing; a later retry requires a fresh attended CMD_INIT from closed, not an assumed continuation."
+        - "An abort has no documented resume operation. Stop writing and do not issue CMD_INIT directly from aborted. Only the aborted-to-closed disconnect transition permits a fresh attended installation session and a new CMD_INIT."
         - "complete means all three blobs were accepted for storage, not that the new server chain reloads or a custom client chain completes TLS."
     test_vectors:
       description: "Synthetic framing only. The repeated ASCII blob is deliberately not a certificate or key, identifies no device and must never be installed."
@@ -600,7 +601,7 @@ protocol_details:
     full_state_writes: "CCT put.elgato.lights commands send numberOfLights=1 and on/brightness/temperature together, sourced from the latest get.elgato.lights reply. Do not import classic HTTP partial-write semantics into WSS without a capture."
     tls_static_behavior:
       default: "TLS 1.2 with client verification enabled; missing stored verify setting defaults to 1."
-      verify_setting: "put.wss-server accepts integer client_verify_enable 0 or 1 and persists it. WSS initialization skips loading the client CA when the stored value is 0; the mDNS marker changes to CERT_1_VER_DIS."
+      verify_setting: "put.wss-server requires the complete params map: integer client_verify_enable 0 or 1 plus idleTime=30 and pingInterval=30 (the app serializer defaults), because firmware reads every field. It persists the setting. WSS initialization skips loading the client CA when the stored value is 0; the mDNS marker changes to CERT_1_VER_DIS."
       reload_boundary: "Persistence and startup use are static code facts. Immediate reconfiguration of an already-listening socket is unverified; an attended post.elgato.restart or power cycle may be necessary."
       owner_pki_boundary: "The BLE installer stores arbitrary coherent artifacts, but custom-chain acceptance and exact mbedTLS profile requirements have not been observed live."
   firmware_update:
@@ -683,20 +684,20 @@ commands:
     example_body: '{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"post.elgato.identify","params":{}}'
     verification: "reported"
   disable_client_verification:
-    description: "Persistently request client_verify_enable=0 from an already authorized WSS session. Do not treat the write as immediately effective; confirm CERT_1_VER_DIS and a fresh handshake without CertificateRequest after any required attended restart."
+    description: "Persistently request client_verify_enable=0 with required idleTime=30 and pingInterval=30 companion fields from an already authorized WSS session. Do not treat the write as immediately effective; confirm CERT_1_VER_DIS and a fresh handshake without CertificateRequest after any required attended restart."
     action: "put.wss-server"
-    body: '{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":0}}'
-    example_body: '{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":0}}'
+    body: '{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":0,"idleTime":30,"pingInterval":30}}'
+    example_body: '{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":0,"idleTime":30,"pingInterval":30}}'
     advanced: true
     generic_binding: false
     live_acceptance: "unverified"
     advanced_reason: "Persistently removes the requirement for a client certificate after WSS initialization, allowing any reachable client that trusts the server to attempt control. Use only as an explicit attended operation, keep server-chain verification enabled, and recover with enable_client_verification plus a verified listener restart."
     verification: "reported"
   enable_client_verification:
-    description: "Restore persistent client_verify_enable=1, then perform any required attended restart and verify CERT_1_VER_EN plus a client-certificate request."
+    description: "Restore persistent client_verify_enable=1 with required idleTime=30 and pingInterval=30 companion fields, then perform any required attended restart and verify CERT_1_VER_EN plus a client-certificate request."
     action: "put.wss-server"
-    body: '{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":1}}'
-    example_body: '{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":1}}'
+    body: '{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":1,"idleTime":30,"pingInterval":30}}'
+    example_body: '{"id":"00000000-0000-4000-8000-000000000001","jsonrpc":"2.0","method":"put.wss-server","params":{"client_verify_enable":1,"idleTime":30,"pingInterval":30}}'
     advanced: true
     generic_binding: false
     live_acceptance: "unverified"

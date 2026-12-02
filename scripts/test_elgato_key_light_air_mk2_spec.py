@@ -110,6 +110,12 @@ class Installer:
     def _abort(self) -> None:
         self.state = "aborted"
 
+    def disconnect(self) -> None:
+        """End the failed BLE session; only this permits a fresh CMD_INIT."""
+        if self.state != "aborted":
+            raise ValueError("disconnect is only an abort recovery boundary")
+        self.state = "closed"
+
     def begin(self, reply: str) -> None:
         if self.state != "closed" or reply != "ACK_READY":
             self._abort()
@@ -292,6 +298,56 @@ def test_duplicate_blob_and_early_final_query_abort():
     assert installer.state == "aborted"
 
 
+def test_failure_requires_disconnect_before_fresh_attended_cmd_init():
+    blobs = {"CACR": b"root", "SRVC": b"chain", "TLSK": b"key"}
+    installer = Installer()
+    installer.begin("ACK_READY")
+    installer.send("CACR", blobs["CACR"])
+    with pytest.raises(ValueError, match="required order"):
+        installer.send("CACR", b"duplicate")
+    assert installer.state == "aborted"
+
+    with pytest.raises(ValueError, match="did not enter ready"):
+        installer.begin("ACK_READY")
+    assert installer.state == "aborted"
+
+    installer.disconnect()
+    assert installer.state == "closed"
+    installer.begin("ACK_READY")
+    for tag in ("CACR", "SRVC", "TLSK"):
+        installer.send(tag, blobs[tag])
+    installer.finish(FINAL_STATUS)
+    assert installer.state == "complete"
+    recovery = next(
+        transition
+        for transition in DETAILS["state_machine"]["transitions"]
+        if transition["from"] == "aborted"
+    )
+    assert recovery["to"] == "closed"
+    assert "Disconnect" in recovery["action"]
+    assert "fresh attended" in recovery["action"]
+
+
+@pytest.mark.parametrize(
+    ("command_name", "verify_enabled"),
+    [("disable_client_verification", 0), ("enable_client_verification", 1)],
+)
+def test_verification_toggle_bodies_and_docs_have_complete_params(command_name, verify_enabled):
+    command = SPEC["commands"][command_name]
+    assert command["body"] == command["example_body"]
+    request = json.loads(command["body"])
+    assert request["params"] == {
+        "client_verify_enable": verify_enabled,
+        "idleTime": 30,
+        "pingInterval": 30,
+    }
+    docs = (ROOT / "docs/devices/elgato-key-light-air-mk2.md").read_text(encoding="utf-8")
+    assert (
+        f'"client_verify_enable":{verify_enabled},"idleTime":30,"pingInterval":30'
+        in docs
+    )
+
+
 def test_bad_ready_or_final_status_is_not_tls_success():
     installer = Installer()
     with pytest.raises(ValueError, match="did not enter ready"):
@@ -324,6 +380,9 @@ def test_safety_scope_advanced_surfaces_and_full_state_commands():
     matchers = {item["key"]: item for item in device["identification"]["mdns_txt_match"]}
     assert matchers["dt"]["value"] == "214"
     assert matchers["tls"]["match"] == "present"
+    assert device["pairing"]["security_mode"] == "app_layer"
+    assert device["pairing"]["bonding"] == "unknown"
+    assert device["pairing"]["exclusivity"]["single_bond"] == "unknown"
     assert SPEC["websocket"]["connect"]["tls"]["verification"] == "standard"
 
     classic = yaml.safe_load(
