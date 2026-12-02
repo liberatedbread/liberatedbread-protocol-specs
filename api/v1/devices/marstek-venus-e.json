@@ -1,0 +1,1090 @@
+{
+  "device": {
+    "category": "energy",
+    "discovery": {
+      "identity": {
+        "display": "local_name",
+        "notes": "Treat the address and suffix as owner identifiers, not reusable model data. After a V2 identity reply, retain type/firmware/hardware for version routing but redact id, serial and MAC values in logs.\n",
+        "stable_keys": [
+          "address",
+          "local_name"
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "local_name": {
+              "match": "prefix",
+              "values": [
+                "MST_ACCP_",
+                "MST_VNSE3_"
+              ]
+            }
+          },
+          "notes": "Match only the advertised local-name prefixes. Preserve the matched generation before connecting. V2 may proceed to read-only identity validation; V3 requires independent capture/validation before using the payload maps here.\n",
+          "type": "ble_scan"
+        }
+      ],
+      "static_ip_required": false
+    },
+    "identification": {
+      "local_name_prefixes": [
+        "MST_ACCP_",
+        "MST_VNSE3_"
+      ],
+      "notes": "MST_ACCP_ is the community-tested V2 identity. MST_VNSE3_ identifies a V3 candidate only; do not infer equivalent responses from the shared service or frame prefix. Do not identify on FF00 alone: that 16-bit service number is shared by unrelated BLE protocols and no advertisement service-UUID observation is held for this family.\n"
+    },
+    "integration": "identify_only",
+    "manufacturer": "Marstek Energy",
+    "manufacturer_status": "active",
+    "name": "Marstek Venus E (V2 / V3, read-only BLE)",
+    "notes": "Read-only protocol documentation for the Venus E's normal BLE command envelope. A bespoke consumer must select runtime layouts by payload length, validate version boundaries, redact identity/network values, and keep electrical/output controls behind an attended site-specific safety flow. The generic integration is therefore identify_only and declares no entities. V2 has community hardware evidence; V3 is discoverable as a candidate but is NOT proven wire-compatible.\nOnly five empty-payload reads are declared: runtime 0x03, identity 0x04, BMS 0x14, network 0x24 and local-API status 0x28. They are documentary operations for a dedicated handler, not first-contact probes for a generic writer. No power limit, output/EPS/AC setting, operating-mode, BLE Lock, depth-of-discharge, configuration, reboot or OTA payload is declared.\nNormal commands are NOT interchangeable with the alternate legacy helpers, the separate OTA frame family, or wired Modbus on V3. The ordinary length is one byte and counts the complete frame from 0x73 through its checksum; its XOR covers every preceding byte, including 0x73 and the length byte.\n",
+    "openness": {
+      "license": "MIT",
+      "notes": "No vendor BLE protocol publication was found. Two independent public clients agree on the normal GATT UUIDs and frame builder. Protocol facts are reported from those clients and offline vectors, not confirmed on a battery by this project.\n",
+      "reverse_engineered": true,
+      "source_code": "https://github.com/jaapp/ha-marstek-ble/tree/59ea1c3f0e6f239cecbae7f9024e0dc48c328d89",
+      "status": "undocumented"
+    },
+    "pairing": {
+      "bonding": "none",
+      "confidence": "medium",
+      "enter_pairing_mode": {
+        "notes": "The V2 community client connects directly without a pairing-mode button or PIN; no special pairing procedure is documented.",
+        "required": false
+      },
+      "exclusivity": {
+        "recovery": "Close the vendor app or another BLE client and reconnect. Do not change energy settings or factory-reset the battery to resolve connection contention.",
+        "single_bond": "unknown",
+        "single_connection": "unknown"
+      },
+      "notes": "required/security_mode/bonding describe the working V2 open-client flow, not a universal V3 or every-firmware security verdict. No pairing capture or authorization-boundary test was performed. In particular, successful local connection does not prove every revision is unauthenticated.\n",
+      "required": false,
+      "security_mode": "none",
+      "unpair": {
+        "notes": "There is no OS bond to remove in the cited V2 flow. Standalone unpair is therefore not applicable to client migration; application-level BLE Lock is a different, excluded control surface.\n",
+        "requires_factory_reset": false,
+        "supported": false
+      }
+    },
+    "pictogram": "power-station",
+    "protocol": "ble",
+    "safety_advisory": {
+      "acknowledge_required": true,
+      "detail": "Keep the documented first integration read-only. Any future control handler requires an attended owner, an installation-specific electrical safety plan, current-setting readback and a recovery path. Power limits, output/EPS/AC settings, mode changes, BLE Lock/DoD, configuration writes, reboot and OTA are not harmless discovery probes. BMS values and decoded warnings are telemetry, not a battery-protection interlock; the battery's own protections and the manufacturer's installation instructions remain authoritative. Do not use a synthetic vector as real site telemetry.\n",
+      "severity": "warning",
+      "summary": "This is a grid-connected battery; output, power-limit, mode and firmware writes can affect mains equipment and backup loads."
+    },
+    "setup": {
+      "confidence": "medium",
+      "credentials": {
+        "issued_to_client": [],
+        "notes": "The direct BLE read flow issues no key, PIN or token. No Wi-Fi provisioning exchange was captured, no passphrase is included, and no identity/network reply should be persisted without owner-aware privacy handling.\n",
+        "stored_on_device": [
+          "Existing Wi-Fi/network configuration is outside this BLE-only setup flow; its stored secrets and protection are not established"
+        ],
+        "wifi_passphrase_protection": "unknown"
+      },
+      "factory_reset": {
+        "applicable": "unknown",
+        "confidence": "low",
+        "description": "No factory-reset procedure is documented in the retained evidence, so none is supplied. Power cycling, stopping a debug session and changing network credentials are not assumed to be factory resets. Do not reset an energy installation merely to move a BLE client.\n",
+        "effect": "Unknown: no retained source establishes which Wi-Fi, ownership, output, energy or battery settings a factory reset clears."
+      },
+      "methods": [
+        {
+          "ble": {
+            "pairing_required": false,
+            "read_characteristic": "0000ff02-0000-1000-8000-00805f9b34fb",
+            "service_uuid": "0000ff00-0000-1000-8000-00805f9b34fb",
+            "write_characteristic": "0000ff01-0000-1000-8000-00805f9b34fb"
+          },
+          "description": "Use the advertised generation as a boundary, not as proof of every firmware response. Subscribe before writing. One normal command in flight; validate the complete declared frame and checksum before parsing its payload.\n",
+          "name": "V2 connect, subscribe and validate read-only identity",
+          "steps": [
+            {
+              "action": "Select an MST_ACCP_ V2 advertisement; treat an MST_VNSE3_ V3 advertisement as an unvalidated candidate and stop before payload decoding.",
+              "actor": "client",
+              "expect": "The generation remains attached to the connection; no service-only match is made."
+            },
+            {
+              "action": "Connect without an OS pairing request and enable notifications on 0000ff02-0000-1000-8000-00805f9b34fb.",
+              "actor": "client"
+            },
+            {
+              "action": "Write only the empty identity read 73 05 23 04 51 to 0000ff01-0000-1000-8000-00805f9b34fb.",
+              "actor": "client",
+              "expect": "A complete 0x73/0x23/command-0x04 response with matching total length and XOR; identity text follows payload_formats.Identity_0x04. Do not log private identity values.",
+              "timeout_seconds": 2
+            },
+            {
+              "action": "Only after generation and frame validation, issue declared reads individually and select each runtime parser by actual payload length. Never enumerate state-changing commands as probes.",
+              "actor": "client"
+            }
+          ],
+          "type": "ble_direct",
+          "verified": false
+        }
+      ],
+      "notes": "No provisioning is needed for direct V2 BLE monitoring in the cited open client: connect, subscribe, and issue read-only normal commands. This is not a claim that Wi-Fi provisioning, cloud account binding or V3 security behavior is unnecessary or understood. No real credential or onboarding capture was collected.\n",
+      "rejoin": {
+        "in_place_supported": true,
+        "notes": "This affirmative answer is scoped to moving an already configured V2 battery between BLE clients: disconnect the old central and repeat discovery/identity validation; no bond or reset is needed in the cited flow. Migrating the battery to a new Wi-Fi router is not established and must not be inferred from this BLE rejoin path.\n",
+        "requires_factory_reset": false,
+        "steps": [
+          {
+            "action": "Disconnect the previous BLE client and close any competing app before rediscovery.",
+            "actor": "client"
+          },
+          {
+            "action": "Rediscover by generation-specific name and repeat the read-only identity validation; do not factory-reset the battery.",
+            "actor": "client"
+          }
+        ]
+      },
+      "required": false
+    },
+    "testing": {
+      "notes": "Not driven against hardware by this project. Normal-frame and parser vectors were checked offline on November 27, 2026. The cited Home Assistant integration labels Venus E V2 (MST_ACCP_*) as hardware-tested and V3 (MST_VNSE3_*) as untested; that community result is not promoted to a project hardware verification or proof of V3 equivalence.\n",
+      "status": "untested"
+    },
+    "transport": "ble-gatt",
+    "type": "ac-coupled-battery-energy-storage",
+    "variants": [
+      {
+        "identification": {
+          "local_name_prefix": "MST_ACCP_"
+        },
+        "model": "Venus E 2.0 / V2 (MST-BIE5-2500)",
+        "notes": "The pinned Home Assistant integration labels this generation tested. This project has not repeated that hardware test. Apply runtime fields only after selecting the observed payload-length variant.\n",
+        "protocol_evidence": "community_hardware_tested"
+      },
+      {
+        "identification": {
+          "local_name_prefix": "MST_VNSE3_"
+        },
+        "model": "Venus E 3.0 / V3 (MST-BIE5-2500)",
+        "notes": "The same integration labels this generation untested. Its native wired Ethernet/RS485 Modbus interface is separate evidence and does not prove V3 BLE payload compatibility. The first-party V3 manual is linked for installation/safety, not as BLE protocol evidence.\n",
+        "protocol_evidence": "candidate_only_not_proven_equivalent"
+      }
+    ]
+  },
+  "entities": [],
+  "evidence": {
+    "app_static_analysis": "The current official app was used only as corroboration that both V2 and V3 name prefixes remain present. Its internal implementation symbols and unverified offsets are not carried into this document. Prefix strings do not establish V3 response equivalence.\n",
+    "artifacts": [
+      {
+        "artifact": "jaapp/ha-marstek-ble @ 59ea1c3f0e6f239cecbae7f9024e0dc48c328d89",
+        "description": "Normal frame builder, GATT UUIDs, read catalog, length-selected runtime parser, 80-byte BMS map, text/network/local-API parsers and the V2-tested/V3-untested boundary. Control code was reviewed only to exclude unsafe probes.",
+        "obtained_via": "Pinned public Git repository, reviewed 2026-11-27",
+        "type": "public_implementation",
+        "url": "https://github.com/jaapp/ha-marstek-ble/tree/59ea1c3f0e6f239cecbae7f9024e0dc48c328d89"
+      },
+      {
+        "artifact": "rweijnen/marstek-venus-monitor @ 489b8c4ad25a19424b347d00e1cddc6742d72b97",
+        "description": "Independent normal builder and exact 73 09 23 04 74 65 73 74 4b vector; also evidence that alternate legacy and OTA frame families differ and must not be mixed with normal commands.",
+        "obtained_via": "Pinned public Git repository, reviewed 2026-11-27",
+        "type": "public_implementation",
+        "url": "https://github.com/rweijnen/marstek-venus-monitor/tree/489b8c4ad25a19424b347d00e1cddc6742d72b97"
+      },
+      {
+        "artifact": "November 27 protocol-verification log",
+        "description": "Exact identity/test and empty runtime frames, checksum rejection, bounded identity parsing and synthetic BMS expectations checked offline. No BLE radio or battery contacted; no private identifiers retained.",
+        "obtained_via": "Retained clean-room research artifacts",
+        "type": "offline_verification"
+      },
+      {
+        "artifact": "RikMe/marstek_evcc_HA @ c7da5c18964c266111b064d822425bd475c279e8",
+        "description": "Separate V3 wired RS485/Ethernet Modbus installation evidence, including TCP 502 from firmware V144; not BLE protocol evidence.",
+        "obtained_via": "Pinned public Git repository, reviewed 2026-11-27",
+        "type": "public_research",
+        "url": "https://github.com/RikMe/marstek_evcc_HA/tree/c7da5c18964c266111b064d822425bd475c279e8"
+      },
+      {
+        "artifact": "Marstek Venus E 3.0 user manual, model MST-BIE5-2500",
+        "description": "Model-specific installation and safety manual for V3. It is not used as evidence for BLE bytes, reset behavior or V2 compatibility.",
+        "obtained_via": "Marstek official download center; direct PDF verified 2026-11-29",
+        "type": "vendor_documentation",
+        "url": "https://cdn.shopify.com/s/files/1/0746/1575/0952/files/43A212010001_BIE5_01_140mmx210mm_120g_80g_VENUS-E_3.0_2025.05.08.29_compressed.pdf?v=1758512012"
+      }
+    ],
+    "documentation_review": "November 27, 2026 retained research compared two independent public BLE implementations, their command/payload maps, a community V2/V3 support statement, alternate framing helpers, an annotated OTA narrative and a separate V3 wired installation. No raw capture or new hardware observation was claimed. The focused tests in scripts/test_marstek_venus_e_spec.py transcribe the published algorithms with the standard library and rebuild the exact and synthetic vectors.\n",
+    "open_questions": "V3 BLE behavior, exact current runtime offsets, all short-layout fields, pairing/authorization strength on every revision, Wi-Fi provisioning and reset, output-control recovery, temperature/status sentinels, multi-pack semantics and every OTA security/recovery property remain open. No wired Modbus map is included.\n"
+  },
+  "features": [
+    {
+      "dfu": {
+        "dfu_mode": {
+          "notes": "Normal/update-mode advertisement, address behavior and recognition are unknown. The ordinary FF00 service is not a DFU-mode signature."
+        },
+        "enter": {
+          "how": "unknown",
+          "notes": "V2 community OTA notes are not sufficient to declare activation or an entry command. No OTA transition bytes are exposed."
+        },
+        "image": {
+          "algorithm": "unknown",
+          "notes": "No firmware image was acquired. Signature, integrity algorithm and 40-bit checksum semantics are not established.",
+          "signing": "unknown",
+          "source": "unknown"
+        },
+        "mechanisms": [
+          "vendor_ble"
+        ],
+        "notes": "A distinct V2 vendor BLE OTA family is present in the pinned browser implementation, reported here so a generic consumer does not treat it as normal commands. V3's OTA mechanism and framing are not established. This is deliberately non-executable: no upload command, entry command or firmware artifact is supplied.\n",
+        "recovery": {
+          "interrupted": "unknown",
+          "notes": "Anti-rollback, final verification, error recovery and the result of interruption are unknown."
+        },
+        "transport": "ble",
+        "verification": "reported"
+      },
+      "type": "firmware_update",
+      "variants": [
+        "Venus E 2.0 / V2 (MST-BIE5-2500)"
+      ]
+    }
+  ],
+  "helpful_urls": [
+    {
+      "description": "First-party manual specifically for the Venus E 3.0 / MST-BIE5-2500, linked from Marstek's official download center. Use it for V3 installation and electrical safety; it does not document this BLE frame map or prove V2 behavior. Direct PDF verified 2026-11-29.\n",
+      "kind": "manual",
+      "title": "Marstek Venus E 3.0 user manual (MST-BIE5-2500, official PDF)",
+      "url": "https://cdn.shopify.com/s/files/1/0746/1575/0952/files/43A212010001_BIE5_01_140mmx210mm_120g_80g_VENUS-E_3.0_2025.05.08.29_compressed.pdf?v=1758512012"
+    },
+    {
+      "description": "Source of the normal framing, versioned runtime/BMS/text parsers and community V2-tested versus V3-untested support boundary used in this spec.",
+      "kind": "implementation",
+      "title": "jaapp/ha-marstek-ble (pinned public implementation)",
+      "url": "https://github.com/jaapp/ha-marstek-ble/tree/59ea1c3f0e6f239cecbae7f9024e0dc48c328d89"
+    },
+    {
+      "description": "Independent normal-frame builder and exact test vector; also retains alternate legacy/OTA helpers that this spec explicitly does not mix into normal commands.",
+      "kind": "implementation",
+      "title": "rweijnen/marstek-venus-monitor (pinned public implementation)",
+      "url": "https://github.com/rweijnen/marstek-venus-monitor/tree/489b8c4ad25a19424b347d00e1cddc6742d72b97"
+    },
+    {
+      "description": "Community Venus E V3 RS485/Ethernet Modbus installation notes. This is a different transport and is linked only to make the protocol boundary reproducible.",
+      "kind": "protocol_writeup",
+      "title": "RikMe/marstek_evcc_HA (separate V3 wired Modbus installation)",
+      "url": "https://github.com/RikMe/marstek_evcc_HA/tree/c7da5c18964c266111b064d822425bd475c279e8"
+    },
+    {
+      "description": "Vendor product overview for the Venus C/E family, including Bluetooth/Wi-Fi and operating modes; product context only, not byte-level BLE documentation.",
+      "kind": "vendor_support",
+      "title": "Marstek Venus C / E product page",
+      "url": "https://marstekenergy.com/en-us/pages/marstek-venus-c-e"
+    }
+  ],
+  "initialization": [
+    {
+      "characteristic": "0000ff02-0000-1000-8000-00805f9b34fb",
+      "notes": "Enable replies before the first request; no application-layer handshake bytes are established.",
+      "subscribe": true
+    },
+    {
+      "characteristic": "0000ff02-0000-1000-8000-00805f9b34fb",
+      "description": "Keep one normal request in flight and correlate a complete response by command byte. Use the length byte to bound reassembly, then require the exact total length and XOR before payload parsing. A two-second response timeout is the cited client's policy, not a protocol constant.\n"
+    }
+  ],
+  "payload_formats": {
+    "BMS_0x14": {
+      "description": "Command-0x14 payload, minimum 80 bytes. All integer fields are little-endian and all offsets below are PAYLOAD offsets, not whole-frame offsets. Exactly 16 uint16 cell voltages occupy bytes 48-79. A longer payload does not create a 17th cell in this decoder. Units and scaling come from the two public implementations; sentinels and every status bit are not established.\n",
+      "example": "d7 00 3b 02 f4 01 84 03 37 00 63 00 00 14 ad 13 fe ff 19 00 00 00 00 00 00 00 00 00 00 00 00 00 80 b0 40 07 00 00 1a 00 18 00 19 00 1a 00 1b 00 1c 0c 1d 0c 1e 0c 1f 0c 20 0c 21 0c 22 0c 23 0c 24 0c 25 0c 26 0c 27 0c 28 0c 29 0c 2a 0c 2b 0c",
+      "fields": [
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "bms_version",
+          "offset": 0,
+          "type": "uint16"
+        },
+        {
+          "device_class": "voltage",
+          "endianness": "little",
+          "length": 2,
+          "name": "voltage_limit",
+          "offset": 2,
+          "scale": 0.1,
+          "type": "uint16",
+          "unit": "V"
+        },
+        {
+          "device_class": "current",
+          "endianness": "little",
+          "length": 2,
+          "name": "charge_current_limit",
+          "offset": 4,
+          "scale": 0.1,
+          "type": "uint16",
+          "unit": "A"
+        },
+        {
+          "device_class": "current",
+          "endianness": "little",
+          "length": 2,
+          "name": "discharge_current_limit",
+          "notes": "Signed wire field; preserve its sign. Do not infer a universal sign convention or use it as a control limit.",
+          "offset": 6,
+          "scale": 0.1,
+          "type": "int16",
+          "unit": "A"
+        },
+        {
+          "device_class": "battery",
+          "endianness": "little",
+          "length": 2,
+          "name": "battery_soc",
+          "offset": 8,
+          "type": "uint16",
+          "unit": "%"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "battery_soh",
+          "offset": 10,
+          "type": "uint16",
+          "unit": "%"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "design_capacity",
+          "offset": 12,
+          "type": "uint16",
+          "unit": "Wh"
+        },
+        {
+          "device_class": "voltage",
+          "endianness": "little",
+          "length": 2,
+          "name": "battery_voltage",
+          "offset": 14,
+          "scale": 0.01,
+          "type": "uint16",
+          "unit": "V"
+        },
+        {
+          "device_class": "current",
+          "endianness": "little",
+          "length": 2,
+          "name": "battery_current",
+          "notes": "Signed; the synthetic example is -0.2 A. Validate direction on hardware before using it for control.",
+          "offset": 16,
+          "scale": 0.1,
+          "type": "int16",
+          "unit": "A"
+        },
+        {
+          "device_class": "temperature",
+          "endianness": "little",
+          "length": 2,
+          "name": "battery_temperature",
+          "offset": 18,
+          "type": "uint16",
+          "unit": "C"
+        },
+        {
+          "description": "Flags/counter region named only by public source; semantics not established, so no scalar decode.",
+          "length": 6,
+          "max_length": 6,
+          "min_length": 6,
+          "name": "unmapped_20_25",
+          "offset": 20,
+          "type": "bytes"
+        },
+        {
+          "description": "Raw error code, not a self-sufficient safety verdict.",
+          "endianness": "little",
+          "length": 2,
+          "name": "error_code",
+          "offset": 26,
+          "type": "uint16"
+        },
+        {
+          "description": "Raw warning flags; individual bits are not asserted.",
+          "endianness": "little",
+          "length": 4,
+          "name": "warning_code",
+          "offset": 28,
+          "type": "uint32"
+        },
+        {
+          "description": "Raw unsigned milliseconds divided by 3,600,000.",
+          "endianness": "little",
+          "length": 4,
+          "name": "runtime_hours",
+          "offset": 32,
+          "scale": 2.777777777777778e-07,
+          "type": "uint32",
+          "unit": "h"
+        },
+        {
+          "description": "Unknown public-source field; not decoded.",
+          "length": 2,
+          "max_length": 2,
+          "min_length": 2,
+          "name": "unmapped_36_37",
+          "offset": 36,
+          "type": "bytes"
+        },
+        {
+          "device_class": "temperature",
+          "endianness": "little",
+          "length": 2,
+          "name": "mosfet_temperature",
+          "offset": 38,
+          "type": "uint16",
+          "unit": "C"
+        },
+        {
+          "device_class": "temperature",
+          "endianness": "little",
+          "length": 2,
+          "name": "temperature_sensor_1",
+          "offset": 40,
+          "type": "uint16",
+          "unit": "C"
+        },
+        {
+          "device_class": "temperature",
+          "endianness": "little",
+          "length": 2,
+          "name": "temperature_sensor_2",
+          "offset": 42,
+          "type": "uint16",
+          "unit": "C"
+        },
+        {
+          "device_class": "temperature",
+          "endianness": "little",
+          "length": 2,
+          "name": "temperature_sensor_3",
+          "offset": 44,
+          "type": "uint16",
+          "unit": "C"
+        },
+        {
+          "device_class": "temperature",
+          "endianness": "little",
+          "length": 2,
+          "name": "temperature_sensor_4",
+          "offset": 46,
+          "type": "uint16",
+          "unit": "C"
+        },
+        {
+          "description": "Exactly 16 consecutive uint16 little-endian millivolt values; cell i starts at 48 + 2*i for i=0..15.",
+          "device_class": "voltage",
+          "length": 32,
+          "max_length": 32,
+          "min_length": 32,
+          "name": "cell_voltages",
+          "offset": 48,
+          "scale": 0.001,
+          "type": "bytes",
+          "unit": "V"
+        }
+      ],
+      "parse_rules": [
+        "Reject payload lengths 0-79 before any unpack. Accept 80 or more, but decode only the fields/cells through byte 79; do not slide offsets or infer cells from extra bytes.",
+        "Decode scalar integers little-endian with the declared signedness, then value = raw * scale (+ 0). Runtime raw is milliseconds: hours = raw / 3600000.",
+        "For cell index i=0..15, read uint16 little-endian at 48+2*i and multiply by 0.001 V. There is no 17th cell in the 80-byte minimum layout.",
+        "No temperature, voltage, current, error or warning sentinel is established. Preserve raw values and never turn an unmapped flag into a charge, safety or protection decision."
+      ]
+    },
+    "Identity_0x04": {
+      "description": "Command-0x04 payload: zero to 250 bytes of ASCII, comma-separated key=value pairs. Offsets are not fixed and no field is mandatory in the reviewed parser. Private identifiers are excluded from the worked example's real values by literal placeholders.\n",
+      "example": "type=VENUS-E,dev_ver=TEST-FW,hw=V2,id=<site-id>,sn=<serial>,mac=00:00:5e:00:53:01",
+      "fields": [
+        {
+          "description": "Model/type text; preserve unknown values.",
+          "name": "device_type",
+          "type": "ascii",
+          "wire_key": "type"
+        },
+        {
+          "description": "Private per-site identifier; redact in ordinary logs.",
+          "name": "device_id",
+          "type": "ascii",
+          "wire_key": "id"
+        },
+        {
+          "description": "Private unit serial; redact in ordinary logs.",
+          "name": "serial_number",
+          "type": "ascii",
+          "wire_key": "sn"
+        },
+        {
+          "description": "Private unit address; redact in ordinary logs.",
+          "name": "mac_address",
+          "type": "ascii",
+          "wire_key": "mac"
+        },
+        {
+          "description": "Firmware aliases recognized by the reviewed parser; if several occur, the later recognized pair replaces the earlier value.",
+          "name": "firmware_version",
+          "type": "ascii",
+          "wire_key": "dev_ver | fc_ver | fw"
+        },
+        {
+          "description": "Hardware revision text; do not infer V3 equivalence from its presence.",
+          "name": "hardware_version",
+          "type": "ascii",
+          "wire_key": "hw"
+        }
+      ],
+      "parse_rules": [
+        "Require payload length <= 250 (the normal frame's absolute payload ceiling) and strict ASCII; reject an oversized or non-ASCII candidate rather than silently deleting bytes.",
+        "Split on comma, then split each segment on its FIRST '=' only. Trim key/value whitespace. Ignore segments without '=' and preserve unrecognized pairs separately if desired.",
+        "Map type/id/sn/mac/hw and dev_ver/fc_ver/fw as listed. Do not require private keys to be present. A later firmware alias replaces an earlier one, matching the reviewed parser.",
+        "The example contains literal angle-bracket placeholders and a documentation-range MAC. Never replace them with harvested site data in public fixtures."
+      ]
+    },
+    "LocalAPI_0x28": {
+      "description": "Command-0x28 status payload. At least three bytes: status flag at payload offset 0 and unsigned little-endian port at offsets 1-2. Bytes after offset 2 are not interpreted.",
+      "example": "01 90 1f  (enabled, port 8080; synthetic)",
+      "fields": [
+        {
+          "description": "Only 0 and 1 are established; reject another flag as unknown instead of presenting it as disabled.",
+          "length": 1,
+          "name": "enabled",
+          "offset": 0,
+          "type": "uint8",
+          "values": {
+            "0": "disabled",
+            "1": "enabled"
+          }
+        },
+        {
+          "description": "Raw TCP port number. Preserve zero when reported; enabled-port validity is not independently established.",
+          "endianness": "little",
+          "length": 2,
+          "name": "port",
+          "offset": 1,
+          "type": "uint16"
+        }
+      ],
+      "parse_rules": [
+        "Reject fewer than three payload bytes. The normal envelope still imposes <= 250 payload bytes; parse only the first three and leave any extension undecoded.",
+        "Decode port as little-endian regardless of flag. This status decoder never constructs the dual-use configuration write."
+      ]
+    },
+    "Network_0x24": {
+      "description": "Command-0x24 payload: zero to 250 bytes of ASCII, comma-separated colon-delimited fields. This is status text, not an instruction to change network configuration. All real values are owner/site-private.\n",
+      "example": "ip:192.0.2.10,gateway:192.0.2.1,mask:255.255.255.0,dns:192.0.2.1",
+      "fields": [
+        {
+          "description": "Current device address text; do not log by default.",
+          "name": "ip_address",
+          "type": "ascii",
+          "wire_key": "ip"
+        },
+        {
+          "description": "Gateway text; gate and gateway are aliases.",
+          "name": "gateway",
+          "type": "ascii",
+          "wire_key": "gate | gateway"
+        },
+        {
+          "description": "Subnet-mask text.",
+          "name": "subnet_mask",
+          "type": "ascii",
+          "wire_key": "mask"
+        },
+        {
+          "description": "DNS-server text; treat as site data.",
+          "name": "dns_server",
+          "type": "ascii",
+          "wire_key": "dns"
+        }
+      ],
+      "parse_rules": [
+        "Require payload length <= 250 and strict ASCII. Split on comma and then on the FIRST ':' only; trim key/value whitespace and ignore segments without ':'.",
+        "Recognize ip, gate/gateway, mask and dns. Preserve unknown keys rather than shifting positions; fields are named, not fixed columns.",
+        "The example uses only RFC 5737 TEST-NET-1 documentation addresses. Do not validate against or publish an owner's actual network values."
+      ]
+    }
+  },
+  "protocol_details": {
+    "excluded_operations": {
+      "operations": [
+        "Charge/discharge power limits and total/AC power settings",
+        "Output, EPS, backup, generator and AC-input settings",
+        "Self-consumption, AI and manual operating-mode changes",
+        "BLE Lock and depth-of-discharge dedicated commands; runtime bytes are not substitutes",
+        "Configuration, timer/adaptive, report-interval, meter and local-API writes",
+        "Reboot, factory/default reset and any operation that interrupts loads",
+        "OTA activation, handshake, size/data/finish and every firmware update write"
+      ],
+      "policy": "No executable write is declared for these operations. The reviewed open clients implement subsets, but exact payloads and consequences are not established across V2/V3/firmware and the generic schema cannot provide the required attended electrical-safety state machine. A future bespoke handler must use advanced, attended commands with readback/recovery; none is a harmless probe or a generic entity.\n"
+    },
+    "normal_frame": {
+      "decoder": [
+        "Require at least five bytes, start 0x73 and marker 0x23. Read total_length at byte 1 and require total_length == actual candidate length and >= 5.",
+        "Compute XOR over every byte except the final checksum and require it to equal the final byte. Reject truncation, trailing bytes and checksum mismatch; do not decode payload first.",
+        "When notifications are fragmented, use total_length to bound reassembly. When a buffer holds multiple normal frames, consume exactly total_length and handle the remainder independently; callback boundaries are not protocol evidence."
+      ],
+      "description": "The only frame family used by the five declared read commands. Alternate legacy, transition and OTA frames are explicitly out of scope.",
+      "encoder": [
+        "body = 73 || (5 + payload_length) || 23 || command || payload",
+        "frame = body || XOR(body). total_length must equal the actual frame length; command and each payload byte are one byte.",
+        "Reject payload_length > 250 rather than overflowing the one-byte total_length."
+      ],
+      "layout": [
+        {
+          "length": 1,
+          "name": "start",
+          "offset": 0,
+          "value": 115
+        },
+        {
+          "description": "Unsigned byte: complete frame length from start through checksum, inclusive; minimum 5, maximum 255.",
+          "length": 1,
+          "name": "total_length",
+          "offset": 1
+        },
+        {
+          "length": 1,
+          "name": "marker",
+          "offset": 2,
+          "value": 35
+        },
+        {
+          "length": 1,
+          "name": "command",
+          "offset": 3
+        },
+        {
+          "description": "Zero to 250 bytes; actual length = total_length - 5.",
+          "length": 0,
+          "name": "payload",
+          "offset": 4
+        },
+        {
+          "description": "Actually after payload: XOR of EVERY preceding byte at offsets 0 through 3+payload_length, including start and total_length.",
+          "length": 1,
+          "name": "xor",
+          "offset": 4
+        }
+      ],
+      "vectors": {
+        "bms_empty": {
+          "command": 20,
+          "frame_hex": "73 05 23 14 41",
+          "payload_hex": ""
+        },
+        "identity_ascii_test": {
+          "command": 4,
+          "frame_hex": "73 09 23 04 74 65 73 74 4b",
+          "note": "Retained public integration vector, independently reproduced offline; contains only the word test.",
+          "payload_ascii": "test"
+        },
+        "identity_empty": {
+          "command": 4,
+          "frame_hex": "73 05 23 04 51",
+          "payload_hex": ""
+        },
+        "local_api_empty": {
+          "command": 40,
+          "frame_hex": "73 05 23 28 7d",
+          "payload_hex": ""
+        },
+        "network_empty": {
+          "command": 36,
+          "frame_hex": "73 05 23 24 71",
+          "payload_hex": ""
+        },
+        "runtime_empty": {
+          "command": 3,
+          "frame_hex": "73 05 23 03 56",
+          "note": "Empty-payload length/checksum vector reproduced offline.",
+          "payload_hex": ""
+        }
+      }
+    },
+    "protocol_boundaries": {
+      "alternate_legacy": {
+        "notes": "Other helpers in the browser monitor use different length counts and reduced XOR coverage. They do not reproduce the agreeing normal vectors. Never select a legacy builder merely because the start byte and 0x23 marker look familiar.\n",
+        "status": "excluded"
+      },
+      "ota": {
+        "notes": "V2 community OTA code uses the same FF01/FF02 pair but a 16-bit big-endian length and no ordinary 0x23 position. No OTA command is declared for either generation. V3's OTA transport and frame family are unknown; do not apply the V2 evidence to V3. Package signatures, the five-byte/40-bit value called a firmware checksum, activation prerequisites, anti-rollback, final verification, error recovery and interrupted-update behavior are unknown; do not infer them from annotated community notes.\n",
+        "status": "documented_as_distinct_not_implementable"
+      },
+      "wired_modbus": {
+        "notes": "A V3 owner documents RS485 and Ethernet Modbus TCP on port 502 from firmware V144. That installation evidence does not establish BLE equivalence and is not a license to apply BLE command bytes to Modbus or Modbus registers to BLE.\n",
+        "status": "separate_protocol"
+      }
+    },
+    "runtime_0x03": {
+      "description": "Runtime has length-selected layouts, not one universal schema. The reviewed parser rejects <37 bytes, uses a short/tentative path at 37-59, a long-base path at 60+, and adds extended fields only at 100+. Variants below are non-overlapping for dispatch; extended inherits long_base. Every offset is a PAYLOAD offset. No BLE Lock or DoD field is decoded from runtime.\n",
+      "selection": {
+        "max_payload": 250,
+        "reject_below": 37,
+        "rules": [
+          {
+            "max_payload": 59,
+            "min_payload": 37,
+            "variant": "short_tentative"
+          },
+          {
+            "max_payload": 99,
+            "min_payload": 60,
+            "variant": "long_base"
+          },
+          {
+            "inherits": "long_base",
+            "max_payload": 250,
+            "min_payload": 100,
+            "variant": "long_extended"
+          }
+        ]
+      },
+      "variants": {
+        "long_base": {
+          "fields": [
+            {
+              "length": 1,
+              "name": "status_flags",
+              "notes": "Bit 0 Wi-Fi connected; bit 1 MQTT connected. Other bits unknown.",
+              "offset": 15,
+              "type": "uint8"
+            },
+            {
+              "length": 1,
+              "name": "out1_active",
+              "notes": "Zero false, nonzero true; no output control is implied.",
+              "offset": 16,
+              "type": "uint8"
+            },
+            {
+              "device_class": "power",
+              "endianness": "little",
+              "length": 2,
+              "name": "out1_power",
+              "offset": 20,
+              "type": "uint16",
+              "unit": "W"
+            },
+            {
+              "length": 1,
+              "name": "extern1_connected",
+              "notes": "Zero false, nonzero true.",
+              "offset": 28,
+              "type": "uint8"
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "little",
+              "length": 2,
+              "name": "temperature_low",
+              "offset": 33,
+              "scale": 0.1,
+              "type": "int16",
+              "unit": "C"
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "little",
+              "length": 2,
+              "name": "temperature_high",
+              "offset": 35,
+              "scale": 0.1,
+              "type": "int16",
+              "unit": "C"
+            }
+          ],
+          "verification": "reported"
+        },
+        "long_extended": {
+          "fields": [
+            {
+              "device_class": "power",
+              "endianness": "little",
+              "length": 2,
+              "name": "grid_power",
+              "offset": 0,
+              "type": "int16",
+              "unit": "W"
+            },
+            {
+              "device_class": "power",
+              "endianness": "little",
+              "length": 2,
+              "name": "solar_power",
+              "offset": 2,
+              "type": "int16",
+              "unit": "W"
+            },
+            {
+              "description": "Raw mode code; no universal enum is established.",
+              "length": 1,
+              "name": "work_mode",
+              "offset": 4,
+              "type": "uint8"
+            },
+            {
+              "description": "Raw product code; no cross-generation enum is asserted.",
+              "endianness": "little",
+              "length": 2,
+              "name": "product_code",
+              "offset": 12,
+              "type": "uint16"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "daily_energy_charged",
+              "offset": 14,
+              "scale": 0.01,
+              "type": "uint32",
+              "unit": "kWh"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "monthly_energy_charged",
+              "offset": 18,
+              "scale": 0.001,
+              "type": "uint32",
+              "unit": "kWh"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "daily_energy_discharged",
+              "offset": 22,
+              "scale": 0.01,
+              "type": "uint32",
+              "unit": "kWh"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "monthly_energy_discharged",
+              "offset": 26,
+              "scale": 0.001,
+              "type": "uint32",
+              "unit": "kWh"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "total_energy_charged",
+              "offset": 41,
+              "scale": 0.01,
+              "type": "uint32",
+              "unit": "kWh"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "total_energy_discharged",
+              "offset": 45,
+              "scale": 0.01,
+              "type": "uint32",
+              "unit": "kWh"
+            },
+            {
+              "device_class": "power",
+              "endianness": "little",
+              "length": 2,
+              "name": "power_rating",
+              "offset": 74,
+              "type": "uint16",
+              "unit": "W"
+            }
+          ],
+          "inherits": "long_base",
+          "notes": "These fields are energy-site data and must be privacy-handled. No offsets at/above the later pack/subscription region are declared: older cross-checks corrected 0x6b/0x6c/0x6d to pack count, installed mask and 1-based working-pack index, and 0x6e to subscription state, but current firmware/V3 equivalence is not revalidated. In particular 0x6d/0x6e must NOT be exposed as BLE Lock or DoD.\n",
+          "verification": "reported"
+        },
+        "short_tentative": {
+          "fields": [
+            {
+              "length": 1,
+              "name": "status_flags",
+              "notes": "Bit 0 Wi-Fi connected; bit 1 MQTT connected. Other bits unknown.",
+              "offset": 15,
+              "tentative": true,
+              "type": "uint8"
+            },
+            {
+              "length": 1,
+              "name": "out1_active",
+              "notes": "Zero false, nonzero true; this is a reading, not an output command.",
+              "offset": 16,
+              "tentative": true,
+              "type": "uint8"
+            },
+            {
+              "device_class": "power",
+              "endianness": "little",
+              "length": 2,
+              "name": "out1_power",
+              "offset": 20,
+              "tentative": true,
+              "type": "uint16",
+              "unit": "W"
+            },
+            {
+              "length": 1,
+              "name": "extern1_connected",
+              "notes": "Zero false, nonzero true.",
+              "offset": 28,
+              "tentative": true,
+              "type": "uint8"
+            }
+          ],
+          "notes": "The public implementation explicitly calls these short-layout offsets tentative. Expose them only as unverified readings and prefer raw-frame capture before relying on them.",
+          "verification": "hypothesis"
+        }
+      }
+    },
+    "synthetic_bms_vector": {
+      "description": "Entirely synthetic 80-byte BMS payload constructed for this spec from the declared field map. It is not captured battery or energy-site data. The full normal response is 85 bytes (0x55), and its valid XOR is 0x06.\n",
+      "expected": {
+        "battery_current": -0.2,
+        "battery_soc": 55,
+        "battery_soh": 99,
+        "battery_temperature": 25,
+        "battery_voltage": 50.37,
+        "bms_version": 215,
+        "cell_voltages": [
+          3.1,
+          3.101,
+          3.102,
+          3.103,
+          3.104,
+          3.105,
+          3.106,
+          3.107,
+          3.108,
+          3.109,
+          3.11,
+          3.111,
+          3.112,
+          3.113,
+          3.114,
+          3.115
+        ],
+        "charge_current_limit": 50.0,
+        "design_capacity": 5120,
+        "discharge_current_limit": 90.0,
+        "error_code": 0,
+        "mosfet_temperature": 26,
+        "runtime_hours": 33.8,
+        "temperature_sensor_1": 24,
+        "temperature_sensor_2": 25,
+        "temperature_sensor_3": 26,
+        "temperature_sensor_4": 27,
+        "voltage_limit": 57.1,
+        "warning_code": 0
+      },
+      "frame_hex": "73 55 23 14 d7 00 3b 02 f4 01 84 03 37 00 63 00 00 14 ad 13 fe ff 19 00 00 00 00 00 00 00 00 00 00 00 00 00 80 b0 40 07 00 00 1a 00 18 00 19 00 1a 00 1b 00 1c 0c 1d 0c 1e 0c 1f 0c 20 0c 21 0c 22 0c 23 0c 24 0c 25 0c 26 0c 27 0c 28 0c 29 0c 2a 0c 2b 0c 06",
+      "payload_hex": "d7 00 3b 02 f4 01 84 03 37 00 63 00 00 14 ad 13 fe ff 19 00 00 00 00 00 00 00 00 00 00 00 00 00 80 b0 40 07 00 00 1a 00 18 00 19 00 1a 00 1b 00 1c 0c 1d 0c 1e 0c 1f 0c 20 0c 21 0c 22 0c 23 0c 24 0c 25 0c 26 0c 27 0c 28 0c 29 0c 2a 0c 2b 0c"
+    }
+  },
+  "protocol_handler": "marstek_venus_e_versioned",
+  "remaining_unknowns": [
+    "V3 MST_VNSE3_ responses are not proven equivalent to V2; capture exact firmware/hardware, GATT properties, complete frames and lengths before decoding or writing.",
+    "Short runtime offsets are tentative; long-runtime unknown regions, status bits, pack/subscription fields and version negotiation need current captures. Never flatten 37-59, 60-99 and 100+ payload paths.",
+    "Pairing and authorization strength beyond the working V2 open-client flow, connection/bond exclusivity, and application-level BLE Lock behavior.",
+    "Wi-Fi provisioning, passphrase protection, router migration and factory-reset procedure/effect; no reset is asserted from power-cycle or debug instructions.",
+    "All state-changing payloads, valid ranges, readback and recovery across V2/V3. No output/EPS/AC/mode/BLE-Lock/DoD/configuration/reboot command is declared.",
+    "BMS temperature/status/warning sentinels, current-limit sign semantics, multi-pack behavior and values after byte 79; extra bytes are not another cell.",
+    "OTA signatures, 40-bit checksum meaning, activation, anti-rollback, final verification, update-mode identity and interruption/error recovery. Do not attempt OTA from this spec.",
+    "The wired V3 Modbus register map is outside this BLE spec; port 502 evidence alone is not an implementation."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "name": "Normal response notifications",
+          "notes": "Carries normal 0x73/length/0x23/command/payload/XOR responses. Payload offsets in payload_formats start after the four-byte header and exclude the final checksum. Reject a candidate before decoding if its start, marker, declared total length or XOR is wrong.\n",
+          "properties": [
+            "notify"
+          ],
+          "role": "notify",
+          "uuid": "0000ff02-0000-1000-8000-00805f9b34fb"
+        },
+        {
+          "commands": {
+            "read_bms": {
+              "command_id": 20,
+              "description": "Battery-management telemetry request, command 0x14 with empty payload. Require at least 80 payload bytes before decoding the documented fields and exactly 16 cell positions.",
+              "value": [
+                115,
+                5,
+                35,
+                20,
+                65
+              ],
+              "verification": "reported"
+            },
+            "read_identity": {
+              "command_id": 4,
+              "description": "Identity request, command 0x04 with empty payload. Response is bounded ASCII key=value text; private id/serial/MAC values require redaction.",
+              "value": [
+                115,
+                5,
+                35,
+                4,
+                81
+              ],
+              "verification": "reported"
+            },
+            "read_local_api_status": {
+              "command_id": 40,
+              "description": "Local-API STATUS request, command 0x28 with empty payload. This does not enable, disable or reconfigure the API; response needs at least three payload bytes for flag and little-endian port.",
+              "value": [
+                115,
+                5,
+                35,
+                40,
+                125
+              ],
+              "verification": "reported"
+            },
+            "read_network": {
+              "command_id": 36,
+              "description": "Network-status request, command 0x24 with empty payload. Response is bounded ASCII colon-delimited key/value text. Treat every address as private site data.",
+              "value": [
+                115,
+                5,
+                35,
+                36,
+                113
+              ],
+              "verification": "reported"
+            },
+            "read_runtime": {
+              "command_id": 3,
+              "description": "Runtime telemetry request, command 0x03 with empty payload. Select short, long-base or extended decoding from the actual response payload length; never use one fixed runtime schema.",
+              "value": [
+                115,
+                5,
+                35,
+                3,
+                86
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Normal request writes",
+          "notes": "The browser client writes without response; the Home Assistant client's library selects the supported write mode. Live property enumeration was not performed here. Only the following fixed, empty-payload read frames are in scope. They are not a generic output-control surface and identify_only still requires a bespoke versioned handler.\n",
+          "properties": [
+            "write_without_response"
+          ],
+          "role": "command",
+          "uuid": "0000ff01-0000-1000-8000-00805f9b34fb"
+        }
+      ],
+      "name": "Marstek normal command service",
+      "notes": "Both independent public clients use FF01 for normal writes and FF02 for notifications. The 16-bit shorthand is expanded onto the Bluetooth base here. This service is not a unique discovery identity. The same pair is also used by a distinct OTA frame family; ordinary 0x23 framing must never be applied to OTA packets.\n",
+      "uuid": "0000ff00-0000-1000-8000-00805f9b34fb"
+    }
+  ]
+}
