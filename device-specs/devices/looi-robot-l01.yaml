@@ -312,6 +312,15 @@ services:
                 min: 0
                 max: 255
                 description: "Raw trunc((1 - normalized_angle) * 255) byte. This is not a calibrated degree value."
+          stop_head_angular_speed:
+            description: >
+              Fixed neutral angular-speed form, immediately accessible during
+              attended sessions without advanced confirmation. This stops the
+              speed command; it does not move to a calibrated center, stop the
+              tracks or stop an FE00 sequence.
+            verification: "reported"
+            advanced: false
+            value: [0x00, 0x00]
           set_head_angular_speed:
             description: >
               Two-byte speed form `[00, speed_byte]`. For normalized app speed
@@ -426,14 +435,13 @@ services:
               remove power if temperature or behavior is unexpected.
             value: [0x03]
           disable_wireless_charging:
-            description: "Current-app wireless-charge disable byte 04. This changes charging state and is not a general connection teardown."
+            description: >
+              Current-app wireless-charge disable byte 04, immediately
+              accessible during attended sessions without advanced
+              confirmation. Charging stops until advanced enable byte 03 or
+              the vendor path restores it; this is not a connection teardown.
             verification: "reported"
-            advanced: true
-            advanced_reason: >
-              Disables software-controlled wireless charging and therefore
-              stops phone charging until re-enabled by 03 or the vendor path.
-              Use 03 only after confirming safe placement if restoration is
-              needed; no persistent-state readback is documented.
+            advanced: false
             value: [0x04]
       - uuid: "0000fe00-0000-1000-8000-00805f9b34fb"
         name: "Action sequences"
@@ -513,8 +521,9 @@ services:
             description: >
               Advanced command ID 1 with total file size uint32 little-endian
               in bytes 2..5, zero padding through byte 17 and CRC16 little-
-              endian at 18..19. Send only after MTU/indication setup, then wait
-              for ACK ID 3 acknowledging START with status accept. No generic
+              endian at 18..19. Send only after successful MTU 517 negotiation
+              and both 8020/8022 indication subscriptions, then wait for ACK
+              ID 3 acknowledging START with status accept. No generic
               template is declared because the custom CRC requires the handler.
             verification: "reported"
             advanced: true
@@ -667,8 +676,14 @@ protocol_details:
       requested_mtu: 517
       att_data_payload_bytes: 460
       cleanup_mtu: 23
+      recovered_app_partial_setup_behavior: >
+        The recovered app records the outcome of the MTU request and both
+        indication subscriptions. Once all three attempts complete, it reports
+        a partial-setup error when any failed, but the reviewed path still
+        falls through to START. That fall-through is recovered app behavior,
+        not a safe requirement or an independent-client example to copy.
       steps:
-        - "Request MTU 517 and enable indications on 8020 and 8022. Require all three setup operations to succeed before START; clean up any partial setup."
+        - "Profile requirement: request MTU 517 and enable indications on both 8020 and 8022. Require the MTU request AND both subscriptions to succeed before START. Clean up partial setup and never reproduce the recovered app's error-then-START fall-through."
         - "Write START command ID 1 with total image size. Wait for a valid 20-byte command ACK: ID 3, acknowledged ID 1, status 0 accept. Do not send data on refusal, malformed packet, wrong ID/status or timeout."
         - "Run sector_transfer strictly in order. The zero-length marker is internal flow control and is never written."
         - "After the last sector success ACK and no queued data, write END command ID 2. The current app treats its successful write as completion; no further verification is asserted."

@@ -129,17 +129,21 @@ mapping produces `-127..127`, not `-128`.
 
 - Absolute: one byte `trunc((1-a) * 255)` for normalized `a` in `0..1`.
 - Angular speed: `[00, int8(trunc(-s * 127))]` for normalized `s` in `-1..1`.
+  The fixed `00 00` form is the non-advanced head-speed stop; it does not move
+  to a calibrated center or stop the tracks.
 
 Physical angle/speed units, directions, calibrated limits and reliable head
 position feedback are unknown. The community's observed `5a` center is not a
 current-app center command.
 
-Movement and both head forms are **advanced, attended operations**. Use a
-clear level surface away from edges, pets, liquids and fragile objects. Keep a
-hand near the base, start neutral/low, provide a visible deadman stop, and send
-movement neutral on shutdown or write/heartbeat failure. Do not hard-block the
-tracks. Cliff/contact telemetry is not proven collision avoidance, odometry
-or stall detection.
+Movement and both head actuation forms are **advanced, attended operations**.
+The fixed movement stop `00 00` and head-speed stop `00 00` remain
+non-advanced recovery actions. Use a clear level surface away from edges,
+pets, liquids and fragile objects. Keep a hand near the base, start
+neutral/low, provide a visible deadman stop, and send movement neutral on
+shutdown or write/heartbeat failure. Do not hard-block the tracks.
+Cliff/contact telemetry is not proven collision avoidance, odometry or stall
+detection.
 
 ### Light and wireless charging
 
@@ -150,11 +154,23 @@ version-dependent observation and is not exposed as a current brightness
 command.
 
 For `0000feda-0000-1000-8000-00805f9b34fb`, current byte `03` enables and `04`
-disables wireless charging. Both are advanced attended commands, not
-connection activation. Confirm the phone is correctly seated and the charging
-surface unobstructed; monitor initial use and disable charging if placement,
-temperature or behavior is unexpected. No charging-state readback or
-persistence behavior is established.
+disables wireless charging. Enable is an advanced attended command, not
+connection activation. Disable is a fixed non-advanced recovery action.
+Confirm the phone is correctly seated and the charging surface unobstructed;
+monitor initial use and disable charging if placement, temperature or behavior
+is unexpected. No charging-state readback or persistence behavior is
+established.
+
+The profile requires these fixed recovery commands to remain immediately
+accessible during attended sessions, without advanced confirmation or
+caller-supplied parameters:
+
+| Recovery action | Exact payload |
+|-----------------|---------------|
+| Movement stop | `00 00` on `0000fed0-0000-1000-8000-00805f9b34fb` |
+| Head angular-speed stop | `00 00` on `0000fed1-0000-1000-8000-00805f9b34fb` |
+| Sequence stop | `00 00 01 ff 00 01` on `0000fe00-0000-1000-8000-00805f9b34fb` |
+| Wireless-charge disable | `04` on `0000feda-0000-1000-8000-00805f9b34fb` |
 
 ## Telemetry
 
@@ -245,9 +261,16 @@ OTA service `00008018-0000-1000-8000-00805f9b34fb` contains:
 | `00008022-0000-1000-8000-00805f9b34fb` | Command writes and command-ACK indications |
 | `00008023-0000-1000-8000-00805f9b34fb` | Custom UUID; role/payload unmapped |
 
-The app requests MTU 517, enables indications on data and command, then sends
-START only after all three operations succeed. Cleanup restores MTU 23 and
-stops those subscriptions. Host cleanup is not evidence of device recovery.
+The recovered app requests MTU 517 and starts indication subscriptions on
+both data and command. It records the three outcomes and reports a
+partial-setup error if any failed, but after all three attempts complete its
+reviewed path still falls through to START.
+
+**This profile deliberately uses a stricter independent-client requirement:**
+MTU 517 negotiation and both indication subscriptions must all succeed before
+START. Clean up partial setup and never reproduce the app's error-then-START
+fall-through. Cleanup restores MTU 23 and stops those subscriptions. Host
+cleanup is not evidence of device recovery.
 
 ### Command CRC and packets
 

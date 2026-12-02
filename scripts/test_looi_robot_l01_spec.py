@@ -426,7 +426,6 @@ def test_generic_consumer_cannot_render_unattended_motion_or_ota(spec):
         "set_head_angle",
         "set_head_angular_speed",
         "enable_wireless_charging",
-        "disable_wireless_charging",
         "upload_ota_image",
         "start_ota",
         "end_ota",
@@ -435,3 +434,29 @@ def test_generic_consumer_cannot_render_unattended_motion_or_ota(spec):
         assert commands[name]["advanced_reason"]
     assert "locate" not in commands["stop_movement"]
     assert "locate" not in commands["stop_sequence"]
+
+
+@pytest.mark.parametrize(
+    ("name", "expected_value"),
+    [
+        ("stop_head_angular_speed", [0x00, 0x00]),
+        ("disable_wireless_charging", [0x04]),
+        ("stop_movement", [0x00, 0x00]),
+        ("stop_sequence", [0x00, 0x00, 0x01, 0xFF, 0x00, 0x01]),
+    ],
+)
+def test_attended_session_recovery_commands_are_immediately_accessible(
+    spec, name, expected_value
+):
+    commands = {
+        command_name: command
+        for service in spec["services"]
+        for characteristic in service.get("characteristics", [])
+        for command_name, command in characteristic.get("commands", {}).items()
+    }
+    command = commands[name]
+    assert command["value"] == expected_value
+    assert command.get("advanced", False) is False
+    assert "template" not in command
+    assert not command.get("parameters")
+    assert not command.get("advanced_reason")
