@@ -842,12 +842,19 @@ def test_model_specific_output_packets_and_crcs(name, destination, payload_hex):
 def test_generic_output_commands_exclude_model_specific_routes():
     delta_pro = "DELTA Pro (V2, auth address 0x32)"
     delta_pro_3 = "DELTA Pro 3 (V3 protobuf)"
+    delta_3_1500 = "DELTA 3 1500 (V2 binary)"
+    assert set(DETAILS["variant_serial_prefixes"][delta_3_1500]) == {"D361", "D365"}
     for name in ("v2_ac_output_on", "v2_ac_output_off"):
         assert delta_pro not in INDEX[name]["models"]
+        assert delta_3_1500 in INDEX[name]["models"]
+        assert INDEX[name]["dst"] == 0x05
     for name in ("v2_dc_12v_output_on", "v2_dc_12v_output_off"):
         assert "R511" in INDEX[name]["exclude_serial_prefixes"]
+        assert delta_3_1500 in INDEX[name]["models"]
+        assert INDEX[name]["dst"] == 0x05
     for name in ("v3_ac_output_on", "v3_ac_output_off"):
         assert delta_pro_3 not in INDEX[name]["models"]
+        assert delta_3_1500 not in INDEX[name]["models"]
         assert set(INDEX[name]["exclude_serial_prefixes"]) == {"D361", "D365"}
     for name in INDEX:
         if name.startswith("v2_delta_pro_ac_"):
