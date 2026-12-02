@@ -190,6 +190,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Concept2 PM5](concept2-pm5.md) | BLE | Spec Available | None needed | Concept2 |
 | [Xiaomi Mi Band / Amazfit](xiaomi-huami-miband.md) | BLE | Spec Available | Auth-key extraction on newer bands (medium) | Xiaomi / Huami (Zepp) |
 | [Pebble Smartwatch](pebble-smartwatch.md) | BLE | Spec Available | Bluetooth pairing | Pebble (Rebble / Core revival) |
+| [Samsung Galaxy Ring SM-Q509 (bounded second client)](samsung-galaxy-ring.md) | BLE (SAP gestures + standard HR) | Identify-only (untested) | Existing official provisioning and bond (high) | Samsung Electronics |
 | [openScale BLE Body Scales](openscale-body-scales.md) | BLE | Spec Available | None needed | Beurer / Medisana / Trisa |
 | [Victron Instant Readout (BLE)](victron-instant-readout-ble.md) | BLE (broadcast) | Spec Available | Key from VictronConnect (high) | Victron Energy |
 | [JBD / Xiaoxiang Smart BMS](jbd-xiaoxiang-bms-ble.md) | BLE | Spec Available | None needed | Shenzhen Jiabaida (JBD) |
