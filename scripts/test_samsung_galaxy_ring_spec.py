@@ -79,7 +79,10 @@ def select_data_endpoints(service_uuid: str, characteristics: list[dict]) -> dic
     notifications = [c for c in in_service if c["properties"] & 0x12 == 0x12]
     if len(writes) != 1 or len(notifications) != 1:
         raise ValueError("expected one write and one Read+Notify candidate")
-    return {"write": writes[0], "notify": notifications[0]}
+    selected = {"write": writes[0], "notify": notifications[0]}
+    if selected["write"]["uuid"] != WRITE_UUID or selected["notify"]["uuid"] != NOTIFY_UUID:
+        raise ValueError("unexpected Data characteristic UUIDs")
+    return selected
 
 
 def build_gesture_command(channel: int, message_id: int) -> bytes:
@@ -95,13 +98,7 @@ def parse_gesture_event(value: bytes, channel: int = 22) -> dict:
         raise ValueError("not the gesture channel")
     if decoded["header"] != 0x02 or decoded["response"] or decoded["variable_length"]:
         raise ValueError("not a fixed gesture-event header")
-    if decoded["body"][1:] != b"\x00\x00\x00":
-        raise ValueError("nonzero gesture reserved octets")
-    counter = decoded["body"][0]
-    return {
-        "counter_u8": counter,
-        "counter_be32": int.from_bytes(value[3:7], "big"),
-    }
+    return {"counter": int.from_bytes(decoded["body"], "little")}
 
 
 def parse_gesture_acknowledgement(value: bytes, channel: int = 22) -> dict:
@@ -278,27 +275,26 @@ def test_gesture_enable_disable_frames_match_spec(details: dict):
         assert build_gesture_command(channel, message_id) == frame(command["frame_hex"])
 
 
-def test_gesture_event_counter_and_spec_synthetic_vector(details: dict):
-    vector = details["gesture_channel"]["event"]["synthetic_vector"]
-    assert parse_gesture_event(frame(vector["frame_hex"])) == vector["expected"]
-    assert parse_gesture_event(bytes.fromhex("16 16 02 ff 00 00 00")) == {
-        "counter_u8": 255,
-        "counter_be32": 4278190080,
-    }
+def test_gesture_event_counter_vectors(details: dict):
+    event = details["gesture_channel"]["event"]
+    for key in ("small_counter_vector", "synthetic_vector"):
+        vector = event[key]
+        assert parse_gesture_event(frame(vector["frame_hex"])) == vector["expected"]
+    assert event["synthetic_vector"]["expected"]["counter"] == 0x04030201
+    assert event["synthetic_vector"]["expected"]["counter"] == 67305985
 
 
-def test_gesture_counter_views_do_not_confuse_big_and_little_endian():
-    event = parse_gesture_event(bytes.fromhex("16 16 02 2a 00 00 00"))
-    assert event["counter_u8"] == 42
-    assert event["counter_be32"] == int.from_bytes(b"\x2a\x00\x00\x00", "big")
-    assert event["counter_be32"] == 42 << 24
-    assert event["counter_be32"] != event["counter_u8"]
-    assert event["counter_be32"] != int.from_bytes(b"\x2a\x00\x00\x00", "little")
+def test_gesture_counter_is_one_little_endian_uint32():
+    event = parse_gesture_event(bytes.fromhex("16 16 02 01 02 03 04"))
+    assert event["counter"] == int.from_bytes(b"\x01\x02\x03\x04", "little")
+    assert event["counter"] != int.from_bytes(b"\x01\x02\x03\x04", "big")
+    assert parse_gesture_event(bytes.fromhex("16 16 02 2a 00 00 00")) == {"counter": 42}
+    assert parse_gesture_event(bytes.fromhex("16 16 02 ff ff ff ff")) == {"counter": 0xFFFFFFFF}
 
 
 @pytest.mark.parametrize("length", range(7))
 def test_gesture_event_rejects_every_truncation(length: int):
-    value = bytes.fromhex("16 16 02 2a 00 00 00")
+    value = bytes.fromhex("16 16 02 01 02 03 04")
     with pytest.raises(ValueError, match="seven octets"):
         parse_gesture_event(value[:length])
 
@@ -306,15 +302,12 @@ def test_gesture_event_rejects_every_truncation(length: int):
 @pytest.mark.parametrize(
     ("value", "error"),
     [
-        (bytes.fromhex("16 16 02 2a 00 00 00 00"), "seven octets"),
-        (bytes.fromhex("15 15 02 2a 00 00 00"), "gesture channel"),
-        (bytes.fromhex("16 15 02 2a 00 00 00"), "mismatched"),
-        (bytes.fromhex("16 16 42 2a 00 00 00"), "event header"),
-        (bytes.fromhex("16 16 82 2a 00 00 00"), "event header"),
-        (bytes.fromhex("16 16 01 2a 00 00 00"), "event header"),
-        (bytes.fromhex("16 16 02 2a 01 00 00"), "reserved"),
-        (bytes.fromhex("16 16 02 2a 00 01 00"), "reserved"),
-        (bytes.fromhex("16 16 02 2a 00 00 01"), "reserved"),
+        (bytes.fromhex("16 16 02 01 02 03 04 00"), "seven octets"),
+        (bytes.fromhex("15 15 02 01 02 03 04"), "gesture channel"),
+        (bytes.fromhex("16 15 02 01 02 03 04"), "mismatched"),
+        (bytes.fromhex("16 16 42 01 02 03 04"), "event header"),
+        (bytes.fromhex("16 16 82 01 02 03 04"), "event header"),
+        (bytes.fromhex("16 16 01 01 02 03 04"), "event header"),
     ],
 )
 def test_gesture_event_rejects_malformed_frames(value: bytes, error: str):
@@ -405,25 +398,30 @@ def test_gatt_selection_rejects_missing_or_duplicate_candidates(index: int):
         select_data_endpoints(DATA_SERVICE, characteristics)
 
 
-def test_gatt_selection_ignores_historical_uuid_role_labels():
+def test_gatt_property_swap_fails_expected_uuid_verification():
     characteristics = _gatt_characteristics()
     characteristics[1]["properties"], characteristics[2]["properties"] = (
         characteristics[2]["properties"],
         characteristics[1]["properties"],
     )
-    selected = select_data_endpoints(DATA_SERVICE, characteristics)
-    # After an artificial property swap, selection follows the swapped
-    # properties rather than the UUIDs' historical role labels.
-    assert selected["write"]["uuid"] == NOTIFY_UUID
-    assert selected["notify"]["uuid"] == WRITE_UUID
-    assert selected["write"]["properties"] == 0x04
-    assert selected["notify"]["properties"] == 0x12
+    with pytest.raises(ValueError, match="unexpected Data characteristic UUIDs"):
+        select_data_endpoints(DATA_SERVICE, characteristics)
 
 
-def test_battery_request_and_synthetic_report(details: dict):
+def test_battery_request_forms_and_synthetic_report(details: dict):
     battery = details["battery_channel"]
     assert battery["channel_id"] == 11
-    assert build_battery_request() == frame(battery["request"]["frame_hex"])
+    forms = battery["request_forms"]
+    openring = forms["openring_second_client_sync"]
+    assert build_battery_request() == frame(openring["frame_hex"]) == bytes.fromhex("0b 0b 03")
+    stock_sync = forms["stock_sync"]
+    assert encode_sap_frame(11, bytes.fromhex("03 20 01")) == bytes.fromhex("0b 0b 03 20 01")
+    assert stock_sync["parameter_id"] == 0x20
+    assert stock_sync["second_client_validation"] == "not_established"
+    stock_info = forms["stock_battery_info"]
+    assert encode_sap_frame(11, b"\x02") == frame(stock_info["frame_hex"]) == bytes.fromhex("0b 0b 02")
+    assert stock_info["second_client_validation"] == "not_established"
+
     vector = battery["report"]["synthetic_vector"]
     parsed = parse_battery_report(frame(vector["frame_hex"]))
     expected = dict(vector["expected"])
@@ -508,8 +506,13 @@ def test_scope_is_model_bounded_identify_only_and_has_no_generic_controls(spec: 
     device = spec["device"]
     assert device["model"] == "SM-Q509"
     assert device["integration"] == "identify_only"
-    assert device["testing"]["status"] == "untested"
+    assert device["testing"] == {
+        "status": "untested",
+        "notes": device["testing"]["notes"],
+    }
     assert details["evidence_scope"]["validated_firmware"] == "Q50XWWU2AZA4"
+    assert "static/offline-only" in details["evidence_scope"]["boundary"]
+    assert "protocol-verification.log" in details["evidence_scope"]["boundary"]
     compatibility = details["family_compatibility"]
     assert compatibility["protocol_validated"]["model"] == "SM-Q509"
     assert {row["model"] for row in compatibility["source_reported_only"]} == {
@@ -519,12 +522,58 @@ def test_scope_is_model_bounded_identify_only_and_has_no_generic_controls(spec: 
     }
     assert "entities" not in spec
     assert "commands" not in spec
-    assert "features" not in spec
+    assert {service["uuid"] for service in spec["services"]} == {
+        DATA_SERVICE,
+        "00001b1a-0000-1000-8000-00805f9b34fb",
+        "0000180d-0000-1000-8000-00805f9b34fb",
+    }
     for service in spec["services"]:
-        assert service["uuid"] != "00001b1a-0000-1000-8000-00805f9b34fb"
-        assert service["uuid"] != "0000180f-0000-1000-8000-00805f9b34fb"
         for characteristic in service["characteristics"]:
             assert "commands" not in characteristic
+
+
+def test_declarative_vendor_fota_has_no_executable_update_flow(spec: dict, details: dict):
+    assert len(spec["features"]) == 1
+    feature = spec["features"][0]
+    assert feature["type"] == "firmware_update"
+    dfu = feature["dfu"]
+    assert dfu["mechanisms"] == ["vendor_ble"]
+    assert dfu["transport"] == "ble"
+    assert dfu["services"] == ["00001b1a-0000-1000-8000-00805f9b34fb"]
+    assert dfu["image"]["signing"] == "unknown"
+    assert dfu["image"]["algorithm"] == "unknown"
+    assert dfu["enter"] == {
+        "how": "unknown",
+        "notes": dfu["enter"]["notes"],
+    }
+    assert "unknown" in dfu["dfu_mode"]["notes"]
+    assert dfu["recovery"]["interrupted"] == "unknown"
+    assert dfu["verification"] == "reported"
+
+    transport = details["fota_transport"]
+    large_data = transport["large_data"]
+    assert transport["channel_id"] == 21
+    assert transport["executable_commands"] is False
+    assert transport["second_client_validation"] == "not_established"
+    assert large_data["inner_header_length"] == 6
+    assert large_data["channel_envelope_length"] == 2
+    mtu = large_data["mtu_498"]
+    assert mtu["aligned_payload"] - mtu["overhead_octets"] == 484
+    assert mtu["body_budget_octets"] == 484
+    assert "NET CRC" in transport["sequence"][0]
+    assert "AP declaration" in transport["sequence"][1]
+    assert transport["net_crc"]["coverage"].startswith("Header-selected NET region")
+    assert "offset 512" in transport["net_crc"]["selection"]
+
+
+def test_sap_scope_has_handshake_exception_and_schema_driven_parameters(details: dict):
+    sap = details["sap"]
+    assert "ordinary channel-11/22" in sap["envelope"]["rule"]
+    assert "source-<1" in sap["envelope"]["handshake_exception"]
+    assert "no channel envelope" in sap["envelope"]["handshake_exception"]
+    assert "schema-driven" in sap["header"]["parameters"]
+    assert "not" in sap["header"]["parameters"]
+    assert "wire type tags" in sap["header"]["parameters"]
 
 
 def test_bounded_session_policy_preserves_upstream_cap_and_trigger_exception(details: dict):
@@ -535,6 +584,8 @@ def test_bounded_session_policy_preserves_upstream_cap_and_trigger_exception(det
     assert cap["default_ms"] == 8 * 60 * 60 * 1000
     assert cap["default_hours"] == 8
     assert cap["persisted_across_reconnects_and_process_restarts"] is True
+    assert cap["armed_at_service_window_creation_before_connect"] is True
+    assert "measured_from_first_enable" not in cap
     assert cap["extended_by_gestures_repeated_activations_or_reconnects"] is False
     assert "renews" in cap["active_trigger_exception"]
     assert "not a promise" in cap["active_trigger_exception"]

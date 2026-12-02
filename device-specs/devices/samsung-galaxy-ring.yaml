@@ -3,8 +3,10 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Derived protocol facts only. Sources are the public SamsungOpenRing RFC,
-# implementation and battery notes pinned below. No private address, serial,
-# owner account, captured health datum or vendor decompile output is retained.
+# implementation and battery notes pinned below, plus the completed local
+# RESEARCH.md/protocol-verification.log static/offline review. No private
+# address, serial, owner account, captured health datum or vendor decompile
+# output is retained.
 
 device:
   name: "Samsung Galaxy Ring (SM-Q509, bounded second client)"
@@ -13,13 +15,14 @@ device:
   model: "SM-Q509"
   testing:
     status: "untested"
-    detail: "capture-verified"
     notes: >
-      This project did not connect to a ring. The retained public RFC records
-      live second-client validation on SM-Q509 firmware Q50XWWU2AZA4; the
-      independent implementation was cross-checked at commit
-      567c973c99e287f287d4ee0fd1fbe8a58b200934. Tests here use synthetic
-      counter, battery and heart-rate values, not captured health data.
+      This project did not connect to a ring, and no raw PCAP/btsnoop was
+      retained. The public RFC reports live second-client validation on SM-Q509
+      firmware Q50XWWU2AZA4; the independent implementation was cross-checked at
+      commit 567c973c99e287f287d4ee0fd1fbe8a58b200934. The completed research
+      report and protocol-verification.log are static/offline-only. Tests use
+      synthetic values and explicitly identified public protocol vectors, not
+      captured health data.
   protocol: "ble"
   transport: "ble-gatt"
   category: "wearable"
@@ -135,9 +138,9 @@ device:
           - action: "Enable notifications through the notify characteristic's standard CCCD, and optionally subscribe to standard Heart Rate Measurement."
             actor: "client"
             expect: "Channel-multiplexed notifications and, when available, standard heart-rate notifications arrive. No other subscription or initialization burst is required by this bounded path."
-          - action: "Start a gesture window only on explicit user or bounded-trigger intent, set a finite absolute deadline, and send the enable frame. Request low-power connection priority when the host supports it."
+          - action: "Start a gesture window only on explicit user or bounded-trigger intent, arm a finite absolute deadline at service-window creation before connecting, then send the enable frame. Request low-power connection priority when the host supports it."
             actor: "client"
-            expect: "An enable acknowledgement may arrive; the deadline exists before enablement and is not extended by gesture events or reconnects."
+            expect: "An enable acknowledgement may arrive; the deadline predates connection/enablement and is not extended by gesture events or reconnects."
           - action: "At window end, deadline, or an externally issued disable, stop the session. Send disable only if this client enabled gestures and the link remains usable, then disconnect and clear local session state."
             actor: "client"
             expect: "The client never immediately re-enables after external power management and never leaves an always-on locator or unattended gesture session."
@@ -246,6 +249,26 @@ services:
           commands are declared while integration is identify_only. The bounded
           documentary writes are in protocol_details.gesture_channel and
           protocol_details.battery_channel.
+  - uuid: "00001b1a-0000-1000-8000-00805f9b34fb"
+    name: "Samsung FOTA Service (declarative only)"
+    verification: "reported"
+    notes: >
+      Current stock-code evidence places vendor firmware transfer on this
+      service, with the same characteristic UUIDs as the Data Service. It is
+      listed so explorers can keep it read-only and clients can avoid confusing
+      its endpoints with the Data Service. No second-client update behavior,
+      initialization, commands or image upload is declared.
+    characteristics:
+      - uuid: "797ae4e9-2e58-4fe8-b48d-b5c79599fb9b"
+        name: "FOTA notifications (do not use)"
+        properties: ["read", "notify"]
+        verification: "reported"
+        notes: "Reported Read+Notify endpoint; no subscription or update flow is offered by this bounded second-client spec."
+      - uuid: "63e30bad-4206-4596-839f-e47cbf7a4b5d"
+        name: "FOTA Write Without Response (do not use)"
+        properties: ["write_without_response"]
+        verification: "reported"
+        notes: "Reported write endpoint retained only to document the layout. No commands are declared and no update should be attempted from this entry."
   - uuid: "0000180d-0000-1000-8000-00805f9b34fb"
     name: "Heart Rate Service"
     verification: "reported"
@@ -284,18 +307,58 @@ services:
             type: "bytes"
             notes: "Four zero octets followed the fields selected by flags 0x06. Preserve this observed-dialect rule; reject nonzero unparsed bytes."
 
+features:
+  - type: "firmware_update"
+    dfu:
+      mechanisms: ["vendor_ble"]
+      transport: "ble"
+      image:
+        signing: "unknown"
+        algorithm: "unknown"
+        source: "unknown"
+        format: "Provider-supplied NET/AP package; its complete container format is not established"
+        notes: >
+          Static/offline research found host-computed NET CRC metadata and an
+          AP length declaration, but no firmware image was requested or retained.
+          This does not establish package signatures, device/bootloader
+          authentication, anti-rollback or acceptance of arbitrary bytes.
+      enter:
+        how: "unknown"
+        notes: >
+          No safe entry command or second-client update path is declared. The
+          stock host uses channel 21, but whether a separate bootloader is entered,
+          how it is entered, and whether any second client may do so are unknown.
+      dfu_mode:
+        notes: >
+          Update-mode advertised name, address, service set and bootloader identity
+          are unknown. Do not match a generic bootloader to this product or offer
+          ordinary controls from the FOTA service UUID alone.
+      services: ["00001b1a-0000-1000-8000-00805f9b34fb"]
+      recovery:
+        interrupted: "unknown"
+        notes: "Interrupted-update retention, rollback, bootloader recovery and wired recovery are not established; no update should be attempted from this document."
+      verification: "reported"
+      notes: >
+        Declarative response to the device's known vendor FOTA path, not an updater.
+        Current stock/offline findings establish a channel-21 NET CRC/transfer
+        phase followed by AP declaration/transfer; no second-client operation was
+        validated. No update commands or executable upload flow is supplied.
+
 protocol_details:
   evidence_scope:
     validated_model: "SM-Q509"
     validated_firmware: "Q50XWWU2AZA4"
     source_commit: "567c973c99e287f287d4ee0fd1fbe8a58b200934"
     boundary: >
-      The top-level research RESEARCH.md was absent. This spec therefore uses
-      only the retained public RFC's live-validated sections, the pinned open
-      implementation, its service-level session policy and battery notes. It
-      does not rely on incomplete app-decompile strings. No upstream test tree
-      was present at the pinned commit; the accompanying Python tests are an
-      independent standard-library transcription with synthetic values.
+      Evidence combines the public RFC's reported live second-client validation,
+      the pinned open implementation, and the completed RESEARCH.md plus
+      protocol-verification.log review. The completed report and log are
+      static/offline-only: no app was executed, no device/radio/account/cloud was
+      contacted, and no raw PCAP/btsnoop was retained. They correct the gesture
+      counter, battery request distinctions and FOTA transport facts. No upstream
+      test tree was present at the pinned community commit; the accompanying
+      Python tests independently transcribe the resulting rules with synthetic
+      values and explicitly identified public protocol vectors.
   family_compatibility:
     protocol_validated:
       model: "SM-Q509"
@@ -325,17 +388,30 @@ protocol_details:
     envelope:
       length: 2
       layout: "[channel_id, channel_id]"
-      rule: "Both octets are required in both directions and must match. Missing, single or mismatched prefixes are invalid; do not search for SAP at a later offset."
+      rule: >
+        For the ordinary channel-11/22 traffic covered here, both directions
+        carry the doubled channel prefix and the two octets must match. Missing,
+        single or mismatched prefixes are invalid; do not search for SAP at a
+        later offset. This ordinary-channel rule is not universal to every SAP
+        path.
+      handshake_exception: >
+        The separate source-<1 handshake path emits no channel envelope. It is
+        explicitly excluded; no handshake implementation is supplied and the
+        strict doubled-envelope parser must not be reused for it.
     header:
       length: 1
       bit_7: "F: 0 fixed-length, 1 variable-length"
       bit_6: "T: 0 request/unsolicited, 1 response"
       bits_0_through_5: "MSG_ID, scoped to the channel"
       multi_byte_integer_order: "little"
+      parameters: >
+        Parameter types and widths are schema-driven by message definition, not
+        self-describing per-parameter wire type tags. A generic decoder cannot
+        infer every field from the bytes alone.
       scope: >
-        This bounded spec needs only fixed request/response headers and the
-        battery report's parameter/value octet pairs. General variable-length
-        TLV, health records and large transfers are not implemented.
+        This bounded spec implements only the declared fixed messages and the
+        battery report's parameter/value octet pairs. Generic variable-message
+        decoding, health records and executable large transfers are not supplied.
   connection_lifecycle:
     prerequisite: "Existing official provisioning and OS bond; the second client does not perform fresh onboarding."
     connect:
@@ -345,7 +421,7 @@ protocol_details:
       - "Optionally subscribe to standard Heart Rate Measurement."
       - "Request low-power connection priority when supported; do not require a large MTU for the three/seven-octet frames in this subset."
     gesture_window:
-      - "Create a finite absolute session deadline before writing enable."
+      - "Arm a finite absolute deadline at service-window creation before connecting; a reconnect does not restart it."
       - "Write enable only for an explicit bounded window and track whether this client requested it."
       - "Treat an unrequested disable response as external power management: clear the active window and do not immediately re-enable."
       - "Never reset the deadline on gesture events, repeated trigger activation or BLE reconnect."
@@ -391,19 +467,21 @@ protocol_details:
         - {offset: 0, length: 1, name: "channel_id", type: "uint8", value: 22}
         - {offset: 1, length: 1, name: "channel_id_repeat", type: "uint8", value: 22}
         - {offset: 2, length: 1, name: "sap_header", type: "uint8", value: 2}
-        - {offset: 3, length: 1, name: "counter", type: "uint8", endianness: "single_byte", scale: 1, unit: "events", notes: "Monotonically increased during the validated session; wrap and reset behavior are unknown."}
-        - {offset: 4, length: 3, name: "reserved_zero", type: "bytes", value_hex: "00 00 00"}
-      counter_views:
-        counter_u8: "Unsigned octet at wire offset 3; this is the practical event counter used by the independent client."
-        counter_be32: "Separate RFC-described big-endian view over wire offsets 3-6. With zero reserved octets it is counter_u8 shifted left 24 bits, NOT the same number as counter_u8; do not mix the views during deduplication."
+        - {offset: 3, length: 4, name: "counter", type: "uint32", endianness: "little", scale: 1, unit: "events", notes: "One unsigned 32-bit counter spanning all four octets; nonzero upper octets are data, not padding. Wrap and reconnect/reset behavior are unknown."}
+      counter: "Unsigned uint32 little-endian over wire offsets 3-6. The older RFC big-endian claim is superseded by current parser/offline evidence."
       strict_parse:
-        - "Require exactly seven octets, doubled Channel 22, header 0x02 and three zero reserved octets."
-        - "Reject truncation, trailing data, mismatched channels, response/variable forms and nonzero reserved octets."
+        - "Require exactly seven octets, doubled Channel 22 and fixed request header 0x02."
+        - "Reject truncation, trailing data, mismatched channels and response/variable forms; accept every uint32 counter value."
         - "Do not assume counter wrap, reset on reconnect or global uniqueness; use a host event ID for durable deduplication."
+      small_counter_vector:
+        frame_hex: "16 16 02 08 00 00 00"
+        expected: {counter: 8}
+        note: "Explicitly retained public protocol vector."
       synthetic_vector:
-        frame_hex: "16 16 02 2a 00 00 00"
-        expected: {counter_u8: 42, counter_be32: 704643072}
-        note: "Invented counter; no captured gesture or health datum is retained."
+        frame_hex: "16 16 02 01 02 03 04"
+        expected: {counter: 67305985}
+        expected_hex: "0x04030201"
+        note: "Non-palindromic synthetic counter proving little-endian decode; no health datum is retained."
   session_policy:
     bounded_sessions_required: true
     unattended_locate: false
@@ -416,7 +494,7 @@ protocol_details:
       default_ms: 28800000
       default_hours: 8
       persisted_across_reconnects_and_process_restarts: true
-      measured_from_first_enable: true
+      armed_at_service_window_creation_before_connect: true
       extended_by_gestures_repeated_activations_or_reconnects: false
       forgotten_manual_or_stuck_window_action: "Disable gestures and stop the client service at the deadline."
       active_trigger_exception: >
@@ -434,12 +512,29 @@ protocol_details:
     channel_id: 11
     channel_hex: 0x0b
     standard_battery_service_present_on_validated_unit: false
-    request:
-      msg_id: 3
-      header_hex: 0x03
-      frame_hex: "0b 0b 03"
-      transport: "Write Without Response to the Data write endpoint."
-      verification: "reported"
+    request_forms:
+      openring_second_client_sync:
+        msg_id: 3
+        header_hex: 0x03
+        frame_hex: "0b 0b 03"
+        transport: "Write Without Response to the Data write endpoint."
+        verification: "reported"
+        second_client_validation: "Serviced for OpenRing's bonded second client in the public live report; retain this exact bare community form."
+      stock_sync:
+        msg_id: 3
+        header_hex: 0x03
+        parameter_id: 0x20
+        frame_shape: "0b 0b 03 20 <status>"
+        verification: "reported"
+        second_client_validation: "not_established"
+        notes: "Current stock-code form: message 3 with parameter 0x20 and a status octet. Static/offline evidence only; do not substitute it for the validated OpenRing probe or claim second-client support."
+      stock_battery_info:
+        msg_id: 2
+        header_hex: 0x02
+        frame_hex: "0b 0b 02"
+        verification: "reported"
+        second_client_validation: "not_established"
+        notes: "Separate stock bare message-2 battery-info request, distinct from both message-3 sync forms. No second-client response is claimed."
     report:
       msg_id: 2
       accepted_header_hex: [0x02, 0x42]
@@ -487,13 +582,45 @@ protocol_details:
         frame_hex: "1f 04 01 34 12 00 04 00 02"
         expected: {heart_rate_bpm: 260, contact_supported: true, contact_detected: true, energy_expended_kj: 4660, rr_intervals_s: [1.0, 0.5], zero_padding_octets: 0}
     note: "All measurements are invented codec vectors, not captured health data."
+  fota_transport:
+    verification: "reported"
+    service_uuid: "00001b1a-0000-1000-8000-00805f9b34fb"
+    channel_id: 21
+    second_client_validation: "not_established"
+    large_data:
+      channel_envelope_length: 2
+      inner_header_length: 6
+      inner_fields:
+        - {offset: 0, length: 1, name: "message_id", type: "uint8", notes: "Low six bits; chunk sender uses 63 (0x3f)."}
+        - {offset: 1, length: 1, name: "flags_and_window", type: "uint8", notes: "0x08 | (window << 2) | (flag & 0x03); first/continuation/final flags are 0/1/2."}
+        - {offset: 2, length: 4, name: "chunk_number", type: "uint32", endianness: "little"}
+      mtu_498:
+        att_payload: 495
+        aligned_payload: 492
+        overhead_octets: 8
+        body_budget_octets: 484
+        formula: "495 rounded down to a four-byte boundary = 492; 492 - (2 channel + 6 inner header) = 484."
+      acknowledgement: "Message 62 flag 1 is ACK and flag 0 is NACK; documentary only."
+    sequence:
+      - "NET CRC exchange, then NET transfer when required."
+      - "AP declaration with type 1 and little-endian image length, then AP large-data transfer."
+      - "COPY/INSTALL response handling is stock-host evidence only; no second-client update is claimed."
+    net_crc:
+      coverage: "Header-selected NET region, not automatically the whole file."
+      selection: "Read big-endian bytes 12-15; when that value exceeds 176, subtract 176. Compute CRC32 from offset 512 for the resulting length."
+      meaning: "Host-computed integrity metadata, not evidence of cryptographic image authentication or bootloader acceptance."
+    executable_commands: false
+    notes: >
+      Reported static/offline transport facts only. This block deliberately does
+      not adopt the older RFC's universal eight-byte inner fragment header or
+      487-byte budget, and declares no update commands or upload algorithm.
   excluded_surfaces:
     - "Fresh offline onboarding, pairing-mode entry, unpair and factory reset"
     - "Channel 10 health-history sync, record formats, HRV/SpO2/skin-temperature/sleep/stress synchronization"
     - "Raw sensor recording, diagnostics, shell, logs and debug channels"
     - "Find-ring/find-device channels and any unattended locate binding"
-    - "Firmware-update service, Channel 21, image transfer and update implementation"
-    - "General variable-length SAP TLV and large fragmented transfers"
+    - "Firmware-update commands, executable image transfer and any second-client update flow; only the declarative FOTA feature/service and reported transport boundaries are retained"
+    - "Generic schema-free variable-message decoding and executable large fragmented transfers"
 
 local_access:
   status: "native"
@@ -533,33 +660,43 @@ remaining_unknowns:
   - "Gesture counter wrap/reset semantics and whether counters are unique across reconnects; no wraparound assumption is made."
   - "All heart-rate flag combinations emitted by this ring; the standard parser is supplied, but only the uint8/contact/zero-padding dialect was live-validated."
   - "Fresh onboarding, pairing-mode entry, unpair, factory reset and their effects on owner data."
-  - "Health-history/record formats, raw recordings, debug surfaces and firmware-update sequencing are intentionally not implemented or claimed."
+  - "Health-history/record formats, raw recordings and debug surfaces are intentionally not implemented or claimed."
+  - "Firmware image authentication, update-mode identity/entry, second-client FOTA behavior and interrupted-update recovery remain unknown; only reported declarative transport facts are recorded."
 
 evidence:
   public_live_validation: >
     RFC-SGR-001 records second-client probing on SM-Q509 firmware
     Q50XWWU2AZA4 alongside the official app. It corrected the historical GATT
-    role reversal, verified the doubled channel envelope, Channel 22 gesture
-    exchange, Channel 11 battery request/report and standard heart-rate stream.
-    Personal addresses, device suffixes, serials and measured health values were
-    not carried into this spec or its vectors.
+    role reversal, verified the ordinary doubled channel envelope, Channel 22
+    gesture exchange, OpenRing Channel 11 battery sync/report and standard
+    heart-rate stream. Personal addresses, device suffixes, serials and measured
+    health values were not carried into this spec or its vectors.
   implementation_review: >
     The pinned MIT implementation independently agrees on property-based write
     selection, Read+Notify subscription, Channel 22 enable/disable/event bytes,
     response headers and battery parameter pairs. Its service code respects an
-    externally requested disable and persists an eight-hour deadline for
-    forgotten/manual/stuck sessions; active genuine triggers can renew it.
+    externally requested disable and arms a persisted eight-hour deadline at
+    service-window creation before connecting; forgotten/manual/stuck sessions
+    stop at the deadline, while active genuine triggers can renew it.
   evidence_boundary: >
-    The expected top-level research RESEARCH.md was not present, and the pinned
-    public repository contained no upstream test tree. No incomplete app
-    decompile strings were used as evidence. The local test module instead
-    transcribes the public wire rules using only the Python standard library
-    and synthetic values.
+    The completed RESEARCH.md and protocol-verification.log were reviewed. They
+    use current stock static analysis and deterministic offline checks only: no
+    app was executed, no device/radio/account/cloud was contacted, no raw
+    PCAP/btsnoop or firmware image was retained. Their derived findings supersede
+    the older RFC for the little-endian gesture counter (F9), community/stock
+    battery request distinction (F11), ordinary-envelope exception/schema-driven
+    parameters (F5/F7), and FOTA framing/budget/sequence/CRC coverage (F21-F24).
+    No upstream test tree was present at the pinned community commit. The local
+    test module transcribes only the resulting protocol rules; no decompiled
+    source tree, app strings, private identifiers or captured health data is
+    committed.
   open_questions: >
     Family compatibility and firmware generality remain unproven. The public
-    RFC contains additional health, recording, debug and update sections, but
-    their presence is not evidence of a safe bounded second-client
-    implementation and they are excluded rather than transcribed.
+    RFC and offline report contain additional health, recording, debug and
+    update sections, but their presence is not evidence of a safe bounded
+    second-client implementation. Only the explicitly reported declarative FOTA
+    facts are included; executable updates and broader health/debug surfaces
+    remain excluded.
   artifacts:
     - type: "public_protocol_writeup"
       artifact: "RFC-SGR-001 at SamsungOpenRing commit 567c973c99e287f287d4ee0fd1fbe8a58b200934"
@@ -571,3 +708,7 @@ evidence:
       url: "https://github.com/TheVellichor/SamsungOpenRing/tree/567c973c99e287f287d4ee0fd1fbe8a58b200934"
       obtained_via: "Pinned public MIT source"
       description: "Cross-check for frame construction/parsing, GATT properties, low-power connection, external disable and persisted session-cap behavior."
+    - type: "offline_analysis"
+      artifact: "Completed RESEARCH.md and protocol-verification.log (static/offline review)"
+      obtained_via: "Completed local research store; no APK, decompile tree, raw capture or firmware image is included in this spec change"
+      description: "Derived corrections for counter byte order, battery request forms, SAP boundaries and FOTA framing/budget/sequence/CRC; no app, hardware, radio, account or cloud was exercised."
