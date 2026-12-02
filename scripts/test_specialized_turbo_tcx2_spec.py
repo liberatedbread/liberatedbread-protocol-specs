@@ -179,6 +179,14 @@ def unwrap_owner_key(wrapped: str, wrapping_key: bytes) -> bytes:
     return parse_raw_key(text)
 
 
+def canonical_hmi_id(hmi_hardware: str, hmi_serial: str) -> str:
+    if not isinstance(hmi_hardware, str) or not isinstance(hmi_serial, str):
+        raise ValueError("hmi_id components must be text")
+    if not hmi_hardware or not hmi_serial or ":" in hmi_hardware or ":" in hmi_serial:
+        raise ValueError("hmi_id components must be nonempty and colon-free")
+    return hmi_hardware + ":" + hmi_serial
+
+
 def load_owner_export(record: dict, wrapping_key: bytes) -> tuple[bytes, dict]:
     forbidden = {"session_iv", "access_token", "refresh_token", "password"}
     if forbidden & record.keys():
@@ -189,6 +197,11 @@ def load_owner_export(record: dict, wrapping_key: bytes) -> tuple[bytes, dict]:
         if not isinstance(value, str) or not value:
             raise ValueError(f"missing owner identifier: {name}")
         identifiers[name] = value
+    identifiers["hmi_id"] = canonical_hmi_id(
+        identifiers["hmi_hardware"], identifiers["hmi_serial"]
+    )
+    if "hmi_id" in record and record["hmi_id"] != identifiers["hmi_id"]:
+        raise ValueError("owner hmi_id does not match its components")
     key_forms = [name for name in ("wrapped_key", "raw_key") if name in record]
     if len(key_forms) != 1:
         raise ValueError("exactly one owner key form is required")
@@ -276,14 +289,33 @@ def parse_advertisement(local_name: str, manufacturer_data: dict[int, bytes]) ->
     }
     if hardware not in allowed:
         raise ValueError("HMI hardware is not in the TCX2 allowlist")
+    serial = str(int.from_bytes(payload[:4], "little"))
     return {
         "hmi_hardware": hardware,
-        "hmi_serial": str(int.from_bytes(payload[:4], "little")),
+        "hmi_serial": serial,
+        "hmi_id": canonical_hmi_id(hardware, serial),
     }
 
 
 def connected_layout_is_tcx2(uuids: set[str]) -> bool:
     return {REQUEST_SERVICE, REQUEST_NOTIFY, REQUEST_WRITE} <= uuids
+
+
+def verify_owner_record(
+    local_name: str,
+    manufacturer_data: dict[int, bytes],
+    connected_uuids: set[str],
+    owner_record: dict,
+) -> dict:
+    parsed = parse_advertisement(local_name, manufacturer_data)
+    if not connected_layout_is_tcx2(connected_uuids):
+        raise ValueError("connected TCX2 request endpoints are incomplete")
+    owner_hmi_id = canonical_hmi_id(
+        owner_record.get("hmi_hardware"), owner_record.get("hmi_serial")
+    )
+    if parsed["hmi_id"] != owner_hmi_id:
+        raise ValueError("owner record hmi_id does not match the advertisement")
+    return parsed
 
 
 def test_aes128_fips197_and_crc_standard_vectors() -> None:
@@ -310,6 +342,7 @@ def test_synthetic_owner_wrapper_exact_vector_and_raw_alternative() -> None:
         "address": "02:00:00:00:00:01",
         "hmi_hardware": "B.4.3",
         "hmi_serial": "123456789",
+        "hmi_id": "B.4.3:123456789",
     }
     raw_record = dict(OWNER["synthetic_export"])
     del raw_record["wrapped_key"]
@@ -388,10 +421,17 @@ def test_cli_mapping_is_not_cloud_field_renaming() -> None:
 def test_synthetic_advertisement_and_every_tcx2_hmi_version() -> None:
     identity = DETAILS["identity"]
     vector = identity["synthetic_advertisement"]
-    parsed = parse_advertisement(vector["local_name"], {89: bytes.fromhex(vector["payload_hex"])})
+    uuids = {REQUEST_SERVICE, REQUEST_NOTIFY, REQUEST_WRITE}
+    parsed = verify_owner_record(
+        vector["local_name"],
+        {89: bytes.fromhex(vector["payload_hex"])},
+        uuids,
+        OWNER["synthetic_export"],
+    )
     assert parsed == {
         "hmi_hardware": vector["hmi_hardware"],
         "hmi_serial": vector["hmi_serial"],
+        "hmi_id": vector["hmi_id"],
     }
     for family, versions in identity["tcx2_hmi_hardware"].items():
         for version in versions:
@@ -399,17 +439,50 @@ def test_synthetic_advertisement_and_every_tcx2_hmi_version() -> None:
             payload = payload[:4] + version.replace(".", "").encode("ascii") + payload[7:]
             assert parse_advertisement("SPECIALIZED", {89: payload})["hmi_hardware"] == version
         assert family in {"TCU2", "TCDw2"}
-    assert connected_layout_is_tcx2({REQUEST_SERVICE, REQUEST_NOTIFY, REQUEST_WRITE})
+    assert connected_layout_is_tcx2(uuids)
     assert not connected_layout_is_tcx2({REQUEST_SERVICE, REQUEST_NOTIFY})
 
 
 @pytest.mark.parametrize("local_name", ["SPECIALIZED", "WSBC000000001S", "000000001S"])
-def test_public_name_forms_require_structured_tcx2_record(local_name: str) -> None:
+def test_public_name_forms_require_compound_owner_verification(local_name: str) -> None:
     payload = bytes.fromhex(DETAILS["identity"]["synthetic_advertisement"]["payload_hex"])
-    assert parse_advertisement(local_name, {89: payload})["hmi_hardware"] == "B.4.3"
+    uuids = {REQUEST_SERVICE, REQUEST_NOTIFY, REQUEST_WRITE}
+    parsed = verify_owner_record(local_name, {89: payload}, uuids, OWNER["synthetic_export"])
+    assert parsed["hmi_id"] == "B.4.3:123456789"
 
 
-def test_identity_rejects_service_only_bad_names_lengths_and_other_generations() -> None:
+def test_manual_selection_has_no_executable_advertisement_matcher() -> None:
+    identification = SPEC["device"]["identification"]
+    discovery = SPEC["device"]["discovery"]
+    assert set(identification) == {"notes"}
+    assert "methods" not in discovery
+    assert "Manual exact-profile selection" in discovery["none"]
+    assert discovery["identity"]["stable_keys"] == ["hmi_id"]
+    assert DETAILS["identity"]["automatic_catalogue_matcher"] is False
+    assert DETAILS["identity"]["manual_selection_required"] is True
+    assert DETAILS["consumer_limitations"]["automatic_model_identity"] is False
+    assert DETAILS["consumer_limitations"]["manual_selection_required"] is True
+    assert DETAILS["identity"]["service_uuid_alone_is_identity"] is False
+
+
+def test_name_only_and_service_only_never_verify_owner_record() -> None:
+    uuids = {REQUEST_SERVICE, REQUEST_NOTIFY, REQUEST_WRITE}
+    cases = (
+        ("SPECIALIZED", {}, set()),
+        ("Unrelated", {}, uuids),
+        ("SPECIALIZED", {}, uuids),
+    )
+    for local_name, manufacturer_data, connected_uuids in cases:
+        with pytest.raises(ValueError):
+            verify_owner_record(
+                local_name,
+                manufacturer_data,
+                connected_uuids,
+                OWNER["synthetic_export"],
+            )
+
+
+def test_identity_rejects_bad_names_lengths_and_other_generations() -> None:
     payload = bytes.fromhex(DETAILS["identity"]["synthetic_advertisement"]["payload_hex"])
     with pytest.raises(ValueError):
         parse_advertisement("Unrelated", {89: payload})
@@ -422,10 +495,43 @@ def test_identity_rejects_service_only_bad_names_lengths_and_other_generations()
         other = payload[:4] + version.replace(".", "").encode("ascii") + payload[7:]
         with pytest.raises(ValueError, match="allowlist"):
             parse_advertisement("SPECIALIZED", {89: other})
-    assert DETAILS["identity"]["service_uuid_alone_is_identity"] is False
-    assert "service_uuids" not in SPEC["device"]["identification"]
-    method = SPEC["device"]["discovery"]["methods"][0]
-    assert "service_uuids" not in method["ble"]
+
+
+def test_compound_verification_requires_connected_endpoints() -> None:
+    vector = DETAILS["identity"]["synthetic_advertisement"]
+    manufacturer_data = {89: bytes.fromhex(vector["payload_hex"])}
+    with pytest.raises(ValueError, match="endpoints"):
+        verify_owner_record(
+            vector["local_name"],
+            manufacturer_data,
+            {REQUEST_SERVICE, REQUEST_NOTIFY},
+            OWNER["synthetic_export"],
+        )
+
+
+def test_hmi_id_is_canonical_and_same_hardware_serials_are_not_interchangeable() -> None:
+    vector = DETAILS["identity"]["synthetic_advertisement"]
+    first = OWNER["synthetic_export"]
+    second = dict(first, hmi_serial="123456790")
+    first_id = canonical_hmi_id(first["hmi_hardware"], first["hmi_serial"])
+    second_id = canonical_hmi_id(second["hmi_hardware"], second["hmi_serial"])
+    assert first["hmi_hardware"] == second["hmi_hardware"] == "B.4.3"
+    assert first_id == "B.4.3:123456789"
+    assert second_id == "B.4.3:123456790"
+    assert first_id != second_id
+    with pytest.raises(ValueError, match="hmi_id does not match"):
+        verify_owner_record(
+            vector["local_name"],
+            {89: bytes.fromhex(vector["payload_hex"])},
+            {REQUEST_SERVICE, REQUEST_NOTIFY, REQUEST_WRITE},
+            second,
+        )
+    with pytest.raises(ValueError, match="does not match its components"):
+        load_owner_export(dict(first, hmi_id=second_id), TEST_WRAPPING_KEY)
+    identity = DETAILS["identity"]["hmi_id"]
+    assert identity["sole_stable_key"] is True
+    assert identity["component_fallback"] is False
+    assert identity["collision_resistance"].startswith("Unknown")
 
 
 def test_fresh_iv_request_and_response_exact_frames() -> None:

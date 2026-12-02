@@ -57,47 +57,35 @@ device:
     negotiation, owner-secret storage, per-session IV acquisition and encrypted
     request/response validation. There are no generic commands or entities.
   identification:
-    manufacturer_data:
-      company_id: 89
-      company_id_hex: "0x0059"
-      description: >
-        Nordic company ID used by the structured TCX advertisement. This is only
-        one component of identity: require the exact 10-byte payload, an accepted
-        Specialized local name and a listed TCX2 HMI hardware version.
     notes: >
-      No service UUID is an advertisement matcher in this spec. In particular,
+      MANUAL SELECTION ONLY. There is deliberately no executable local-name,
+      manufacturer-data or service-UUID advertisement matcher. Ordinary catalogue
+      matching can accept a local-name regex alone and cannot express this
+      profile's required name + company ID + exact 10-byte payload + TCX2 HMI
+      allowlist conjunction. In particular,
       00000001-3731-3032-494d-484f42525554 is shared by TCX1/TCX2/TCX3/TCX4 and
-      must never select this profile alone. Use the compound discovery rule below,
-      then enumerate the two request characteristics after connection. Unlisted
-      hardware and incomplete/name-only advertisements fail closed for manual
-      review rather than being relabelled TCX2.
+      must never select this profile. A user/dedicated handler must complete all
+      checks in protocol_details.identity, including connected endpoints and the
+      owner record, before treating a bicycle as this profile.
   discovery:
-    methods:
-      - type: "ble_scan"
-        ble:
-          local_name:
-            match: "regex"
-            value: '^(?:SPECIALIZED(?:\s?[A-Z\d]+)?|(?:WSBC)?\d{3,9}[A-Z])(?:\s-\sFind My)?$'
-          manufacturer_data:
-            company_id: 89
-            description: >
-              The local name, Nordic company ID, exact 10-byte payload and TCX2
-              HMI allowlist are ALL required. The variable serial prevents a fixed
-              payload pattern; parse it using protocol_details.identity instead of
-              accepting every Nordic payload. Do not OR in a shared service UUID.
-        verification: "reported"
-        notes: >
-          Public identity documentation supplies the name forms and binary record.
-          The strict TCX2 version allowlist deliberately narrows the public TCX
-          family matcher. A service-only, name-only, wrong-length or unknown-HMI
-          result is not a match.
+    none: >
+      Manual exact-profile selection is required because the shared schema's
+      ordinary ble_scan matcher cannot express and enforce the full conjunction.
+      Do not activate this spec from a name, company ID, masked payload, shared
+      service, or incomplete record. After manual selection, require an accepted
+      local name, Nordic company 0x0059 with exactly 10 payload bytes, a listed
+      TCX2 HMI, both connected request endpoints, and an owner record whose
+      derived hmi_id exactly matches the advertisement.
     identity:
-      stable_keys: ["hmi_hardware", "hmi_serial"]
+      stable_keys: ["hmi_id"]
       display: "local_name"
       notes: >
-        Treat the HMI hardware/serial pair as owner-identifying data. The CLI
-        address is retained as a connection locator, not a stable cross-platform
-        identity or a proof of ownership. Do not publish any of these values.
+        hmi_id is the sole stable key and is exactly
+        hmi_hardware + ':' + hmi_serial. Never fall back to either component or
+        to address. The CLI address remains a connection locator, not identity
+        or proof of ownership. The compound key is not evidence of global
+        uniqueness or hmi_serial collision resistance. Treat all components as
+        owner-identifying data and do not publish them.
     static_ip_required: false
   setup:
     required: true
@@ -123,9 +111,9 @@ device:
         steps:
           - action: "Provide the existing address, hmi_hardware, hmi_serial and exactly one of wrapped_key or a programmatic raw 16-byte key through secret storage; never add a session IV or account token to the durable record."
             actor: "user"
-          - action: "Require the compound advertisement identity and confirm that the export's HMI hardware and decimal serial exactly match the parsed record; use address only to locate the intended bicycle."
+          - action: "After manual exact-profile selection, require the full compound advertisement identity and confirm that the owner record's derived hmi_id exactly matches the advertisement's hmi_id; use address only to locate the intended bicycle and never fall back to either HMI component alone."
             actor: "client"
-            expect: "A listed TCX2 HMI and matching owner record; otherwise stop without writes."
+            expect: "A listed TCX2 HMI and matching compound owner record; otherwise stop without writes."
           - action: "Complete OS-managed authenticated Secure Connections pairing, enumerate the request service and require its notify and write-without-response characteristics."
             actor: "client"
             expect: "The host accepts passkey entry or numeric comparison as applicable and the exact TCX request endpoints are present."
@@ -247,9 +235,13 @@ protocol_details:
     integration: "identify_only"
     generic_commands: false
     generic_entities: false
+    automatic_model_identity: false
+    manual_selection_required: true
     required_handler: "TCX2 compound identity + authenticated pairing + owner-key resolution + revision negotiation + fresh-IV encrypted-session handler"
     supported_status_requires: "A dedicated handler and owner-controlled hardware evidence for strict read-only identification before any later separately reviewed surface."
   identity:
+    automatic_catalogue_matcher: false
+    manual_selection_required: true
     local_name_regex: '^(?:SPECIALIZED(?:\s?[A-Z\d]+)?|(?:WSBC)?\d{3,9}[A-Z])(?:\s-\sFind My)?$'
     company_id: 89
     manufacturer_payload_length: 10
@@ -260,11 +252,19 @@ protocol_details:
       - {offset: 8, length: 1, name: "bike_type", type: "uint8", notes: "Not used to select TCX2 or a retail model."}
       - {offset: 9, length: 1, name: "system_state", type: "uint8", notes: "Advertisement hint only, not a generic telemetry entity."}
     match_requirements:
+      - "The user manually selects this exact profile; no ordinary catalogue advertisement matcher activates it."
       - "The full local name matches local_name_regex."
       - "Company 0x0059 has an exactly 10-byte payload."
       - "The decoded HMI hardware is in exactly one TCX2 allowlist below."
       - "After connection, the request service and both declared characteristics are present."
-      - "The owner export's hmi_hardware and hmi_serial exactly match this advertisement."
+      - "The owner record's derived hmi_id exactly matches this advertisement's hmi_id."
+    hmi_id:
+      format: "hmi_hardware + ':' + hmi_serial"
+      sole_stable_key: true
+      component_fallback: false
+      synthetic_value: "B.4.3:123456789"
+      source_fields_retained_for_refetch: ["hmi_hardware", "hmi_serial"]
+      collision_resistance: "Unknown. This is a compound owner-record key, not evidence of global uniqueness or hmi_serial collision resistance."
     service_uuid_alone_is_identity: false
     incomplete_name_only_records: "reject_for_this_profile"
     tcx2_hmi_hardware:
@@ -277,6 +277,7 @@ protocol_details:
       payload_hex: "15cd5b07423433000101"
       hmi_serial: "123456789"
       hmi_hardware: "B.4.3"
+      hmi_id: "B.4.3:123456789"
   owner_export:
     external_cli: "specialized-turbo fetch-key --json"
     required_identifier_fields: ["address", "hmi_hardware", "hmi_serial"]
@@ -290,12 +291,12 @@ protocol_details:
         source: "external CLI"
         cloud_response_correspondence: "hmiHW"
         durable: true
-        identity_role: "HMI selection and exact advertisement match"
+        identity_role: "Required component of canonical hmi_id and cloud refetch metadata; never a stable key alone"
       hmi_serial:
         source: "external CLI"
         cloud_response_correspondence: "hmiSN"
         durable: true
-        identity_role: "decimal HMI selection and exact advertisement match"
+        identity_role: "Required decimal component of canonical hmi_id and cloud refetch metadata; never a stable key alone"
       wrapped_key:
         source: "external CLI"
         cloud_response_correspondence: "key"

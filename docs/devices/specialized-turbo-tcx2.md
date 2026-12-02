@@ -32,21 +32,25 @@ control surfaces are excluded.
 
 ## Identity
 
-Do not select this profile from a bicycle name, Nordic company ID, or shared
-GATT service alone. In particular,
-`00000001-3731-3032-494d-484f42525554` belongs to the shared TCX family and
-does not distinguish TCX2 from TCX1, TCX3, or TCX4.
+**Manual selection is mandatory.** The spec uses `discovery.none`: ordinary
+catalogue matching can accept a local-name regex alone and cannot express the
+required conjunction. There is no executable name, masked-payload,
+manufacturer-data, or service-UUID advertisement matcher. Do not select this
+profile from a bicycle name, Nordic company ID, or shared GATT service alone.
+In particular, `00000001-3731-3032-494d-484f42525554` belongs to the shared TCX
+family and does not distinguish TCX2 from TCX1, TCX3, or TCX4.
 
-A candidate must satisfy all of these checks:
+After the user manually selects this exact profile, a dedicated handler must
+satisfy all of these checks:
 
-1. Its full local name matches the public Specialized forms: `SPECIALIZED`
+1. The full local name matches the public Specialized forms: `SPECIALIZED`
    with an optional suffix, `WSBC` plus 3–9 digits and a letter, or the same
    serial form without `WSBC`; the public optional Find My suffix is accepted.
 2. Nordic company ID `0x0059` carries an **exactly 10-byte** payload.
 3. The decoded HMI hardware is in the TCX2 allowlist below.
 4. The connected request service exposes both declared endpoints.
-5. The owner export's HMI hardware and decimal serial exactly match the
-   advertisement.
+5. The owner record's derived `hmi_id` exactly matches the advertisement's
+   `hmi_id`. The address is used only to locate the intended bicycle.
 
 | Payload offset | Length | Meaning |
 |---:|---:|---|
@@ -61,9 +65,13 @@ A candidate must satisfy all of these checks:
 | TCU2 | `B.4.3`, `B.4.4`, `A.4.4`, `A.4.5`, `A.4.6` |
 | TCDw2 | `B.3.2`, `B.3.3`, `A.3.3`, `A.3.4`, `A.3.5`, `A.3.6` |
 
-Name-only, wrong-length, unknown-HMI, and service-only results fail closed for
-manual review. The HMI pair is owner-identifying metadata. The BLE address is a
-connection locator, not a stable cross-platform identity or proof of ownership.
+Name-only, service-only, wrong-length, unknown-HMI, missing-endpoint, and
+owner-record mismatch results fail closed. The sole stable identity key is
+**`hmi_id = hmi_hardware + ':' + hmi_serial`**. Never fall back to
+`hmi_hardware`, `hmi_serial`, or the BLE address alone. The original components
+remain necessary for cloud refetch and are owner-identifying metadata. This
+compound key prevents hardware-only selection, but global uniqueness and
+`hmi_serial` collision resistance are **not established**.
 
 ## Owner export and privacy
 
@@ -72,14 +80,16 @@ The external `specialized-turbo fetch-key --json` command emits these fields:
 | External CLI field | Cloud-response correspondence | Purpose |
 |---|---|---|
 | `address` | None asserted; emitted separately by the CLI | Connection locator for the intended bicycle |
-| `hmi_hardware` | `hmiHW` | Select the HMI record and compare it with the advertisement |
-| `hmi_serial` | `hmiSN` | Decimal HMI serial for the same selection/check |
+| `hmi_hardware` | `hmiHW` | Required component of `hmi_id` and cloud refetch metadata |
+| `hmi_serial` | `hmiSN` | Required decimal component of `hmi_id` and cloud refetch metadata |
 | `wrapped_key` | `key` | Original 64-character wrapped per-bike value |
 
 Preserve all three identifiers and the original `wrapped_key` unchanged in an
-owner-controlled secret store. A programmatic client can instead retain the
-derived raw key as 16 bytes or 32 hexadecimal characters; raw key input is not
-claimed as a `fetch-key` output field. Use exactly one key form for a session.
+owner-controlled secret store. Derive `hmi_id` from the two HMI fields and use
+that compound value alone for stable identity. A programmatic client can instead
+retain the derived raw key as 16 bytes or 32 hexadecimal characters; raw key
+input is not claimed as a `fetch-key` output field. Use exactly one key form for
+a session.
 
 The wrapped value decodes to 48 bytes: a 16-byte wrapping IV followed by 32
 bytes whose plaintext is the ASCII hexadecimal form of the raw key. An
@@ -201,9 +211,13 @@ HMI serial, or real BLE address was used for this spec.
 CTR, CRC framing, the synthetic owner wrapper, advertisement parsing, and strict
 rejection cases using only the Python standard library for protocol operations.
 It checks exact spec vectors, wrong-key/wrong-IV rejection, NAK/cleartext
-handling, durable-export exclusions, compound identity, and the absence of
-executable controls. OpenSSL independently generated the expected synthetic
-AES bytes before they were embedded.
+handling, durable-export exclusions, and the absence of executable controls.
+Compound-verification regressions reject name-only, service-only, missing
+endpoints, and owner-record mismatches. A separate regression uses two records
+with the same hardware and different serials to prove they produce different
+`hmi_id` values and cannot be substituted; it does not claim serial collision
+resistance. OpenSSL independently generated the expected synthetic AES bytes
+before they were embedded.
 
 Still needed: owner-authorized read-only hardware validation of the exact HMI
 allowlist and revision flow; live service/cross-version compatibility; key
