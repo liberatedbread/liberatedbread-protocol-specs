@@ -112,6 +112,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Ubiquiti UniFi Device](ubiquiti-unifi-device.md) | UDP 10001 | Complete (identify-only) | None needed | Ubiquiti |
 | [MikroTik RouterOS Device](mikrotik-routeros.md) | MNDP | Complete (identify-only) | None needed | MikroTik |
 | [NETGEAR Orbi RBR20 (2.7.6.6)](netgear-orbi-rbr20.md) | LAN HTTP + HTTPS SOAP | Identify-only (untested) | Existing router + local admin login (reported) | NETGEAR |
+| [Firewalla Gold / Gold Plus / Gold SE / Purple Local Runtime](firewalla-local-runtime.md) | LAN (encrypted HTTP 8833) | Identify-only (untested) | Existing cloud-assisted pairing + six-field owner bundle (medium) | Firewalla |
 | [Synology DiskStation NAS](synology-diskstation.md) | findhostd (UDP 9999) | Identify-only (untested) | None needed | Synology |
 | [IPP Network Printer](ipp-network-printer.md) | mDNS / DNS-SD + IPP | Status only (untested) | None needed | Various (IPP/AirPrint) |
 | [Android Wireless-ADB Device](android-adb-wireless.md) | mDNS / DNS-SD | Identify-only (untested) | None needed | Various (Android 11+) |
