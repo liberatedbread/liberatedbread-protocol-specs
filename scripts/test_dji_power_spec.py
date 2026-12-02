@@ -106,6 +106,9 @@ class DumlStream:
                 del self.buffer[:start]
             if len(self.buffer) < 4:
                 break
+            if self.buffer[2] >> 2 != 1 or self.buffer[3] != crc8(self.buffer[:3]):
+                del self.buffer[0]
+                continue
             length = self.buffer[1] | ((self.buffer[2] & 0x03) << 8)
             if not 13 <= length <= 0x3FF:
                 del self.buffer[0]
@@ -124,17 +127,10 @@ class DumlStream:
 
 
 def normalize_pair_key(value: str) -> bytes:
-    try:
-        key = value.strip().encode("ascii")
-    except UnicodeEncodeError as error:
-        raise ValueError("pair key must be ASCII") from error
-    if len(key) != 32:
-        raise ValueError("pair key must have 32 characters")
-    try:
-        int(key, 16)
-    except ValueError as error:
-        raise ValueError("pair key must be hexadecimal") from error
-    return key.lower()
+    key = value.strip()
+    if re.fullmatch(r"[0-9A-Fa-f]{32}", key) is None:
+        raise ValueError("pair key must be exactly 32 ASCII hexadecimal characters")
+    return key.encode("ascii").lower()
 
 
 class PlaintextAuthenticator:
@@ -302,6 +298,117 @@ def build_charge_limit_set(
     return build_keyed(
         [(0x05, bytes(updated)), (0x06, bytes(reserve)), (0x0E, rules)], timestamp_ms
     )
+
+
+def build_tlv(tag: int, value: bytes) -> bytes:
+    if not 0 <= tag <= 0xFFFF or len(value) > 0xFFFF:
+        raise ValueError("TLV range")
+    return tag.to_bytes(2, "little") + len(value).to_bytes(2, "little") + value
+
+
+def client_declaration_text(value: bytes) -> str:
+    if len(value) != 14:
+        raise ValueError("client declaration total length")
+    declared = int.from_bytes(value[:2], "little")
+    if declared != 12 or len(value) - 2 != declared:
+        raise ValueError("client declaration prefix length")
+    try:
+        text = value[2:].decode("ascii")
+    except UnicodeDecodeError as error:
+        raise ValueError("client declaration is not ASCII") from error
+    if len(text) % 2 or re.fullmatch(r"[0-9A-Fa-f]+", text) is None:
+        raise ValueError("client declaration is not ASCII hexadecimal")
+    bytes.fromhex(text)
+    return text
+
+
+def build_display_timeout_set(current: bytes, field: str, seconds: int) -> bytes:
+    record_info = DETAILS["keyed_config"]["records"][0x0C]
+    if len(current) != 13:
+        raise ValueError("display record length")
+    if field not in record_info["domains"] or seconds not in record_info["domains"][field]:
+        raise ValueError("unsupported timeout option")
+    offsets = {
+        "device_timeout_seconds": 0,
+        "screen_timeout_seconds": 4,
+        "ac_timeout_seconds": 8,
+    }
+    updated = bytearray(current)
+    offset = offsets[field]
+    updated[offset : offset + 4] = seconds.to_bytes(4, "little")
+    rules = bytes.fromhex(
+        DETAILS["keyed_config"]["records"][0x0E]["client_rules_1_7_1_hex"]
+    )
+    return build_keyed([(0x0C, bytes(updated)), (0x0E, rules)], 1000)
+
+
+def parse_charger_value(value: bytes) -> list[dict[str, object]]:
+    rows = []
+    identities = set()
+    for tag, row in parse_tlvs(value):
+        if len(row) < 65:
+            raise ValueError("charger row prefix")
+        identity = row[0], row[1]
+        if identity in identities:
+            raise ValueError("duplicate charger identity")
+        identities.add(identity)
+        rows.append({"tag": tag, "row": row, "tail": row[65:]})
+    return rows
+
+
+def build_charger_set(current: bytes, station_to_car_watts: int) -> bytes:
+    rows = parse_charger_value(current)
+    if len(rows) != 1:
+        raise ValueError("ambiguous charger list")
+    row = bytearray(rows[0]["row"])
+    if (row[0], row[1], row[2]) != (5, 2, 4) or row[3] != 1 or row[4] != 3:
+        raise ValueError("charger identity/mode")
+    maximum = int.from_bytes(row[17:21], "little")
+    minimum = int.from_bytes(row[21:25], "little")
+    if not minimum <= station_to_car_watts <= maximum:
+        raise ValueError("charger power bounds")
+    row[25:29] = station_to_car_watts.to_bytes(4, "little")
+    value = build_tlv(0x000A, bytes(row))
+    rules = bytes.fromhex(DETAILS["keyed_config"]["records"][0x0E]["client_rules_1_6_9_hex"])
+    return build_keyed([(0x0A, value), (0x0E, rules)], 1000)
+
+
+def validate_period_row(row: bytes) -> None:
+    if len(row) != 10:
+        raise ValueError("tariff row length")
+    if row[0] not in (1, 2) or row[1] not in (1, 2):
+        raise ValueError("tariff type/recurrence")
+    mask = int.from_bytes(row[2:6], "little")
+    if row[1] == 2 and not 1 <= mask <= 0x7F:
+        raise ValueError("weekday mask")
+    start = row[6:8]
+    end = row[8:10]
+    if start[0] > 23 or end[0] > 23 or start[1] > 59 or end[1] > 59:
+        raise ValueError("tariff time range")
+    if start == end:
+        raise ValueError("zero-length tariff period")
+
+
+def parse_tariff_value(data: bytes) -> list[dict[str, object]]:
+    periods = []
+    for _tag, row in parse_tlvs(data):
+        validate_period_row(row)
+        periods.append(
+            {
+                "type": "peak" if row[0] == 1 else "off_peak",
+                "recurrence": row[1],
+                "weekday_mask": int.from_bytes(row[2:6], "little"),
+                "start": f"{row[6]:02d}:{row[7]:02d}",
+                "end": f"{row[8]:02d}:{row[9]:02d}",
+            }
+        )
+    return periods
+
+
+def build_tariff_value(rows: list[bytes]) -> bytes:
+    for row in rows:
+        validate_period_row(row)
+    return b"".join(build_tlv(0x0016, row) for row in rows)
 
 
 def parse_tlvs(data: bytes) -> list[tuple[int, bytes]]:
@@ -517,6 +624,9 @@ def test_crc_known_answers_and_exact_auth_start_frame() -> None:
     assert crc16(b"123456789") == answers["crc16_ascii_123456789"] == 0x7109
     header = bytes.fromhex(answers["auth_header_hex"])
     assert crc8(header) == answers["auth_header_crc8"] == 0x66
+    false_large_header = bytes.fromhex(answers["false_large_header_hex"])
+    assert crc8(false_large_header[:3]) == answers["false_large_header_expected_crc8"] == 0xD9
+    assert false_large_header[3] != 0xD9
     start = vector_frame("auth_start_frame_hex")
     assert crc16(start[:-2]) == answers["auth_start_crc16"] == 0x9E73
     expected = encode_frame(0x02, 0xAB, 0x1001, 0x20, 0x6A, b"\x00")
@@ -578,6 +688,18 @@ def test_pair_key_normalization_and_rejection() -> None:
     assert normalize_pair_key("  AB" + "CD" * 15 + "\n") == b"ab" + b"cd" * 15
     for invalid in ("", "ab", "z" * 32, "0" * 31, "0" * 33, "é" * 32):
         with pytest.raises(ValueError):
+            normalize_pair_key(invalid)
+    same_length_non_hex = (
+        "+" + "0" * 31,
+        "-" + "0" * 31,
+        "0x" + "0" * 30,
+        "0X" + "a" * 30,
+        "0" * 15 + "_" + "0" * 16,
+        "0" * 31 + "_",
+    )
+    for invalid in same_length_non_hex:
+        assert len(invalid) == 32
+        with pytest.raises(ValueError, match="32 ASCII hexadecimal"):
             normalize_pair_key(invalid)
 
 
@@ -986,6 +1108,173 @@ def test_readback_is_immediate_then_bounded_to_eight_two_second_retries() -> Non
     assert delays == [2] * 8
 
 
+def test_false_large_header_is_rejected_before_body_and_rescans_fragmented_valid_frame() -> None:
+    answers = VECTORS["crc_known_answers"]
+    false_header = bytes.fromhex(answers["false_large_header_hex"])
+    valid = vector_frame("auth_start_frame_hex")
+    stream = DumlStream()
+    assert stream.feed(false_header[:2]) == []
+    assert stream.feed(false_header[2:] + valid[:3]) == []
+    packets = stream.feed(valid[3:])
+    assert [packet["command"] for packet in packets] == [0x6A]
+    assert packets[0]["sequence"] == 0x1001
+    assert not stream.buffer
+
+
+def test_unsupported_version_is_rejected_from_four_bytes_before_large_body() -> None:
+    prefix = bytes.fromhex("55ff0b")
+    false_header = prefix + bytes((crc8(prefix),))
+    valid = vector_frame("auth_start_frame_hex")
+    stream = DumlStream()
+    assert stream.feed(false_header[:3]) == []
+    packets = stream.feed(false_header[3:] + valid)
+    assert [packet["command"] for packet in packets] == [0x6A]
+    assert not stream.buffer
+
+
+def test_client_declarations_require_prefix_length_and_ascii_hex() -> None:
+    records = DETAILS["keyed_config"]["records"][0x0E]
+    assert client_declaration_text(bytes.fromhex(records["client_rules_1_6_9_hex"])) == "1e00efffff3f"
+    assert client_declaration_text(bytes.fromhex(records["client_rules_1_7_1_hex"])) == "1f00efffff7f"
+    malformed = [
+        bytes.fromhex("0c003166303065666666663766"),
+        b"\x0b\x00" + b"1f00efffff7f",
+        b"\x0c\x00" + b"1f00efffff7g",
+        b"\x0c\x00" + b"1f00efffff7",
+        b"\x0c\x00" + b"1f00efffff7\xff",
+    ]
+    for value in malformed:
+        with pytest.raises(ValueError):
+            client_declaration_text(value)
+
+
+def test_display_timeout_171_set_vector_and_discrete_domains() -> None:
+    current = b"".join(
+        value.to_bytes(4, "little") for value in (1800, 60, 43200)
+    ) + b"\x01"
+    payload = build_display_timeout_set(current, "screen_timeout_seconds", 300)
+    raw = encode_frame(2, 0xAB, 0x1007, 0x20, 0x63, payload)
+    assert raw == vector_frame("display_timeout_set_frame_hex")
+    records = parse_keyed_payload(payload)
+    assert records[0x0C] == b"".join(
+        value.to_bytes(4, "little") for value in (1800, 300, 43200)
+    ) + b"\x01"
+    assert client_declaration_text(records[0x0E]) == "1f00efffff7f"
+    domains = DETAILS["keyed_config"]["records"][0x0C]["domains"]
+    assert domains == {
+        "device_timeout_seconds": [0, 1800, 3600, 10800, 18000, 43200],
+        "screen_timeout_seconds": [0, 10, 30, 60, 300, 1800],
+        "ac_timeout_seconds": [0, 1800, 3600, 10800, 18000, 43200],
+    }
+    for field, value in (
+        ("device_timeout_seconds", 10),
+        ("screen_timeout_seconds", 3600),
+        ("ac_timeout_seconds", 300),
+        ("unknown", 0),
+    ):
+        with pytest.raises(ValueError, match="unsupported timeout"):
+            build_display_timeout_set(current, field, value)
+    with pytest.raises(ValueError, match="record length"):
+        build_display_timeout_set(current[:-1], "screen_timeout_seconds", 300)
+
+
+def test_charger_get_set_vectors_use_nested_tags_and_preserve_tail() -> None:
+    get_packet = decode_frame(vector_frame("charger_get_response_frame_hex"))
+    status, records = parse_get_response(get_packet["payload"])
+    assert status == 0
+    current = records[0x0A]
+    (reported,) = parse_charger_value(current)
+    assert reported["tag"] == 0x100A
+    assert reported["tail"] == b"\xaa\xbb\xcc"
+    original_row = reported["row"]
+    assert len(original_row) == 68
+    assert int.from_bytes(original_row[25:29], "little") == 800
+
+    payload = build_charger_set(current, 1000)
+    raw = encode_frame(2, 0xAB, 0x1009, 0x20, 0x63, payload)
+    assert raw == vector_frame("charger_set_frame_hex")
+    updated_records = parse_keyed_payload(payload)
+    (updated,) = parse_charger_value(updated_records[0x0A])
+    assert updated["tag"] == 0x000A
+    assert updated["tail"] == reported["tail"] == b"\xaa\xbb\xcc"
+    updated_row = updated["row"]
+    assert int.from_bytes(updated_row[25:29], "little") == 1000
+    assert updated_row[:25] == original_row[:25]
+    assert updated_row[29:] == original_row[29:]
+    assert client_declaration_text(updated_records[0x0E]) == "1e00efffff3f"
+
+
+def test_charger_nested_lengths_identities_and_bounds_are_strict() -> None:
+    current = parse_keyed_payload(
+        decode_frame(vector_frame("charger_get_response_frame_hex"))["payload"]
+    )[0x0A]
+    for malformed in (current[:-1], current + b"\x00", build_tlv(0x100A, bytes(64))):
+        with pytest.raises(ValueError):
+            parse_charger_value(malformed)
+    with pytest.raises(ValueError, match="duplicate charger"):
+        parse_charger_value(current + current)
+    for watts in (99, 1801):
+        with pytest.raises(ValueError, match="bounds"):
+            build_charger_set(current, watts)
+
+
+def test_tariff_set_vector_and_overnight_period() -> None:
+    value = bytes.fromhex(VECTORS["tariff_periods_value_hex"])
+    periods = parse_tariff_value(value)
+    assert periods == [
+        {
+            "type": "peak",
+            "recurrence": 2,
+            "weekday_mask": 0x1F,
+            "start": "07:00",
+            "end": "11:30",
+        },
+        {
+            "type": "off_peak",
+            "recurrence": 1,
+            "weekday_mask": 0x7F,
+            "start": "23:00",
+            "end": "06:00",
+        },
+    ]
+    rows = [row for _tag, row in parse_tlvs(value)]
+    assert build_tariff_value(rows) == value
+    payload = build_keyed(
+        [
+            (0x16, build_tariff_value(rows)),
+            (
+                0x0E,
+                bytes.fromhex(
+                    DETAILS["keyed_config"]["records"][0x0E]["client_rules_1_6_9_hex"]
+                ),
+            ),
+        ],
+        1000,
+    )
+    raw = encode_frame(2, 0xAB, 0x100A, 0x20, 0x63, payload)
+    assert raw == vector_frame("tariff_set_frame_hex")
+
+
+def test_tariff_rejects_invalid_times_and_zero_length_inbound_and_outgoing() -> None:
+    valid = parse_tlvs(bytes.fromhex(VECTORS["tariff_periods_value_hex"]))[0][1]
+    mutations = []
+    for offset, value in ((6, 24), (7, 60), (8, 24), (9, 60)):
+        row = bytearray(valid)
+        row[offset] = value
+        mutations.append(bytes(row))
+    equal = bytearray(valid)
+    equal[8:10] = equal[6:8]
+    mutations.append(bytes(equal))
+    mutations.append(valid[:6] + b"\x00\x00\x00\x00")
+    for row in mutations:
+        with pytest.raises(ValueError):
+            validate_period_row(row)
+        with pytest.raises(ValueError):
+            parse_tariff_value(build_tlv(0x0016, row))
+        with pytest.raises(ValueError):
+            build_tariff_value([row])
+
+
 def test_report_rejects_partial_nested_records() -> None:
     payload = bytes.fromhex(VECTORS["battery_report_payload_hex"])
     for malformed in (payload[:-1], payload + b"\x00", payload[:20] + b"\x30\x20\xff\x00"):
@@ -1130,10 +1419,16 @@ def test_manual_links_are_model_specific_vendor_pdfs() -> None:
 
 def test_evidence_boundary_and_fixture_provenance_are_explicit() -> None:
     evidence = SPEC["evidence"]
-    assert "RESEARCH.md was absent" in evidence["evidence_boundary"]
-    assert "incomplete libapp" in evidence["evidence_boundary"]
+    assert "RESEARCH.md" in evidence["evidence_boundary"]
+    assert "protocol-verification.log" in evidence["evidence_boundary"]
+    assert "DJI Home 1.7.5" in evidence["evidence_boundary"]
+    assert "did not exist" not in evidence["evidence_boundary"]
+    assert "was absent" not in evidence["evidence_boundary"]
     assert "108 tests" in evidence["public_implementation"]
+    assert "102" in evidence["evidence_boundary"]
     assert "Entirely synthetic" in VECTORS["provenance"]
     assert "No captured private payload" in VECTORS["provenance"]
     assert SPEC["device"]["testing"]["status"] == "untested"
     assert ORIGINAL["device"]["testing"]["status"] == "untested"
+    for path in (SPEC_PATH, ORIGINAL_PATH, ROOT / "docs" / "devices" / "dji-power-ble.md"):
+        assert "/home/" not in path.read_text(encoding="utf-8")

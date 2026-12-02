@@ -121,11 +121,15 @@ respectively (client policy, not firmware constants).
 ### Fragmentation and resynchronization
 
 Notifications can split at any byte and can contain noise, a partial frame or
-several frames. Buffer across callbacks. Scan for `0x55`, retain a partial
-four-byte header, then wait for the declared length. Verify exact length and
-both CRCs before exposing a command. On an invalid candidate, delete only its
-first byte and rescan so a valid inner/later frame survives; on success remove
-exactly that frame. Clear the stream on reconnect.
+several frames. Buffer across callbacks. Scan for `0x55` and retain a partial
+header. **As soon as four header bytes exist**, require version 1 and validate
+CRC8 before waiting for the declared body. A false header such as
+`55 ff 07 00` (declares 1023 bytes but has CRC8 `00`, expected `d9`) must not
+stall a valid following frame: delete only the false `0x55` and rescan one byte
+at a time. With a valid header, check the 10-bit length, wait for the complete
+candidate, and verify exact length and both CRCs before exposing a command.
+On any later invalid candidate, likewise delete only its first `0x55`; on
+success remove exactly that frame. Clear the stream on reconnect.
 
 ## Authentication
 
@@ -174,16 +178,32 @@ overall and 8 seconds per request.
 
 Snapshots and SETs share a 16-byte header: zero slot `uint16`, marker `0x0010`,
 Unix milliseconds `uint64` LE, four zero bytes. Each record is
-`key:u8 | 0x10 | length:u16 LE | value`. Require exact bounds and no trailing
-partial record. Preserve omitted state, but invalidate capabilities when an
-explicit record is malformed. In particular, Power 1000 V2 can omit rules key
-`0x0E` from every GET and supply it only in `0x62` pushes; that omission does
-not erase the last valid rules.
+`key:u8 | 0x10 | length:u16 LE | value`. Require exact bounds, reject duplicate
+key IDs as ambiguous, and reject trailing partial records. Preserve omitted
+state, but invalidate capabilities when an explicit record is malformed. In
+particular, Power 1000 V2 can omit rules key `0x0E` from every GET and supply
+it only in `0x62` pushes; that omission does not erase the last valid rules.
 
 For a non-response `0x62` addressed to the app with `attributes & 0x60`
 nonzero, acknowledge with payload `01`, reversed addresses, the same sequence,
 version and command, and plaintext response attributes `0x80`. This report ACK
 is independent of SET confirmation.
+
+Nested lists use `tag:u16 LE | length:u16 LE | value`; every length must fit
+its immediate parent and each container must be consumed exactly, with no
+trailing bytes. Vehicle-charger SETs use child tag `0x000A` inside outer key
+`0x0A`, while readback child tags may differ. Rows can exceed 65 bytes and all
+extension tails are preserved. The independent sanitized GET/SET vector uses
+read tag `0x100A`, write tag `0x000A`, and an unchanged three-byte tail.
+
+Client declarations have a 12-byte length prefix followed by exactly 12 ASCII
+hex characters: `1e00efffff3f` for 1.6.9 and `1f00efffff7f` for 1.7.1. Validate
+the prefix, total length and ASCII hex before use. Display/device/AC timeout
+options are discrete: device and AC allow `0, 1800, 3600, 10800, 18000, 43200`
+seconds; screen allows `0, 10, 30, 60, 300, 1800`. Arbitrary `u32` alternatives
+are rejected. Tariff rows require hours `0..23`, minutes `0..59`, and different
+start/end times in both read and write paths; overnight and week-boundary
+periods remain valid.
 
 ### Write lifecycle and safety
 
@@ -224,6 +244,8 @@ fixtures.
 ## Read-only telemetry
 
 `0x61` uses the shared header and nested `tag:u16 | length:u16 | value` trees.
+Every nested length must fit its parent and every parent must be consumed
+exactly; truncated children, partial headers and trailing bytes are rejected.
 Tag `0x3020` carries aggregate and primary percentage (hundredths), duration in
 minutes, time type, optional signed temperature (hundredths °C with validity
 status), and primary charge direction. Tag `0x3030` carries total input/output
@@ -243,15 +265,20 @@ diagnostics.
 
 ## Evidence and validation
 
-Evidence is the pinned public implementation and its deterministic tests, not a
-nonexistent research `RESEARCH.md` or incomplete vendor-library strings. The
-public focused DUML/GATT suite passed **108/108** in the research environment.
-That and the independent standard-library tests in
-`scripts/test_dji_power_spec.py` are offline checks, not hardware verification.
-The independent tests use invented pair keys, challenges, timestamps,
-accessory metadata and measurements to check exact CRC/frame vectors, every
-split point and arbitrary chunking, noise/corruption recovery, authentication
-success/retry/failure, keyed preservation/readback and sanitized reports.
+Evidence is the pinned public implementation and its deterministic tests, now
+corroborated by the retained `RESEARCH.md` and `protocol-verification.log`.
+Those report the same source revision, exact offline frame/CRC checks and 102
+`test_duml` checks. The public focused DUML/GATT suite passed **108/108** (102
+DUML plus six GATT-layout tests). DJI Home 1.7.5 strings confirm continuing
+code surfaces, not unchanged byte-level serializers or model behavior. No
+incomplete string reconstruction is used as protocol evidence.
+
+The independent standard-library tests in `scripts/test_dji_power_spec.py` are
+offline checks, not hardware verification. They use invented pair keys,
+challenges, timestamps, accessory metadata and measurements to check exact
+CRC/frame vectors, every split point and arbitrary chunking, early-header
+noise/corruption recovery, authentication success/retry/failure, keyed
+preservation/readback and sanitized reports.
 
 The upstream marks Power 2000, Power 1000 V2 and Power 1000 Mini as
 hardware-tested; this project did not repeat those tests. Auro is explicitly

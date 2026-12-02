@@ -65,10 +65,12 @@ device:
     notes: >
       Facts come from the retained public implementation, its protocol and
       architecture notes, accessory-control documentation and deterministic
-      tests. The research tree's top-level RESEARCH.md did not exist; partial
-      vendor-library strings were not used as evidence. Open-source filenames
-      are cited for attribution only. No vendor fixed transport key material is
-      reproduced in this spec or its sibling.
+      tests. The retained RESEARCH.md and protocol-verification.log corroborate
+      the same pinned source and offline vectors, including 102 test_duml
+      checks. DJI Home 1.7.5 strings confirm code surfaces, not current byte
+      offsets or model behavior; no incomplete string reconstruction is used.
+      Open-source filenames are cited for attribution only. No vendor fixed
+      transport key material is reproduced in this spec or its sibling.
   safety_advisory:
     severity: "warning"
     summary: "Output and energy-management writes can remove or restore mains/DC power, change vehicle charging, or schedule grid import/export. Keep the station and connected loads attended."
@@ -363,9 +365,10 @@ protocol_details:
       description: "Notifications are a byte stream and may split at any byte or contain several frames/noise."
       algorithm:
         - "Append each notification to a persistent per-connection buffer. Find 0x55; discard bytes before it, or clear the buffer if none exists. Retain a short partial header."
-        - "With at least four bytes, compute declared length = byte1 | ((byte2 & 0x03) << 8). If it is below 13 or above 1023, delete only the first byte and rescan."
-        - "Wait for the complete declared length. Decode start, exact length, CRC8 and CRC16 before exposing any command or payload."
-        - "On any invalid candidate, delete only its first 0x55 byte and rescan so a valid inner/later frame survives. On success delete exactly that frame and emit it, then continue with remaining bytes."
+        - "As soon as four header bytes exist, require version 1 (byte2 >> 2) and validate CRC8 over bytes 0..2 against byte3 BEFORE waiting for the declared body. On either failure delete only the false 0x55 and rescan from the next byte; a large declared length must never hold a valid later frame hostage."
+        - "With a valid header, compute declared length = byte1 | ((byte2 & 0x03) << 8). If it is below 13 or above 1023, delete only the false 0x55 and rescan."
+        - "Wait for the complete declared length. Recheck exact length, CRC8, supported version and CRC16 before exposing any command or payload."
+        - "On any later invalid candidate, delete only its first 0x55 byte and rescan so a valid inner/later frame survives. On success delete exactly that frame and emit it, then continue with remaining bytes."
         - "Clear the buffer on a new connection. Never treat notification callback boundaries as frame boundaries or publish a partial frame."
   authentication:
     credential: "Exactly 32 ASCII hexadecimal characters supplied by the owner. Trim surrounding whitespace, validate ASCII hex, normalize to lowercase ASCII, and transmit those 32 ASCII characters (not 16 decoded bytes), followed by NUL."
@@ -397,7 +400,7 @@ protocol_details:
         - {offset: 4, length: 8, name: "unix_timestamp_ms", type: "uint64", endianness: "little"}
         - {offset: 12, length: 4, name: "zero_padding", type: "bytes", value: "00 00 00 00"}
       note: "Check this header before looking for a GET response's status+header marker; timestamp bytes can themselves contain 10 00."
-    record: "key:u8 || marker:u8=0x10 || length:u16 LE || value[length]. Require exact bounds and no trailing partial record. Preserve unknown values privately without naming their semantics."
+    record: "key:u8 || marker:u8=0x10 || length:u16 LE || value[length]. Require exact bounds and no trailing partial record. Reject duplicate top-level key IDs as ambiguous rather than letting a later value silently replace an earlier one. Preserve unknown values privately without naming their semantics."
     get:
       request: "operation 00 followed by (key | 0x1000) as uint16 LE for each requested key. Thus one charge-limit GET is 00 05 10; initial keys 00,02,05,06,0c,0d,0e,15 produce 00 00 10 02 10 05 10 06 10 0c 10 0d 10 0e 10 15 10."
       response: "status:u32 LE || shared_header || records. Status 0 success and 2 unsupported keys missing are complete; 1 over and 3 over+missing trigger bounded individual-key fallback, not publication as a complete snapshot."
@@ -446,6 +449,7 @@ protocol_details:
         validation: "Preserve availability, switch and every tail byte. Direct level edits require availability=1 and fresh 0x05 bounds: discharge+5 through recharge. Do not create an absent record."
       0x0a:
         name: "car_charger_configuration"
+        container: "The keyed value is a sequence of nested tag:u16 LE | length:u16 LE | value records. SET uses child tag 0x000a inside outer keyed property 0x0a; GET/readback child tags may differ and are interpreted by the enclosing property schema. Every child length must fit its parent and every container must be consumed exactly with no trailing/partial bytes. Rows may exceed the 65-byte prefix; preserve every extension/tail byte on writes."
         row_prefix_length: 65
         row_fields:
           - {offset: 0, length: 1, name: "interface_type", values: {5: "SDC", 6: "SDC Lite"}}
@@ -472,6 +476,11 @@ protocol_details:
           - {offset: 8, length: 4, name: "ac_timeout_seconds", type: "uint32", endianness: "little", unit: "s", zero_means: "never"}
           - {offset: 12, length: 1, name: "temperature_unit", type: "uint8", notes: "Preserve exactly; no enum inferred."}
         writes: "Power 1000 V2 only. Replace one selected timeout in a fresh exact 13-byte record, preserve the other two and unit byte. AC timeout is consequential and attended."
+        domains:
+          device_timeout_seconds: [0, 1800, 3600, 10800, 18000, 43200]
+          screen_timeout_seconds: [0, 10, 30, 60, 300, 1800]
+          ac_timeout_seconds: [0, 1800, 3600, 10800, 18000, 43200]
+        domain_rule: "Only these discrete source-supported options may be written; arbitrary u32 values outside the selected field's set are rejected, not presented as verified alternatives. Zero means Never."
       0x0d:
         name: "power_switch_rows"
         container: "Nested tag:u16 LE, length:u16 LE, value rows of at least three bytes. SET uses child tag 0x000d inside outer key 0x0d; readback child tags can differ."
@@ -483,7 +492,8 @@ protocol_details:
         station_record: "u16 LE text length followed by ASCII hex, optionally NUL-terminated. Decoded bytes contain u16 LE rule count then a little-endian mask; rule n is set only when n < count and mask bit n is 1. Text shorter than four characters means no rules."
         rules_push_exception: "Power 1000 V2 can omit this key from every GET and provide it in periodic 0x62 pushes. A complete reply without it preserves the last valid rules; malformed/failed explicit rules make them unknown."
         client_rules_1_6_9_hex: "0c00316530306566666666663366"
-        client_rules_1_7_1_hex: "0c003166303065666666663766"
+        client_rules_1_7_1_hex: "0c00316630306566666666663766"
+        client_declaration_validation: "For each declaration, the initial u16 LE value 0x000c declares exactly 12 following bytes. Require total length 14, decode those 12 bytes as ASCII, and require even-length full-match ASCII hex: 1e00efffff3f for 1.6.9 and 1f00efffff7f for 1.7.1. Reject prefix-length mismatch, odd-length text, non-ASCII or non-hex content before constructing a SET."
         client_declaration_note: "These length-prefixed ASCII client declarations are protocol constants, not station rules. Use 1.6.9 for port/charger/limit/reserve/eco/schedule/recharge-speed SET and 1.7.1 for display timeout and type-1 cable SET. Do not substitute one for the station capability mask."
         meaningful_rules: {0: "auto charger layout", 5: "Energy Saver page", 6: "grid-tied section", 8: "recharge speed", 11: "SDC/USB switches", 17: "Auto Resume", 21: "full-list port SET"}
       0x15:
@@ -494,7 +504,7 @@ protocol_details:
         name: "electricity_price_periods"
         container: "Read nested rows under outer key 0x1016 regardless of child tag; SET uses child tag 0x0016. Each row is exactly ten bytes."
         row: "type:u8 (1 peak, 2 off-peak), recurrence:u8 (1 daily, 2 weekday mask), weekday_mask:u32 LE (bits Mon..Sun), start_hour:u8, start_minute:u8, end_hour:u8, end_minute:u8. Daily ignores the mask; masked form requires 1..0x7f."
-        validation: "Times use station timezone. End earlier than start crosses midnight/week boundary. Reads may preserve valid overlaps; outgoing edits reject overlaps and allow at most eight rows per tariff type. Keep an edit snapshot for conflict detection. Do not clear the final period while scheduled or grid operation is active."
+        validation: "For BOTH inbound and outgoing rows require hour 0..23 and minute 0..59 for both start and end, and require start != end (zero-length periods are invalid). Times use station timezone. End earlier than start crosses midnight/week boundary. Reads may preserve otherwise-valid overlaps; outgoing edits reject overlaps and allow at most eight rows per tariff type. Keep an edit snapshot for conflict detection. Do not clear the final period while scheduled or grid operation is active."
       0x18:
         name: "energy_saver_eco_mode"
         minimum_length: 86
@@ -519,7 +529,7 @@ protocol_details:
         validation: "Offer only with station rule 8, at least two unique nonzero speeds and exactly one selected. SET preserves all tags/index/other bytes, changes only switch bytes, and uses fresh readback. Mini's reported example is 500 W and 1000 W, not a universal list."
     private_and_unknown_records: "Do not export raw 0x01 expansion, 0x03 parallel, 0x04 accessory, station 0x0e, unknown or identifier-bearing records. No expansion serial, cell-level BMS or unrecognized keyed semantics are published in this profile."
   telemetry_report:
-    container: "0x61 starts with the shared 16-byte header then nested tag:u16 LE, length:u16 LE, value records. Bare TLV trees are accepted only by offline capture tools, not as proof of a live frame."
+    container: "0x61 starts with the shared 16-byte header then nested tag:u16 LE, length:u16 LE, value records. At EVERY nesting level each child's declared length must fit its immediate parent and the parent must be consumed exactly: reject truncated children, trailing partial headers and trailing bytes rather than silently ignoring them. Bare TLV trees are accepted only by offline capture tools, not as proof of a live frame."
     battery_0x3020:
       minimum_core_length: 9
       fields:
@@ -599,7 +609,7 @@ protocol_details:
         attended: true
         generic_binding: false
         advanced_reason: "Device/screen timeouts change availability; AC timeout can remove mains power from connected loads. Restore the previous timeout and use the physical AC control if needed."
-        policy: "Change one exact 13-byte fresh record field, preserve the other timeouts and temperature unit, use the 1.7.1 declaration and require matching 0x0c readback."
+        policy: "Change one exact 13-byte fresh record field to one of keyed_config.records[0x0c].domains for that field, preserve the other timeouts and temperature unit, use the validated 1.7.1 declaration and require matching 0x0c readback. Reject arbitrary u32 alternatives."
       set_recharge_speed:
         command: 0x63
         keys: [0x1e, 0x0e]
@@ -646,6 +656,11 @@ protocol_details:
     config_get_response_frame_hex: "5559047fab020510805a600000000000001000e80300000000000000000000051018005f00000028000000550000003c00000005000000190000000c100d000000000008070000c0a8000001151002005cfe0210010001e228"
     set_ack_frame_hex: "55350468ab020610805a6300001000e80300000000000000000000051004000000000006100400000000000e100400000000004944"
     charge_limit_set_payload_hex: "00001000e80300000000000000000000051018005f00000028000000500000003c000000050000001e0000000610060001012300ffee0e100e000c00316530306566666666663366"
+    display_timeout_set_frame_hex: "5540042102ab0710205a6300001000e803000000000000000000000c100d00080700002c010000c0a80000010e100e000c00316630306566666666663766d049"
+    charger_get_response_frame_hex: "556d0469ab020810805a600000000000001000e803000000000000000000000a1048000a1044000502040103e8030000320000009001000008070000640000002003000060090000e8030000b004000060090000e80300007805000060090000e803000040060000aabbcc37fc"
+    charger_set_frame_hex: "557b042f02ab0910205a6300001000e803000000000000000000000a1048000a0044000502040103e803000032000000900100000807000064000000e803000060090000e8030000b004000060090000e80300007805000060090000e803000040060000aabbcc0e100e000c0031653030656666666666336650e7"
+    tariff_periods_value_hex: "16000a0001021f00000007000b1e16000a0002017f00000017000600"
+    tariff_set_frame_hex: "554f043902ab0a10205a6300001000e8030000000000000000000016101c0016000a0001021f00000007000b1e16000a0002017f000000170006000e100e000c00316530306566666666663366cbb7"
     battery_report_frame_hex: "55b804ceab020020005a6100001000d0070000000000000000000020300d006a18780002d4177300ce09010230308600a500520031307e00323011000133300c00343008000101018800000000323011000233300c00343008000102011300000000323011000333300c0034300800010401080000000032303b00043330360034303200010501000052000038302600494e56454e5445442d4143434553533004393011003a300d000100002b0000000000ac0f0000647a"
     battery_report_payload_hex: "00001000d0070000000000000000000020300d006a18780002d4177300ce09010230308600a500520031307e00323011000133300c00343008000101018800000000323011000233300c00343008000102011300000000323011000333300c0034300800010401080000000032303b00043330360034303200010501000052000038302600494e56454e5445442d4143434553533004393011003a300d000100002b0000000000ac0f0000"
     crc_known_answers:
@@ -656,6 +671,8 @@ protocol_details:
       auth_header_hex: "550e04"
       auth_header_crc8: 0x66
       auth_start_crc16: 0x9e73
+      false_large_header_hex: "55 ff 07 00"
+      false_large_header_expected_crc8: 0xd9
     decoded_config:
       recharge: {maximum: 95, minimum: 40, current: 85}
       discharge: {maximum: 60, minimum: 5, current: 25}
@@ -779,13 +796,16 @@ evidence:
     substitute for them. Its focused tests.test_duml and tests.test_gatt_layout
     passed 108 tests in this research environment.
   evidence_boundary: >
-    /home/claude/research/dji-power-2000/RESEARCH.md was absent during this
-    pass. No incomplete libapp string reconstruction was relied on. No owner
-    capture or credential was read for this spec, and no hardware was driven.
-    Upstream hardware labels remain attributed reports. In particular the Auro
-    profile is explicitly untested upstream, and the original Power 1000
-    protocol note says physical validation of its encrypted implementation is
-    pending despite a broader README support label.
+    The retained RESEARCH.md and protocol-verification.log corroborate the
+    pinned source, exact offline frame/CRC behavior and 102 test_duml checks;
+    the six GATT-layout tests bring the focused total to 108. DJI Home 1.7.5
+    strings confirm continuing code surfaces but do not establish unchanged
+    byte offsets or model behavior, so no incomplete string reconstruction is
+    relied on. No owner capture or credential was read and no hardware was
+    driven. Upstream hardware labels remain attributed reports. In particular
+    the Auro profile is explicitly untested upstream, and the original Power
+    1000 protocol note says physical validation of its encrypted implementation
+    is pending despite a broader README support label.
   documentation_review: >
     DJI-hosted Power 2000 v1.2, Power 1000 V2 v1.0 and Power 1000 Mini v1.00
     English PDFs resolved and were content-checked for the exact models on
