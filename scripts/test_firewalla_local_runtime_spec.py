@@ -318,7 +318,7 @@ def test_http_412_is_one_attempt_not_ready_without_decrypt_or_key_fallback():
     assert decrypt_calls == 0
     behavior = RUNTIME["response_contract"]["http_statuses"][412]
     assert behavior["classification"] == "temporary_local_runtime_not_ready"
-    assert behavior["maximum_posts_in_send_path"] == 1
+    assert behavior["maximum_additional_posts_after_412"] == 0
     assert behavior["direct_key_fallback"] is False
 
 
@@ -336,6 +336,29 @@ def test_http_401_retries_once_then_stops():
     with pytest.raises(RuntimeAuthorizationError):
         run_simulated_runtime(post, decrypt_response)
     assert posts == 2
+
+
+def test_http_401_then_412_stops_after_two_posts_without_decryption():
+    responses = iter([(401, "{}"), (412, '{"error":{}}')])
+    posts = 0
+    decrypt_calls = 0
+
+    def post() -> tuple[int, str]:
+        nonlocal posts
+        posts += 1
+        if posts > 2:
+            raise AssertionError("412 must not trigger a third POST")
+        return next(responses)
+
+    def decrypt_response(message: str) -> bytes:
+        nonlocal decrypt_calls
+        decrypt_calls += 1
+        return decrypt(message, VECTORS["key_material"])
+
+    with pytest.raises(RuntimeNotReadyError):
+        run_simulated_runtime(post, decrypt_response)
+    assert posts == 2
+    assert decrypt_calls == 0
 
 
 def test_simulated_success_uses_the_response_known_answer():
@@ -359,6 +382,10 @@ def test_durable_bundle_is_exactly_six_fields_and_excludes_private_key():
     assert OWNER_BUNDLE["durable_fields"] == DURABLE_FIELDS
     assert OWNER_BUNDLE["redaction"]["keys"] == DURABLE_FIELDS
     assert set(OWNER_BUNDLE["field_roles"]) == set(DURABLE_FIELDS)
+    license_role = OWNER_BUNDLE["field_roles"]["license"]
+    assert "Raw QR/box-license UUID retained unchanged" in license_role
+    assert "stable box identity and reauthentication" in license_role
+    assert "explicitly not the full cloud-issued license object" in license_role
     assert set(OWNER_BUNDLE["excluded_fields"]) == {
         "provisioning_rsa_private_key",
         "qr_rendezvous_data",

@@ -62,7 +62,7 @@ Preserve exactly these six values in encrypted owner storage:
 | `gid` | Group identifier in the URL path | Redact |
 | `eid` | Authorized client identity in `appInfo` | Redact |
 | `aid` | Durable account/provisioning context; not sent by this runtime envelope | Redact |
-| `license` | Durable issued-license context; not sent by this runtime envelope | Redact |
+| `license` | Raw QR/box-license UUID retained unchanged for stable box identity and reauthentication; explicitly not the full cloud-issued license object; not sent by this runtime envelope | Redact |
 | `symmetric_key` | Selected AES key material | Redact |
 
 All six fields, including `host` and the identifiers, must be redacted by name
@@ -211,8 +211,10 @@ requires `data` to be an object but assigns no telemetry entities to it.
 
 - **401:** retry the identical outer payload once. A second 401 is an
   authorization error; do not loop or change keys.
-- **412:** classify it as temporary local-runtime-not-ready and stop this send
-  attempt. Do not decrypt the error body, immediately retry, or switch from a
+- **412:** classify it as temporary local-runtime-not-ready and stop without
+  any additional POST after the 412. An initial 412 therefore ends after one
+  POST; a 401 followed by a 412 uses the documented retry and ends after two
+  total POSTs, with no third POST and no decryption. Do not switch from a
   selected rotation key to the direct key. The retained test describes a new
   pairing not yet accepted; upstream investigation also found wrong key
   selection can cause 412. Persistent failure requires bundle/provisioning
