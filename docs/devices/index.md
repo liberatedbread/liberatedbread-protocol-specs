@@ -352,6 +352,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Fitbit Aria Air FB203 H01/A16](fitbit-aria-air-fb203.md) | BLE (vendor AES-CCM indication) | Identify-only (capture-backed; untested here) | Existing/fresh per-scale key + strict revision checks + dedicated authenticated-indication handler | Fitbit |
 | [Oura Ring Gen3 and Ring 4](oura-ring.md) | BLE GATT (owner-key auth/history) | Identify-only (untested) | Existing owner key + BLE bond; dedicated authenticated sync handler | Oura Health Oy |
 | [Nura Nuraphone (original over-ear)](nura-nuraphone.md) | Bluetooth Classic RFCOMM/SPP | Identify-only (untested) | Existing 16-byte key + Classic bond; dedicated encrypted-session handler | Nura Operations Pty Ltd |
+| [Nest Learning Thermostat Gen 2 (NoLongerEvil v7 host server)](nest-learning-thermostat-gen2-nolongerevil.md) | WiFi (thermostat-initiated HTTP/JSON v7) | Identify-only (untested; read-only host profile) | Existing NLE network-layer modification + physical entry-key claim (reported) | Nest Labs (unsupported legacy generation) |
 
 ## Not everything here was liberated
 
