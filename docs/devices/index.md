@@ -257,6 +257,7 @@ spec's `device.setup` block; the patterns are explained in
 | [AB Shutter 3 and generic Bluetooth HID shutter remotes](ab-shutter-3.md) | Bluetooth Classic | Spec Available (untested) | bt_classic_pairing (medium) | Various OEMs |
 | [Acaia Coffee Scales (Pearl / Lunar / Pyxis)](acaia-coffee-scale.md) | BLE | Spec Available (untested) | ble_direct (medium) | Acaia |
 | [AC Infinity UIS Controller (BLE)](acinfinity-uis-controller.md) | BLE | Spec Available (untested) | ble_direct (medium) | AC Infinity Inc. |
+| [QuietCool Smart Attic Fan Controller (V1/V2 BLE)](quietcool-smart-attic-fan.md) | BLE (JSON, V1/V2) | Identify-only (untested; fragmented-JSON/login handler required) | Existing PhoneID or application Pair mode (medium) | QuietCool (active) |
 | [Anker soundcore Earbuds, Headphones and Speakers](anker-soundcore.md) | Bluetooth Classic | Spec Available (untested) | bt_classic_pairing (medium) | Anker Innovations Limited |
 | [Apple AirPods Pro 3 (Classic AAP)](apple-airpods-pro-3-aap.md) | Bluetooth Classic L2CAP | Spec Available (untested; identify-only) | Existing Android bond; front-case double-tap (medium) | Apple |
 | [Anova Precision Cooker (original)](anova-precision-cooker.md) | BLE | Spec Available (untested) | ble_direct (medium) | Anova Applied Electronics |
