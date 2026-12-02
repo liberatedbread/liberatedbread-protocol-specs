@@ -12,11 +12,14 @@ receiver**: a phone, computer, router or NAS listens on TCP 59278. This is not
 an outbound camera API and exposes no shutter, delete, format or firmware
 command.
 
-A card must already know its Wi-Fi/receiver configuration or have working
-direct mode. Historical first-party X2 activation called the retired vendor
-registration service, so this guide does **not** promise to activate a reset
-card. The mobile app currently has no secure Eye-Fi server transport; the spec
-is a host-implementation contract.
+A receiver still needs Wi-Fi/listener configuration or working direct mode,
+but configuration reset, camera format and FAT reformat do **not** by themselves
+erase the raw-flash board record. On a board-intact X2, recover the existing
+desktop/agent key and configure the receiver locally; no registration service
+is needed. Only a truly keyless, erased or invalid board has no complete
+owner-selected activation recipe in the reviewed evidence. The mobile app
+currently has no secure Eye-Fi server transport; the spec is a host-
+implementation contract.
 
 ## Receiver contract
 
@@ -120,8 +123,44 @@ hints followed by bounded subnet candidates are reported, but the selected
 receiver IP after DHCP is not established; do not scan indefinitely.
 
 Changing routers/receivers may require mounted-card reconfiguration, not a
-factory reset. No reset procedure or offline reactivation path is established;
-do not erase a working card to test the retired cloud flow.
+factory reset. Configuration reset, camera format and FAT reformat do not prove
+key erasure. Exact low-level reset variants are uncaptured, so check raw-board
+presence and validity rather than assuming either outcome; do not erase a
+working card to test the retired cloud flow.
+
+## Raw-board key and activation boundary
+
+The reported live X2 board record is **0x94 bytes** in raw-flash slots and
+redundant copies outside both the public and private FAT filesystems:
+
+| Offset | Length | Meaning |
+|---|---:|---|
+| `+0x00` | 32 | ASCII card/registration key |
+| `+0x20` | 32 | ASCII cloud upload key |
+| `+0x40` | 32 | ASCII desktop/agent upload key, hex-decoded to the existing 16-byte key |
+| `+0x60` | 32 | Firmware/version-related bytes |
+| `+0x80` | 8 | Board marker `c0decafeaa526922` |
+| `+0x88` | 1 | Board feature/flag byte |
+| `+0x89` | 6 | Raw card MAC |
+| `+0x8f` | 5 | Remaining unresolved board fields |
+
+For a **board-intact** card, recover the existing `+0x40` key through the exact
+firmware-qualified direct/dump route below, then configure a local receiver.
+This is recovery, not key creation. For a **truly keyless, erased or invalid**
+board with no recoverable original, no complete owner-controlled activation or
+owner-selected key-install recipe is supported by the reviewed evidence. That
+negative is unsolved rather than a proof of impossibility for every firmware.
+
+Historical `/3/cards.json` activation most plausibly disclosed the existing
+`+0x40` value to the host. Disclosure is **likely**, not confirmed by a
+response/dump equality capture; server-side minting and factory entropy are
+unresolved. An arbitrary host-side `agent_key` cannot rekey the card.
+
+The `/public/eyefibrd.bin` path remains research-only: it requires an all-`ff`
+current board MAC and exactly 4096 bytes, and copies only the first 0x94 bytes
+into the live record. Its 20-byte digest at `+0xfec` also depends on an
+unresolved additional 60-byte runtime input. No valid reference image or
+generator was recovered, so this document gives **no owner-write procedure**.
 
 ## Mounted-card configuration and key recovery
 
@@ -155,15 +194,17 @@ firmware before attempting `0xfd`; existing-key recovery is not generic:
 | X2 5.2010 / 5.2011 | Returns existing key | Direct read is the preferred route |
 | Mobi Pro 5.3008 | Returns existing key | Direct read works; no dump was obtainable in the reported tests |
 | 4.5166 | Not established | Existing-dump extraction and `?` trigger are static-analysis-derived only; no live 4.x test |
-| 5.0020 | No key/read | Uppercase `O 0xfd` is rejected; no generic key write, dump or offline activation |
+| 5.0020 | No key/read | Uppercase `O 0xfd` is rejected; no generic key write, dump or owner-selected activation route for a truly keyless board |
 
 These are upstream **reported** results, not this project’s hardware
 verification. Do not infer behavior on Pro X2, plain Mobi or unlisted builds.
+An empty lowercase read does not prove that the raw-board key is absent.
 
-Formatting can remove the `EyeFi/` mailbox. Recreating the directory and four
-zero-filled control files restores the request channel so direct/dump
-operations can recover an **existing** key. It does not create or assign a key,
-activate a reset card, recover erased photos or replace activation services.
+Formatting can remove the `EyeFi/` mailbox without establishing raw-board
+erasure. Recreating the directory and four zero-filled control files restores
+the request channel so direct/dump operations can recover an **existing** key.
+It does not create or assign a key, activate a truly keyless card, recover
+erased photos or replace activation services.
 
 Network changes, AP start, reboot and command sweeps remain unverified except
 for the exact upstream reports above. Back up and obtain owner consent. The
@@ -183,7 +224,8 @@ mechanism, not a generic update command.
 
 Remaining evidence needed: real X2/Mobi/Mobi Pro sessions, roll completion,
 receiver-IP selection, `filesignature`, nonzero resume, concurrent cards,
-RAW/video variants and reset-card activation.
+RAW/video variants, exact low-level reset/board-erasure semantics, truly-
+keyless-board activation and the board image's unresolved integrity input.
 
 ## References
 
