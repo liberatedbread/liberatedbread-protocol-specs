@@ -107,9 +107,11 @@ spec's `device.setup` block; the patterns are explained in
 | [Rachio Controller](rachio-controller.md) | WiFi | Research | Uncaptured (low) | Rachio |
 | [Snapmaker U1 3D Printer](snapmaker-u1.md) | WiFi | Complete | None needed (Moonraker) | Snapmaker |
 | [PurpleAir Air Quality Sensor](purpleair-sensor.md) | WiFi | Complete | None needed | PurpleAir |
+| [Awair Local API (Element / 2nd Edition / Omni / Surface Mount)](awair-local.md) | WiFi (read-only HTTP) | Identify-only (untested) | App provisioning; consumer Local API activation (medium) | Awair |
 | [UniFi Protect Camera](unifi-protect-camera.md) | WiFi | Complete | Enable RTSP in Protect | Ubiquiti |
 | [Ubiquiti UniFi Device](ubiquiti-unifi-device.md) | UDP 10001 | Complete (identify-only) | None needed | Ubiquiti |
 | [MikroTik RouterOS Device](mikrotik-routeros.md) | MNDP | Complete (identify-only) | None needed | MikroTik |
+| [NETGEAR Orbi RBR20 (2.7.6.6)](netgear-orbi-rbr20.md) | LAN HTTP + HTTPS SOAP | Identify-only (untested) | Existing router + local admin login (reported) | NETGEAR |
 | [Synology DiskStation NAS](synology-diskstation.md) | findhostd (UDP 9999) | Identify-only (untested) | None needed | Synology |
 | [IPP Network Printer](ipp-network-printer.md) | mDNS / DNS-SD + IPP | Status only (untested) | None needed | Various (IPP/AirPrint) |
 | [Android Wireless-ADB Device](android-adb-wireless.md) | mDNS / DNS-SD | Identify-only (untested) | None needed | Various (Android 11+) |
