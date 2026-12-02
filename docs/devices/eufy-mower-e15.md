@@ -207,9 +207,42 @@ Activity derivation is deliberately conservative:
 - Recharge is returning away from the charger and docked on contact.
 - An empty mission during saving-map/saving-data away from the charger is
   ambiguous, not idle.
-- Only an **explicit pushed empty mission** plus no charger contact establishes
-  idle. Missing DP 107 with no contact is unknown; contact alone can establish
-  docked. An absent/unknown mission never implies idle.
+- Preserve `explicit_default=true` only when the raw DP 107 bytes are empty or
+  exactly `00`. Do not infer it from decoded mission zero: `GAE=` (state only)
+  and `CAA=` (explicit mission zero) are not defaults and remain unknown away
+  from the charger.
+- Only an explicit default plus no charger contact is idle-eligible. Missing DP
+  107 with no contact is unknown; contact alone can establish docked. An
+  absent/unknown mission never implies idle.
+- A valid mowing or recharge DP 107 invalidates stale charger contact to false
+  **before** deriving activity. Recharge with an earlier `connected=true` is
+  therefore returning, never docked until a later DP 108 proves contact.
+
+### Idle settle and transition rechecks
+
+When the latest candidate is idle but current activity is **mowing or paused**,
+retain that activity and start one **15-second** settle timer. Repeated idle
+candidates do not extend it. A non-idle result cancels the timer immediately;
+an ambiguous result preserves the current activity without restarting it. At
+the deadline, recompute from the latest valid mission and contact and publish
+idle only if the candidate is still idle. Never fire a blind timer callback.
+
+The retained drive-home sequence includes an explicit default about three
+seconds before recharge. The regression sequence is:
+
+```text
+DP 107 CAIYAQ== (mowing)
+→ EAUYAQ== (saving map)
+→ MAE= (saving data)
+→ AA== (explicit default; idle pending, still mowing)
+→ CAE= (recharge; cancel idle, returning)
+→ CAEQARgB (recharge/relocating)
+→ DP 108 EAEYAQ== (contact, docked)
+```
+
+It must never expose transient idle. Paused is preserved by the same settle
+rule. A malformed report changes neither activity, contact nor the pending
+timer.
 
 ### Synthetic examples
 
@@ -232,6 +265,8 @@ by `scripts/test_eufy_mower_e15_spec.py`.
 | Dock | `{"1":false}` | Advanced/attended, DP 118 not active; subsequent recharge/returning and contact reports |
 
 A start request while paused selects **resume, `{"2":false}`**, not DP 1=true.
+This routing belongs inside the write guard itself: a direct `start` call while
+paused must take the resume path and can never return DP 1=true.
 Refuse start/resume/dock whenever `0 < DP 118 < 100`. Start/resume/dock all
 require the clear-lawn, direct-observation and physical-STOP gates. All writes
 require the owner's control opt-in, a fresh session and subsequent DP

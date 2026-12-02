@@ -110,10 +110,13 @@ class Mission:
     power_mode: int = 0
     error: bool = False
     saving_data: bool = False
+    explicit_default: bool = False
 
 
 def decode_dp107(value: str) -> Mission:
-    fields = decode_varint_message(strict_base64(value))
+    raw = strict_base64(value)
+    explicit_default = raw in (b"", b"\x00")
+    fields = decode_varint_message(raw)
     return Mission(
         mission=fields.get(1, 0),
         phase=fields.get(2, 0),
@@ -121,6 +124,7 @@ def decode_dp107(value: str) -> Mission:
         power_mode=fields.get(4, 0),
         error=bool(fields.get(5, 0)),
         saving_data=bool(fields.get(6, 0)),
+        explicit_default=explicit_default,
     )
 
 
@@ -167,10 +171,49 @@ def derive_activity(mission: Mission | None, charger_connected: bool | None) -> 
         if mission.mission == 0:
             if charger_connected is True:
                 return "docked"
-            if charger_connected is False:
+            if charger_connected is False and mission.explicit_default:
                 return "idle"
             return None
     return "docked" if charger_connected is True else None
+
+
+class ActivityReducer:
+    """Stateful idle-settle and charger rules from raw_dp_parser."""
+
+    def __init__(self) -> None:
+        self.mission: Mission | None = None
+        self.charger_connected: bool | None = None
+        self.activity: str | None = None
+        self.idle_deadline: float | None = None
+
+    def handle_dp107(self, value: str, now: float) -> None:
+        mission = decode_dp107(value)
+        self.mission = mission
+        if mission.mission in MOWING_MISSIONS or mission.mission == 1:
+            self.charger_connected = False
+        self._update_activity(now)
+
+    def handle_dp108(self, value: str, now: float) -> None:
+        charger = decode_dp108(value)
+        self.charger_connected = charger["charger_connected"]
+        self._update_activity(now)
+
+    def _update_activity(self, now: float) -> None:
+        candidate = derive_activity(self.mission, self.charger_connected)
+        if candidate == "idle" and self.activity in {"mowing", "paused"}:
+            if self.idle_deadline is None:
+                self.idle_deadline = now + 15
+            return
+        if candidate is not None:
+            self.idle_deadline = None
+            self.activity = candidate
+
+    def settle(self, now: float) -> None:
+        if self.idle_deadline is None or now < self.idle_deadline:
+            return
+        self.idle_deadline = None
+        if derive_activity(self.mission, self.charger_connected) == "idle":
+            self.activity = "idle"
 
 
 def b64_hex(value: str) -> str:
@@ -234,13 +277,33 @@ def test_only_required_synthetic_raw_dp_vectors_decode() -> None:
 
 def test_explicit_empty_mission_is_not_an_absent_mission() -> None:
     explicit_empty = decode_dp107("AA==")
-    assert explicit_empty == Mission()
+    assert explicit_empty == Mission(explicit_default=True)
+    assert decode_dp107("").explicit_default is True
     assert derive_activity(explicit_empty, False) == "idle"
     assert derive_activity(explicit_empty, True) == "docked"
     assert derive_activity(None, False) is None
     assert derive_activity(None, None) is None
     assert derive_activity(None, True) == "docked"
     assert derive_activity(Mission(mission=99), False) is None
+
+
+def test_non_default_zero_mission_payloads_remain_unknown() -> None:
+    rows = DETAILS["raw_dp_parser"]["non_default_idle_vectors"]
+    assert {row["base64"] for row in rows} == {"GAE=", "CAA="}
+    for row in rows:
+        mission = decode_dp107(row["base64"])
+        assert strict_base64(row["base64"]).hex() == row["decoded_hex"]
+        assert mission.mission == row["expected"]["mission"]
+        assert mission.state == row["expected"]["state"]
+        assert mission.explicit_default is False
+        assert derive_activity(mission, False) is None
+        assert derive_activity(mission, True) == "docked"
+
+    reducer = ActivityReducer()
+    reducer.handle_dp107("CAIYAQ==", 0)
+    reducer.handle_dp107("GAE=", 1)
+    assert reducer.activity == "mowing"
+    assert reducer.idle_deadline is None
 
 
 def test_activity_preserves_transition_ambiguity() -> None:
@@ -250,6 +313,88 @@ def test_activity_preserves_transition_ambiguity() -> None:
     assert derive_activity(Mission(mission=1, state=1), True) == "docked"
     assert derive_activity(Mission(saving_data=True), False) is None
     assert derive_activity(Mission(mission=2, state=1, error=True), False) == "error"
+
+
+def test_idle_settle_preserves_paused_and_rechecks_at_deadline() -> None:
+    rules = DETAILS["raw_dp_parser"]["activity_derivation"]["idle_settle"]
+    assert rules["seconds"] == 15
+    assert rules["applies_to_previous_activities"] == ["mowing", "paused"]
+    reducer = ActivityReducer()
+    reducer.handle_dp107("CAIYAg==", 0)
+    assert reducer.activity == "paused"
+
+    reducer.handle_dp107("AA==", 100)
+    assert reducer.activity == "paused"
+    assert reducer.idle_deadline == 115
+    reducer.handle_dp107("AA==", 105)
+    assert reducer.idle_deadline == 115, "repeated default must not extend the deadline"
+
+    with pytest.raises(MalformedPayload):
+        reducer.handle_dp107("not base64!", 106)
+    assert reducer.activity == "paused"
+    assert reducer.idle_deadline == 115
+
+    reducer.settle(114.999)
+    assert reducer.activity == "paused"
+    assert reducer.idle_deadline == 115
+    reducer.settle(115)
+    assert reducer.activity == "idle"
+    assert reducer.idle_deadline is None
+
+
+def test_recharge_invalidates_stale_contact_and_cancels_idle() -> None:
+    reducer = ActivityReducer()
+    reducer.handle_dp108("CAIQAQ==", 0)
+    assert reducer.activity == "docked"
+    assert reducer.charger_connected is True
+
+    reducer.handle_dp107("CAIYAQ==", 1)
+    assert reducer.activity == "mowing"
+    assert reducer.charger_connected is False
+    reducer.handle_dp107("AA==", 2)
+    assert reducer.activity == "mowing"
+    assert reducer.idle_deadline == 17
+
+    reducer.handle_dp107("CAE=", 5)
+    assert reducer.charger_connected is False
+    assert reducer.activity == "returning"
+    assert reducer.activity != "docked"
+    assert reducer.idle_deadline is None
+    reducer.settle(17)
+    assert reducer.activity == "returning"
+
+    reducer.handle_dp108("CAIQAQ==", 18)
+    assert reducer.activity == "docked"
+
+
+def test_retained_empty_then_recharge_sequence_has_no_transient_idle() -> None:
+    regression = DETAILS["raw_dp_parser"]["activity_derivation"]["idle_settle"][
+        "regression_sequence"
+    ]
+    times = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12]
+    reducer = ActivityReducer()
+    initial = regression["initial"]
+    reducer.handle_dp108(initial["base64"], -1)
+    assert reducer.activity == initial["expected_activity"]
+    seen = [reducer.activity]
+
+    for now, step in zip(times, regression["steps"], strict=True):
+        if step["dp"] == 107:
+            reducer.handle_dp107(step["base64"], now)
+        else:
+            reducer.handle_dp108(step["base64"], now)
+        seen.append(reducer.activity)
+        assert reducer.activity == step["expected_activity"]
+        if "charger_connected" in step:
+            assert reducer.charger_connected == step["charger_connected"]
+        if "idle_pending" in step:
+            assert (reducer.idle_deadline is not None) == step["idle_pending"]
+        assert reducer.activity != regression["forbidden_transient_activity"]
+
+    assert seen[4] == "mowing", "AA== must leave mowing pending, not publish idle"
+    assert seen[5] == "returning", "recharge must cancel the pending idle"
+    assert regression["forbidden_transient_activity"] not in seen
+    assert seen[-1] == "docked"
 
 
 @pytest.mark.parametrize(
@@ -318,6 +463,8 @@ def checked_write(
 ) -> dict[str, bool]:
     if not control_enabled or stale:
         raise ValueError("control unavailable")
+    if name == "start" and activity == "paused":
+        name = "resume"
     if name in {"start", "resume", "dock"} and 0 < map_progress < 100:
         raise ValueError("map save active")
     if name == "pause" and activity != "mowing":
@@ -443,6 +590,9 @@ def test_map_save_guard_boundaries(name: str) -> None:
 def test_paused_start_selects_resume_not_dp1() -> None:
     assert select_start("paused") == "resume"
     assert COMMANDS[select_start("paused")]["dp_write"] == {"2": False}
+    direct = checked_write("start", activity="paused", map_progress=0, control_enabled=True)
+    assert direct == {"2": False}
+    assert direct != {"1": True}
     assert select_start("docked") == "start"
     with pytest.raises(ValueError, match="unknown activity"):
         select_start(None)

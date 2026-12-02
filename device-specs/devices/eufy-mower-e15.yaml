@@ -475,7 +475,9 @@ protocol_details:
     activity_derivation:
       pushed_only: true
       absence_rule: "DP 107/108 absent from a status reply causes no state transition and never means idle or docked. Only a valid pushed DP 107 default (empty or 00) is an explicit empty mission, not an absent mission."
-      malformed_rule: "Reject the malformed report, retain the last valid activity and mark why; never replace good state with a parser default."
+      explicit_default_rule: "Carry explicit_default=true from raw DP 107 decoding only when the bytes are empty or exactly 00. Never infer this marker from decoded mission=0: GAE= (state only) and CAA= (explicit mission zero) remain unknown away from the charger, not idle."
+      charger_invalidation_rule: "On every valid DP 107 report whose mission is a mowing value or recharge (1), set charger_connected=false before deriving activity. A stale earlier DP 108 contact must not make a departing mower docked; require a subsequent DP 108 contact report before docking."
+      malformed_rule: "Reject the malformed report, retain the last valid activity, charger contact and idle-settle timer; never replace good state with a parser default."
       unknown_rule: "When a rule yields unknown, retain the previous activity for display with an ambiguity marker; do not invent idle. Clear it to stale after the reconnect policy expires."
       ordered_rules:
         - {when: "DP 107 error is nonzero", result: "error"}
@@ -484,12 +486,39 @@ protocol_details:
         - {when: "mission is a mowing value and state is aborted (3) or complete (4)", result: "docked if charger_connected is true, otherwise unknown"}
         - {when: "mission is recharge (1) and state is not paused (2)", result: "docked if charger_connected is true, otherwise returning"}
         - {when: "mission is none (0) and phase is saving_map (5) or saving_data is nonzero, and charger_connected is not true", result: "unknown; map save does not establish location or stopping"}
-        - {when: "mission is none (0) without the map-save condition", result: "docked if charger_connected is true; idle only when an explicit pushed DP 107 default is present and charger_connected is false"}
+        - {when: "mission is none (0) without the map-save condition", result: "docked if charger_connected is true; idle only when explicit_default=true and charger_connected is false; a non-default zero-mission payload with no contact is unknown"}
         - {when: "mission is absent or unknown", result: "docked if charger_connected is true, otherwise unknown; absence never implies idle"}
+      idle_settle:
+        seconds: 15
+        applies_to_previous_activities: ["mowing", "paused"]
+        start_rule: "When the derived candidate is idle and the current activity is mowing or paused, retain the current activity and start one 15-second timer instead of publishing idle."
+        repeated_candidate_rule: "Repeated idle candidates do not reset or extend the original deadline."
+        cancellation_rule: "A subsequent non-idle derived result cancels the timer and applies that result immediately. In particular, recharge cancels pending idle and publishes returning."
+        unknown_during_wait_rule: "An ambiguous result retains the previous mowing/paused display and leaves the deadline intact; it never starts a second timer or publishes idle early."
+        expiry_recheck_rule: "At the deadline, recompute from the latest valid mission and charger contact. Publish idle only if the candidate is still idle; otherwise cancel without publishing idle. This recheck is mandatory, not a blind timer callback."
+        explicit_default_required: true
+        regression_sequence:
+          initial: {dp: 108, base64: "CAIQAQ==", expected_activity: "docked", charger_connected: true}
+          steps:
+            - {dp: 107, base64: "CAIYAQ==", expected_activity: "mowing", charger_connected: false}
+            - {dp: 107, base64: "EAUYAQ==", expected_activity: "mowing"}
+            - {dp: 107, base64: "MAE=", expected_activity: "mowing"}
+            - {dp: 107, base64: "AA==", expected_activity: "mowing", idle_pending: true}
+            - {dp: 107, base64: "CAE=", expected_activity: "returning", idle_pending: false, charger_connected: false}
+            - {dp: 107, base64: "CAEQARgB", expected_activity: "returning"}
+            - {dp: 108, base64: "EAEYAQ==", expected_activity: "docked", charger_connected: true}
+            - {dp: 108, base64: "CAEQARgB", expected_activity: "docked"}
+            - {dp: 107, base64: "EAUYAQ==", expected_activity: "docked"}
+            - {dp: 107, base64: "MAE=", expected_activity: "docked"}
+            - {dp: 107, base64: "AA==", expected_activity: "docked"}
+          forbidden_transient_activity: "idle"
     synthetic_vectors:
       - {dp: 107, base64: "CAIYAQ==", decoded_hex: "08021801", expected: {mission: "whole_lawn", state: "running", activity: "mowing"}}
       - {dp: 108, base64: "CAIQAQ==", decoded_hex: "08021001", expected: {charge_state: 2, charger_connected: true}}
       - {dp: 107, base64: "EAUYAQ==", decoded_hex: "10051801", expected: {mission: "none", phase: "saving_map", activity_away_from_charger: "unknown"}}
+    non_default_idle_vectors:
+      - {dp: 107, base64: "GAE=", decoded_hex: "1801", expected: {mission: 0, state: 1, explicit_default: false, activity_away_from_charger: "unknown"}}
+      - {dp: 107, base64: "CAA=", decoded_hex: "0800", expected: {mission: 0, state: 0, explicit_default: false, activity_away_from_charger: "unknown"}}
     malformed_vectors:
       - {name: "invalid_base64", input: "not base64!", reject: true}
       - {name: "truncated_varint", decoded_hex: "08", reject: true}
@@ -624,8 +653,11 @@ evidence:
     tuya35_dock_expected_hex. scripts/test_eufy_mower_e15_spec.py independently
     rebuilds it from struct/json/AESGCM, decrypts it, rejects a one-bit
     ciphertext change, and checks DP 107 CAIYAQ==, DP 108 CAIQAQ==, DP 107
-    EAUYAQ== plus malformed Base64/varint/wire/repeat/range cases. No TinyTuya
-    or repository client code is imported by that test.
+    EAUYAQ== plus malformed Base64/varint/wire/repeat/range cases. Stateful
+    reductions prove 15-second idle settling/cancellation, stale-contact
+    invalidation, the retained AA==-then-recharge sequence without transient
+    idle, non-default GAE=/CAA= ambiguity, and paused-start DP 2 routing inside
+    the write guard. No TinyTuya or repository client code is imported by that test.
   hardware_boundary: >
     The community integration reports hardware-tested E15/T2880 command
     semantics. This project did not contact a mower, open a live LAN session,
