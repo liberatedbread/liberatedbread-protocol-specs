@@ -487,7 +487,7 @@ Held back entirely:
 |---|---|---|
 | **Continuous glucose monitors (Libre, Dexcom G7, others)**<br>Abbott, Dexcom, Roche, i-SENS, Sibionics and Microtech all active; no shutdowns sourced (unverified). | Large, motivated user base with protocols living only inside two big GPL apps, but those mature apps already serve users: link, don't spec.<br>*Caveat:* Medical device driving insulin dosing: at most a pointer page with a not-for-treatment disclaimer; no handshake or key details. | [Juggluco direct sensor client](https://github.com/j-kaltes/Juggluco) · [xDrip+ CGM app](https://github.com/NightscoutFoundation/xDrip) |
 
-Bluetooth Classic control protocols — unblocked since `bluetooth_classic` landed (see the first bullet above); each needs a `bluetooth_classic` block, `rfcomm` commands and an `incompatible` verdict for `corebluetooth`:
+Bluetooth Classic control protocols — unblocked since `bluetooth_classic` landed (see the first bullet above); each needs a `bluetooth_classic` block, `rfcomm`/`l2cap` commands and an `incompatible` verdict for `corebluetooth`:
 
 | Device | Risk | Local path | Why a spec, and the catch | Public work |
 |---|---|---|---|---|
