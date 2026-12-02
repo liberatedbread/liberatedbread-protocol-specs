@@ -216,6 +216,8 @@ def decode_bot_information(value: str | bytes) -> dict:
             "network_auth": bool(optional_field(fields, 9, 0, 0)),
             "hardware_revision": optional_field(fields, 10, 2, b"").decode(),
         }
+    except DuplicateFieldError:
+        raise
     except (binascii.Error, UnicodeError, ValueError) as error:
         raise ValueError("invalid BotInformation") from error
     if not decoded["serial_number"] or not decoded["hostname"] or not decoded["port"]:
@@ -303,8 +305,9 @@ def test_discovery_bot_information_vector_and_required_identity() -> None:
 
 def test_duplicate_singular_discovery_identity_is_rejected() -> None:
     raw = base64.b64decode(VECTORS["discovery"]["bot_information_base64"])
-    with pytest.raises(ValueError, match="invalid BotInformation"):
-        decode_bot_information(raw + bytes_field(1, b"MATIC-TEST-9999"))
+    malicious = base64.b64encode(raw + bytes_field(1, b"MATIC-TEST-9999"))
+    with pytest.raises(DuplicateFieldError, match="duplicate singular field 1"):
+        decode_bot_information(malicious)
 
 
 def test_bot_information_allows_absent_optional_fields() -> None:
@@ -467,17 +470,19 @@ def decode_grpc_frame(frame: bytes) -> bytes:
 def property_value(response: bytes) -> bytes:
     value = first_field(decode_fields(response), 2, 2)
     fields = decode_fields(value)
-    for number in (4, 3):
-        try:
-            payload = first_field(fields, number, 2)
-        except DuplicateFieldError:
-            raise
-        except ValueError:
-            continue
-        if payload:
-            return payload
-    fast = first_field(fields, 5, 2)
-    return first_field(decode_fields(fast), 1, 2)
+    deprecated = optional_field(fields, 3, 2, None)
+    current = optional_field(fields, 4, 2, None)
+    fast = optional_field(fields, 5, 2, None)
+    fast_payload = (
+        first_field(decode_fields(fast), 1, 2) if fast is not None else None
+    )
+    if current:
+        return current
+    if deprecated:
+        return deprecated
+    if fast_payload is not None:
+        return fast_payload
+    raise ValueError("missing Hermes value bytes")
 
 
 def decode_operational_state(payload: bytes) -> dict:
@@ -578,6 +583,26 @@ def test_duplicate_singular_property_and_status_fields_are_rejected() -> None:
             b"\x4d" + struct.pack("<f", 0.5) + b"\x4d" + struct.pack("<f", math.nan)
         )
     assert decode_update_state(bytes_field(1, b"") + bytes_field(2, b"")) is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        bytes_field(4, b"current") + bytes_field(4, b"other"),
+        bytes_field(4, b"current")
+        + bytes_field(3, b"first")
+        + bytes_field(3, b"second"),
+        bytes_field(4, b"current") + bytes_field(5, b"") + bytes_field(5, b""),
+        bytes_field(4, b"current")
+        + bytes_field(5, bytes_field(1, b"first") + bytes_field(1, b"second")),
+    ],
+    ids=["value_bytes", "deprecated", "fast_message", "fast_bytes"],
+)
+def test_property_value_rejects_duplicates_behind_nonempty_preferred_value(
+    value: bytes,
+) -> None:
+    with pytest.raises(DuplicateFieldError):
+        property_value(bytes_field(2, value))
 
 
 def test_state_boundaries_and_unknown_codes_remain_conservative() -> None:
