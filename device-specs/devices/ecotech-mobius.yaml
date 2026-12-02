@@ -87,42 +87,39 @@ device:
     required. In particular, a Mobius advertisement must never trigger a scene,
     clock, reset, firmware, or locate action.
   identification:
-    local_names: ["MOBIUS"]
-    service_uuids:
-      - "01ff0100-ba5e-f4ee-5ca1-eb1e5e4b1ce0"
     manufacturer_data:
       company_id: 514
       company_id_hex: "0x0202"
       description: >
-        Current EcoTech manufacturer-data header in the public parser. Accept
-        only its exact 23-byte payload format for model/tank parsing. Name and
-        service are platform candidates, not a safe actuation matcher.
+        This company ID is the ONLY automatic identity signal. The shared
+        MOBIUS local name and 01ff0100-ba5e-f4ee-5ca1-eb1e5e4b1ce0 service are
+        deliberately absent because the repository and mobile matchers treat
+        either as sufficient and would misidentify other Mobius vendors as
+        EcoTech. Accept only the exact 23-byte payload for model/tank parsing.
     notes: >
-      Actively scan: the name and service can be present in the passive
+      Actively scan: the shared name and service can be present in the passive
       advertisement, while model, serial and pan_id have been observed in the
-      scan response. Treat every scan match as a candidate until the model is
-      validated; never identify a Radion G6 from MOBIUS alone.
+      scan response. A company-ID match is still only an EcoTech candidate
+      until the payload and GATT Model/PrimitiveType are validated. Never
+      identify any EcoTech model from MOBIUS or the shared service alone.
   discovery:
     methods:
       - type: "ble_scan"
         ble:
-          local_name:
-            match: "exact"
-            value: "MOBIUS"
-          service_uuids:
-            - "01ff0100-ba5e-f4ee-5ca1-eb1e5e4b1ce0"
           manufacturer_data:
             company_id: 514
             description: >
-              EcoTech candidate. Require active scanning and exactly 23 payload
-              bytes before using model, pan_id or serial fields; ignore other
-              lengths rather than applying the older incompatible layouts.
+              Company-ID-only automatic match. Require active scanning and
+              exactly 23 payload bytes before using model, pan_id or serial
+              fields; ignore other lengths and every other company ID rather
+              than applying older incompatible layouts or platform signals.
         verification: "reported"
         notes: >
-          Public sources compare the MOBIUS name case-insensitively. Name and
-          service are alternative discovery hints in the schema, so the
-          dedicated handler must additionally require company ID 0x0202 and a
-          supported model before control. No write is part of discovery.
+          MOBIUS and the shared service remain transport documentation in
+          services and setup, not automatic matchers. Another vendor using the
+          same name/service with company ID 0x0001, no company ID, or any ID
+          other than 0x0202 must not select this spec. No write is part of
+          discovery.
     identity:
       stable_keys: ["serial"]
       display: "model"
@@ -461,10 +458,18 @@ protocol_details:
       - {id: 195, model: "Radion XR30 G6 Pro"}
       - {id: 196, model: "Radion XR30 G6 Blue"}
     rejection_rules:
+      - "MOBIUS and the shared service never select this spec by themselves, including when another vendor uses company ID 0x0001 or no company ID."
+      - "Require company ID 0x0202 for an automatic candidate; any other or missing company ID fails closed."
       - "Ignore payload lengths other than 23 for this parser; do not pad or truncate."
       - "Do not mix the older whole-AD-payload format/flags layouts with this post-company-ID layout."
       - "Validate model/serial/pan against GATT identity before selecting a tank or performing a write."
       - "Other Mobius manufacturers and model IDs remain unidentified, not assumed compatible controls."
+    synthetic_vector:
+      provenance: "Entirely invented model-179 payload with placeholder serial and PAN; no owner identifier or real advertisement."
+      company_id: 514
+      payload_hex: "b3 00 01 00 00 00 00 34 12 54 45 53 54 53 45 52 49 41 4c 30 30 30 31"
+      expected: {model: 179, device_specific: 0, pan_id: 0x1234, serial: "TESTSERIAL0001"}
+      other_vendor_negative: "The same MOBIUS name, shared service and payload under company ID 0x0001 or without company data must not select ecotech-mobius."
   gatt_fragmentation:
     baseline_fragment_bytes: 20
     baseline_reason: >
@@ -527,14 +532,20 @@ protocol_details:
         bit_0: "doNotRespond; keep zero for operations requiring confirmation"
         bit_1: "superuser; keep zero, semantics and authorization not established"
       tank_group_derivation: >
-        Read GroupBitmap 108 as u64 LE. For groups 2-31, choose the lowest set
-        bit among bitmap bits 1-30 and add one to its bit position. Encode
-        reserved byte 0 as (instance & 0x03) | (group << 2). Group 2 therefore
-        produces 08 00 in the captured example; never hardcode group 2.
+        Require exactly eight GroupBitmap 108 value bytes and decode them as
+        u64 LE. Mask to bits 1-30 only, then choose the lowest set bit and add
+        one to its position to obtain group 2-31. Encode reserved byte 0 as
+        (instance & 0x03) | (group << 2). Group 2 therefore produces 08 00 in
+        the captured example; never hardcode group 2.
+      fail_closed_rules:
+        - "Abort every scene, All Off, schedule-resume or restart write when GroupBitmap is missing, empty, shorter or longer than eight bytes, unsupported by capability enumeration, or otherwise unavailable."
+        - "Abort when no bit in positions 1-30 is set, including an all-zero mask, bit-0-only mask, or a mask containing only light subgroup bits 31-63."
+        - "Never substitute group 1, captured group 2, a cached group from another device/tank, or the pinned library's group-1 unknown-mask fallback. Group 1 means every mesh device and is not a safe failure default."
       group_warning: >
-        Group 1 (all mesh) and the tank group are different mechanisms. Epoch
-        uses group 1. Scene start/cancel and restart use the derived tank
-        group. Ordinary per-target writes and CoAP relay use group 0.
+        Group 1 (all mesh) and the derived tank group are different mechanisms.
+        Epoch alone deliberately uses group 1. Scene start/cancel and restart
+        require a valid derived tank group. Ordinary per-target writes and CoAP
+        relay use group 0.
     crc:
       name: "CRC-16/CCITT-FALSE"
       polynomial: 0x1021
@@ -587,6 +598,12 @@ protocol_details:
       batch_rule: "Concatenate attribute triplets. No protocol maximum batch is declared; split relay reads rather than treating the observed size examples as constants."
       confirm_layout: "status:u8, then zero or more blocks of attrId:u16 + index + count + elementLength + count × elementLength bytes; index/count/length widths follow the request opcode"
       multi_block_rule: "One attribute may return several blocks. Element i of a block has index block.index + i; merge by attribute ID without losing indexes."
+      response_validation:
+        - "Require at least the one-byte status. Empty payloads are malformed."
+        - "For nonzero status, fail the operation with that FSCI status and never parse any remaining bytes as attribute values; discard them as opaque error context."
+        - "For status zero, let w be 1 narrow or 2 wide. Every block requires a complete 2 + 3 × w-byte header: attrId:u16, index:w, count:w and elementLength:w."
+        - "After each header require exactly count × elementLength value bytes within the remaining payload. Reject overflowing products, truncated values and every incomplete header."
+        - "Split each value span into count elements of elementLength bytes, preserving block.index + i. After the last complete block require the cursor to equal the payload length; reject any trailing byte, even 0x00."
     set:
       narrow_opcode: 0x18
       wide_opcode: 0x1d
@@ -597,9 +614,41 @@ protocol_details:
       request_data: "Empty payload means all supported attributes."
       preferred_opcode: 0x20
       fallback_opcode: 0x25
-      fallback_rule: "Some devices reject 0x20 with EntryNotFound; only then retry as 0x25, not after an arbitrary timeout."
+      fallback_rule: "Some devices reject 0x20 with EntryNotFound (255); only that explicit response permits retry as 0x25, never an arbitrary timeout or another error."
       confirm_layout: "status:u8, then repeated attrId:u16 + count + count × index; count/index are u16 for 0x20 and u8 for 0x25"
+      response_validation:
+        - "Apply the same empty/nonzero-status rules as Get responses: never decode entries after a nonzero status."
+        - "For status zero, let w be 2 for opcode 0x20 or 1 for 0x25. Every entry requires a complete 2 + w-byte attrId/count header followed by exactly count × w index bytes."
+        - "Reject truncated headers, overflowing products, truncated index arrays and every trailing byte. Return only fully consumed entries."
       use: "Filter every later batch and Set against this device-reported table; cache per device, not across models or tanks."
+    response_vectors:
+      get_narrow_multiblock:
+        wide: false
+        payload_hex: "00 01 00 03 02 03 04 00 01 04 00 02 01 00 05 02 02 05 00 06 00 04 00 00 01 02 b3 00"
+        expected:
+          - {attribute_id: 1, index: 3, count: 2, element_length: 3, values_hex: ["04 00 01", "04 00 02"]}
+          - {attribute_id: 1, index: 5, count: 2, element_length: 2, values_hex: ["05 00", "06 00"]}
+          - {attribute_id: 4, index: 0, count: 1, element_length: 2, values_hex: ["b3 00"]}
+      get_wide_multiblock:
+        wide: true
+        payload_hex: "00 01 00 03 00 02 00 03 00 04 00 01 04 00 02 01 00 05 00 02 00 02 00 05 00 06 00 04 00 00 00 01 00 02 00 b3 00"
+        expected:
+          - {attribute_id: 1, index: 3, count: 2, element_length: 3, values_hex: ["04 00 01", "04 00 02"]}
+          - {attribute_id: 1, index: 5, count: 2, element_length: 2, values_hex: ["05 00", "06 00"]}
+          - {attribute_id: 4, index: 0, count: 1, element_length: 2, values_hex: ["b3 00"]}
+      capability_wide:
+        wide: true
+        payload_hex: "00 04 00 02 00 00 00 01 00 6c 00 01 00 00 00 91 01 02 00 00 00 02 00"
+        expected:
+          - {attribute_id: 4, indexes: [0, 1]}
+          - {attribute_id: 108, indexes: [0]}
+          - {attribute_id: 401, indexes: [0, 2]}
+      capability_narrow:
+        wide: false
+        payload_hex: "00 04 00 01 00 90 01 02 00 03"
+        expected:
+          - {attribute_id: 4, indexes: [0]}
+          - {attribute_id: 400, indexes: [0, 3]}
     attributes:
       - id: 1
         name: "FirmwareVersion"
@@ -660,7 +709,7 @@ protocol_details:
         encoding: "u16 LE seconds remaining; can briefly read zero after start or exceed SceneTimeout after ending. Read together with CurrentScene/SceneTimeout."
       - id: 1001
         name: "NetworkedThreadDevices"
-        encoding: "List of 28-byte elements: interface identifier 8, age_ms:u32 LE at 8, model:i16 LE at 12, serial ASCII 14 at 14. Skip empty/all-zero entries and de-duplicate by serial."
+        encoding: "List of exactly 28-byte elements: interface identifier 8, age_ms:u32 LE at 8, model:i16 LE at 12, serial ASCII 14 at 14. Apply peer_decoding before address construction or de-duplication."
       - id: 1005
         name: "MeshLocalAddresses"
         encoding: "16-byte mesh-local IPv6 address; all zero means no mesh membership. Connected gateway requests are direct, never relayed to self."
@@ -670,10 +719,24 @@ protocol_details:
       - id: 2128
         name: "MLPrefix"
         encoding: "24 bytes; first 8 are the mesh-local prefix used with peer interface identifiers."
+    peer_decoding:
+      prefix_rule: "Require an exact 8-byte mesh-local prefix before decoding any peer."
+      entry_rules:
+        - "Accept only entries exactly 28 bytes long; skip every shorter or longer entry without slicing it into a phantom peer."
+        - "Skip an entry whose complete 28 bytes are all 0x00."
+        - "For an otherwise candidate entry, strip only trailing NUL bytes from the 14-byte serial field, decode strict ASCII, and require a nonempty sequence of printable characters 0x20 through 0x7e. Skip invalid UTF/high-byte, control-character, embedded-NUL and empty serials."
+        - "Explicitly skip serial 00000000000000 (fourteen ASCII zero characters) even when interface, age or model bytes are nonzero. This is an unused slot, never a peer."
+        - "Only after those checks, construct address = prefix + entry[0:8], decode age and model, and de-duplicate accepted peers by their validated serial. Never construct an address for a skipped entry."
+      synthetic_vector:
+        provenance: "Invented prefix, interface IDs and placeholder serial; zero-serial entry deliberately has nonzero interface, age and model."
+        prefix_hex: "fd 00 00 00 00 00 00 00"
+        valid_entry_hex: "00 00 00 ff fe 00 12 34 01 00 00 00 b3 00 54 45 53 54 53 45 52 49 41 4c 30 30 30 31"
+        zero_serial_entry_hex: "00 00 00 ff fe 00 56 78 02 00 00 00 c3 00 30 30 30 30 30 30 30 30 30 30 30 30 30 30"
+        expected: {serial: "TESTSERIAL0001", model: 179, age_ms: 1, address_hex: "fd 00 00 00 00 00 00 00 00 00 00 ff fe 00 12 34"}
   logical_group_operations:
     common_rules:
       - "Use narrow Set opcode 0x18, index 0 and count 1 for the operations below; build the full frame/CRC before fragmentation."
-      - "Derive the tank group from current GroupBitmap. Epoch alone uses group 1. Never substitute the captured group 2."
+      - "Derive the tank group from a current exact-eight-byte GroupBitmap with an eligible bit 1-30. Abort the write on missing, malformed or no-eligible-bit data; Epoch alone uses group 1. Never substitute captured group 2 or an unknown-mask group-1 fallback."
       - "Require model, capability, scene and owner-intent checks before any Set. No operation is a discovery probe, generic light command or unattended locate."
       - "Do not blindly retry an advanced write after a timeout: it may have been applied. Reconcile state with the owner and subsequent reads first."
       - "A direct group Set is not a per-target CoAP relay. Only the connected gateway confirms a group write."
@@ -725,13 +788,31 @@ protocol_details:
       payload_layout:
         - {offset: 0, length: 16, name: "source mesh IPv6", type: "bytes", order: "wire order; NOT reversed"}
         - {offset: 16, length: 4, name: "token", type: "int32", endianness: "little"}
-        - {offset: 20, length: 2, name: "response_code", type: "int16", endianness: "little", notes: "RFC 7252 class × 100 + detail; ProxyingNotSupported = 512."}
-        - {offset: 22, length: 2, name: "inner_length", type: "int16", endianness: "little"}
+        - {offset: 20, length: 2, name: "response_code", type: "int16", endianness: "little", notes: "Usually RFC 7252 class × 100 + detail. ProxyingNotSupported = 512 is an explicit exception, not RFC 5.05 (which would be 505). Unknown codes remain numeric."}
+        - {offset: 22, length: 2, name: "inner_length", type: "int16", endianness: "little", notes: "Signed field; reject negative values and require exactly this many following bytes."}
         - {offset: 24, length: 1, name: "request_type", type: "uint8"}
-        - {offset: 25, length: "inner_length", name: "inner_frame", type: "bytes", notes: "Complete target response; independently require valid inner length, CRC and FSCI status."}
+        - {offset: 25, length: "inner_length", name: "inner_frame", type: "bytes", notes: "May be empty only for a CoAP error >= 400. When present, require a complete target frame with valid inner length, CRC and FSCI status."}
       address_order_warning: "Only the request target address is reversed in the current public documentation. Do not reverse the response source address."
+      response_validation:
+        - "Require the complete 25-byte header before reading any inner bytes."
+        - "Decode inner_length as signed i16 LE, reject negative values, and require total payload length == 25 + inner_length exactly. Reject truncated inner data and trailing bytes."
+        - "For response_code >= 400 and inner_length == 0, return that CoAP error without attempting inner frame/CRC/FSCI parsing. ProxyingNotSupported 512 is one valid example."
+        - "For response_code < 400, require a nonempty complete inner frame. For response_code >= 400 with nonempty inner data, still require a complete valid inner frame; an invalid or empty success payload is malformed, not a device error."
+      response_vectors:
+        content:
+          provenance: "Synthetic Get Model response and documentation-only source/token; no real mesh identity."
+          payload_hex: "fd 00 00 00 00 00 00 00 00 00 00 ff fe 00 12 34 04 03 02 01 cd 00 13 00 02 02 df 17 02 00 00 00 08 00 00 04 00 00 01 02 b3 00 9b ac"
+          expected: {response_code: 205, token: 0x01020304, inner_length: 19, inner_frame_hex: "02 df 17 02 00 00 00 08 00 00 04 00 00 01 02 b3 00 9b ac"}
+        proxying_not_supported_empty:
+          provenance: "Synthetic valid CoAP error with no inner frame; 512 deliberately differs from RFC 5.05 = 505."
+          payload_hex: "fd 00 00 00 00 00 00 00 00 00 00 ff fe 00 12 34 04 03 02 01 00 02 00 00 02"
+          expected: {response_code: 512, token: 0x01020304, inner_length: 0, error: true, inner_frame_hex: ""}
+        malformed_examples:
+          - "Reject any header shorter than 25 bytes."
+          - "Reject inner_length = -1 (ff ff) and any length whose signed value does not exactly match the remaining bytes."
+          - "Reject an empty inner payload for Content 205, a nonempty invalid inner payload for an error, and every trailing byte after a valid response."
     retry_and_size:
-      read_retry: "For a read-only relay, wait 5 seconds and resend the identical request once with the SAME token; accept a late response to either send during the second wait."
+      read_retry: "For a read-only relay, wait 5 seconds and send the SAME CoAP payload with the SAME token once more, but build a new outer frame with a FRESH outer messageId. Accept a late response to either send by token during the second wait; the outer frames are not byte-identical."
       write_retry: "Do not automatically retry an advanced Set. A late response may mean the first actuation succeeded."
       observed_sizes: "One XR15 G6-through-MP40 case succeeded at about 1.05 KB and failed at about 2 KB. These are observations, not protocol limits."
       timeout_rule: "An oversized reply can look like an unreachable peer. Split reads and retain small batches; never infer a universal byte or batch limit."
@@ -744,6 +825,10 @@ protocol_details:
       expected_payload_hex: "34 12 00 fe ff 00 00 00 00 00 00 00 00 00 00 fd 04 03 02 01 01 00 0f 00 00 02 de 17 02 00 00 00 04 00 04 00 00 01 a5 aa"
       outer_message_id: 9
       expected_outer_frame_hex: "02 de 19 09 00 00 00 28 00 34 12 00 fe ff 00 00 00 00 00 00 00 00 00 00 fd 04 03 02 01 01 00 0f 00 00 02 de 17 02 00 00 00 04 00 04 00 00 01 a5 aa 9a ab"
+      retry:
+        outer_message_id: 10
+        same_coap_payload_and_token: true
+        expected_outer_frame_hex: "02 de 19 0a 00 00 00 28 00 34 12 00 fe ff 00 00 00 00 00 00 00 00 00 00 fd 04 03 02 01 01 00 0f 00 00 02 de 17 02 00 00 00 04 00 04 00 00 01 a5 aa b0 42"
   test_vectors:
     crc_ccitt_false:
       provenance: "Standard CRC-16/CCITT-FALSE known-answer check; source-level verification only."

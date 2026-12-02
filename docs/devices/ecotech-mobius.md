@@ -74,14 +74,16 @@ tank; factory-fresh tank commissioning is not recovered.
 | Confidence | Medium — working public implementations, not replayed here |
 
 1. Fully close the Mobius app and other BLE clients.
-2. Actively scan for local name `MOBIUS` and service
-   `01ff0100-ba5e-f4ee-5ca1-eb1e5e4b1ce0`. Name matching in the public sources
-   is case-insensitive.
-3. For EcoTech identity, require company ID `0x0202` and exactly 23 bytes after
-   it. Parse model (`u16 LE` at 0), one unused byte, device-specific data
-   (`u32 LE` at 3), `pan_id` (`u16 LE` at 7) and a 14-byte ASCII serial at 9.
-   Reject other lengths rather than mixing in the older whole-AD-payload
-   layouts.
+2. Actively scan for the exact current EcoTech manufacturer payload. **Only
+   company ID `0x0202` automatically selects this spec.** The shared local name
+   `MOBIUS` and service `01ff0100-ba5e-f4ee-5ca1-eb1e5e4b1ce0` are transport
+   documentation, not identity signals, because other Mobius vendors use them.
+   The same name/service with another or missing company ID must not select
+   EcoTech.
+3. Require exactly 23 bytes after company ID `0x0202`. Parse model (`u16 LE` at
+   0), one unused byte, device-specific data (`u32 LE` at 3), `pan_id`
+   (`u16 LE` at 7) and a 14-byte ASCII serial at 9. Reject other lengths and
+   unknown models rather than mixing in older whole-AD-payload layouts.
 4. Connect and subscribe to both receive characteristics before sending.
 5. Read Model, PrimitiveType and the supported-attribute table. Before any
    tank write, also read `GroupBitmap` and scene capabilities. Unknown models
@@ -197,11 +199,28 @@ bytes; wide uses `u16`. Multiple Get triplets can be concatenated. An
 unsupported attribute can fail the whole batch, so enumerate first.
 
 Supported-attribute enumeration has an empty request payload. Try opcode
-`0x20` (wide), falling back to `0x25` (narrow) only when `0x20` is rejected as
-unsupported. Responses contain attribute IDs and their accepted indexes.
-Filter subsequent reads and every Set against that device-specific table.
-One attribute may return multiple blocks, each with its own start index;
-preserve those indexes when merging.
+`0x20` (wide), falling back to `0x25` (narrow) **only when `0x20` returns
+EntryNotFound (255)**. A timeout or another error does not authorize fallback.
+Responses contain attribute IDs and their accepted indexes. Filter subsequent
+reads and every Set against that device-specific table. One attribute may
+return multiple blocks, each with its own start index; preserve those indexes
+when merging.
+
+Nested responses require their own bounds checks after outer CRC validation:
+
+- Empty payloads are malformed. A nonzero status fails the operation and any
+  remaining bytes are opaque error context, never attribute values.
+- A successful Get block requires a complete `2 + 3 × width` header and exactly
+  `count × elementLength` value bytes. Reject overflowing products, truncated
+  headers/values and every trailing byte.
+- A successful capability entry requires a complete `2 + width`
+  attribute/count header and exactly `count × width` index bytes. Width is 2
+  for `0x20` and 1 for `0x25`. Require complete consumption with no trailing
+  data.
+
+The independent tests include narrow and wide multi-block Gets and both
+capability widths, plus truncation, overflow, trailing-data and nonzero-status
+cases.
 
 | ID | Attribute | Declared use |
 |----|-----------|--------------|
@@ -210,12 +229,19 @@ preserve those indexes when merging.
 | 6 | Reset | `u8` value 0 = soft restart only |
 | 8 | PrimitiveType | 1 = VisualV1 light, 4 = VorTechV1, 5 = VectraV1 |
 | 104 | OperationState | Value 3 = Schedule; tank-group scene cancel |
-| 108 | GroupBitmap | `u64` bitmap used to derive tank group |
+| 108 | GroupBitmap | Exact-eight-byte `u64` bitmap used to derive tank group |
 | 200 / 201 | IsClockSet / Epoch | Clock read-back and `u32` Unix seconds |
 | 400 | ConfiguredScenes | Read common ID/timeout/name prefix only; primitive stays opaque |
 | 401 / 402 / 403 | CurrentScene / SceneTimeout / SceneTimer | Scene ID/duration, total seconds, remaining seconds |
 | 1001 / 1005 | NetworkedThreadDevices / MeshLocalAddresses | Peer list and gateway mesh address |
 | 2101 / 2128 | ShortAddress / MLPrefix | Thread addressing where supported |
+
+For `NetworkedThreadDevices`, accept only exact 28-byte entries with a
+nonempty printable ASCII serial after trailing NUL stripping. Skip all-zero
+entries, wrong lengths, invalid serials and serial `00000000000000` **even
+when interface, age or model bytes are nonzero**. Only then construct an
+address from the exact-eight-byte mesh prefix and interface ID and
+de-duplicate by validated serial. Skipped entries never produce peers.
 
 No brightness, color-channel, `Intensity` or `PhysicalValues` layout is
 inferred. Public mappings conflict or are explicitly unresolved, so there are
@@ -230,11 +256,17 @@ the whole mesh, groups 2–31 are tank groups and groups 32–63 are light sched
 subgroups. Reserved byte 1 bit 0 is `doNotRespond` and bit 1 is `superuser`;
 both remain zero for these operations.
 
-Derive the tank group from `GroupBitmap`: find the lowest set bit among bitmap
-bits 1–30 and add one to its position. Encode reserved byte 0 as
-`(instance & 3) | (group << 2)`. The captured group-2 example therefore uses
-`08 00`, but group 2 is **not** a constant. Group 1 and the tank group are not
-interchangeable.
+Derive the tank group only from an exact-eight-byte `GroupBitmap`: find the
+lowest set bit among bitmap bits 1–30 and add one to its position. Encode
+reserved byte 0 as `(instance & 3) | (group << 2)`. The captured group-2
+example therefore uses `08 00`, but group 2 is **not** a constant.
+
+Abort scene, All Off, schedule-resume and restart writes when the bitmap is
+missing, unsupported, empty, the wrong length, or has no set bit in positions
+1–30. This includes bit-0-only and light-subgroup-only masks. Never substitute
+group 1, captured group 2, another tank's cached group, or the pinned library's
+unknown-mask group-1 fallback. Group 1 means every mesh device; only the clock
+operation deliberately uses it.
 
 ## Documentary Tank Operations
 
@@ -281,13 +313,22 @@ The outer `0xdf`/`0x19` gateway confirm is not the peer's answer. The answer
 arrives separately as `0xdf`/`0x1a`; match it by **token**, not outer message
 ID. Its payload has the same 25-byte header except the first address is the
 source in wire order (**not reversed**) and method is replaced by response
-code. Validate the inner frame's length, CRC and FSCI status independently.
-Only the request address is reversed.
+code. Only the request address is reversed.
 
-For a read-only relay, wait 5 seconds and resend the identical request once
-with the same token so a late first response remains acceptable. Do not
-blindly retry an advanced Set. A relayed Set reaches one target; group writes
-are a different mechanism.
+Decode `inner_length` as **signed** `i16 LE`, reject negative values, and
+require total payload length `== 25 + inner_length` exactly. Reject truncated
+inner data and trailing bytes. A response code of at least 400 may validly
+carry an empty inner payload; report that CoAP error without attempting inner
+CRC/FSCI parsing. `ProxyingNotSupported = 512` is an explicit exception to the
+usual class × 100 + detail rule—RFC 5.05 would be 505. Successful responses
+and nonempty error responses still require a complete valid inner frame and
+FSCI status; an empty success or malformed nonempty inner payload is rejected.
+
+For a read-only relay, wait 5 seconds and resend the **same CoAP payload and
+token** once, but allocate a **fresh outer message ID** and rebuild the outer
+frame/CRC. Accept a late response to either send by token during the second
+wait; the outer frames are not byte-identical. Do not blindly retry an advanced
+Set. A relayed Set reaches one target; group writes are a different mechanism.
 
 One XR15-through-MP40 case succeeded at about 1.05 KB and failed at about
 2 KB. Those are observations, not protocol limits. An oversized reply can look
@@ -305,7 +346,8 @@ leaves that service alone. No full UUID or firmware command is inferred here.
 ## Offline Test Vectors
 
 `scripts/test_ecotech_mobius_spec.py` independently transcribes the CRC, frame,
-Get/Set, fragmentation and relay rules using the standard library. It includes:
+Get/Set, nested response, peer, fragmentation and relay rules using the
+standard library. It includes:
 
 - CRC known answer `123456789 -> 0x29b1`.
 - Exact Get Model, message ID 2:
@@ -313,10 +355,19 @@ Get/Set, fragmentation and relay rules using the standard library. It includes:
 - Exact sanitized capture-derived VorTech Feed Mode Set, message ID 12 and
   group 2:
   `02 de 18 0c 00 08 00 09 00 91 01 00 01 04 01 00 00 00 f6 b1`.
-- A synthetic relay vector using documentation-only address
-  `fd00::ff:fe00:1234` and invented token `0x01020304`.
-- Negative frame checks, fragment routing and assertions that no generic
-  consumer bytes, entities or unattended locate are available.
+- Positive sanitized EcoTech and negative other-vendor/missing-company
+  discovery cases; shared name/service cannot activate the spec.
+- Narrow/wide multi-block Gets and both capability widths, plus truncated
+  headers, overflowing counts, trailing data and nonzero statuses.
+- Valid, malformed and no-eligible-bit `GroupBitmap` cases and exact peer
+  filtering, including nonzero-metadata entries with serial
+  `00000000000000`.
+- Synthetic relay content and empty-512-error responses using documentation-
+  only address `fd00::ff:fe00:1234` and invented token `0x01020304`, signed-
+  length/trailing rejection, and retry frames with the same CoAP payload/token
+  but fresh outer message IDs 9 and 10.
+- Fragment routing and assertions that no generic consumer bytes, entities or
+  unattended locate are available.
 
 The captured Set contains no serial, address or credential. Its group 2 is
 example data, and it is not a project-run Radion G6 test.

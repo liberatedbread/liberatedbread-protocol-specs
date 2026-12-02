@@ -158,6 +158,182 @@ def wrap_relay_request(target: bytes, token: int, inner_frame: bytes) -> bytes:
     return target[::-1] + struct.pack("<ihhB", token, 1, len(inner_frame), 0) + inner_frame
 
 
+class FsciStatusError(ValueError):
+    """A nonzero FSCI status; trailing bytes are never decoded as values."""
+
+    def __init__(self, status: int):
+        self.status = status
+        super().__init__(f"FSCI status {status}")
+
+
+def read_uint_le(data: bytes, offset: int, width: int) -> tuple[int, int]:
+    if width not in (1, 2) or offset + width > len(data):
+        raise ValueError("truncated integer field")
+    return int.from_bytes(data[offset : offset + width], "little"), offset + width
+
+
+def decode_get_response(data: bytes, *, wide: bool) -> list[dict]:
+    """Strict attribute_codec.get response decoder, including status byte."""
+    if not data:
+        raise ValueError("empty Get response")
+    if data[0] != 0:
+        raise FsciStatusError(data[0])
+    width = 2 if wide else 1
+    blocks = []
+    offset = 1
+    while offset < len(data):
+        if offset + 2 + 3 * width > len(data):
+            raise ValueError("truncated Get block header")
+        attribute_id = struct.unpack_from("<H", data, offset)[0]
+        offset += 2
+        index, offset = read_uint_le(data, offset, width)
+        count, offset = read_uint_le(data, offset, width)
+        element_length, offset = read_uint_le(data, offset, width)
+        value_bytes = count * element_length
+        if value_bytes > len(data) - offset:
+            raise ValueError("Get count/length exceeds remaining payload")
+        values = [
+            data[offset + position * element_length : offset + (position + 1) * element_length]
+            for position in range(count)
+        ]
+        offset += value_bytes
+        blocks.append(
+            {
+                "attribute_id": attribute_id,
+                "index": index,
+                "count": count,
+                "element_length": element_length,
+                "values": values,
+            }
+        )
+    return blocks
+
+
+def decode_capability_response(data: bytes, *, wide: bool) -> list[dict]:
+    """Strict attribute_codec.capability_enumeration response decoder."""
+    if not data:
+        raise ValueError("empty capability response")
+    if data[0] != 0:
+        raise FsciStatusError(data[0])
+    width = 2 if wide else 1
+    entries = []
+    offset = 1
+    while offset < len(data):
+        if offset + 2 + width > len(data):
+            raise ValueError("truncated capability entry header")
+        attribute_id = struct.unpack_from("<H", data, offset)[0]
+        offset += 2
+        count, offset = read_uint_le(data, offset, width)
+        index_bytes = count * width
+        if index_bytes > len(data) - offset:
+            raise ValueError("capability count exceeds remaining payload")
+        indexes = [
+            int.from_bytes(data[offset + position * width : offset + (position + 1) * width], "little")
+            for position in range(count)
+        ]
+        offset += index_bytes
+        entries.append({"attribute_id": attribute_id, "indexes": indexes})
+    return entries
+
+
+def derive_tank_group(raw: bytes | None) -> int:
+    """Fail-closed frame.reserved.tank_group_derivation."""
+    if raw is None or len(raw) != 8:
+        raise ValueError("GroupBitmap must be exactly eight bytes")
+    group_mask = int.from_bytes(raw, "little")
+    eligible = (group_mask >> 1) & ((1 << 30) - 1)
+    if eligible == 0:
+        raise ValueError("GroupBitmap has no eligible tank-group bit")
+    return (eligible & -eligible).bit_length() + 1
+
+
+def decode_thread_peers(prefix: bytes, entries: list[bytes]) -> list[dict]:
+    """attribute_codec.peer_decoding, before any address construction."""
+    if len(prefix) != 8:
+        raise ValueError("mesh-local prefix must be exactly eight bytes")
+    peers = []
+    seen_serials = set()
+    for entry in entries:
+        if len(entry) != 28 or entry == bytes(28):
+            continue
+        serial_bytes = entry[14:28].rstrip(b"\x00")
+        try:
+            serial = serial_bytes.decode("ascii")
+        except UnicodeDecodeError:
+            continue
+        if (
+            not serial
+            or serial == "00000000000000"
+            or any(not 0x20 <= ord(character) < 0x7F for character in serial)
+            or serial in seen_serials
+        ):
+            continue
+        seen_serials.add(serial)
+        peers.append(
+            {
+                "serial": serial,
+                "model": struct.unpack_from("<H", entry, 12)[0],
+                "age_ms": struct.unpack_from("<I", entry, 8)[0],
+                "address": prefix + entry[:8],
+            }
+        )
+    return peers
+
+
+def parse_relay_response(data: bytes) -> dict:
+    """Strict thread_coap_relay.response, including empty CoAP errors."""
+    if len(data) < 25:
+        raise ValueError("truncated CoAP response header")
+    inner_length = struct.unpack_from("<h", data, 22)[0]
+    if inner_length < 0 or len(data) != 25 + inner_length:
+        raise ValueError("signed inner length does not match response payload")
+    response_code = struct.unpack_from("<h", data, 20)[0]
+    token = struct.unpack_from("<i", data, 16)[0]
+    inner = data[25:]
+    if response_code >= 400 and inner_length == 0:
+        return {
+            "response_code": response_code,
+            "token": token,
+            "inner_length": 0,
+            "inner_frame": None,
+            "error": True,
+        }
+    if not inner:
+        raise ValueError("successful CoAP response requires an inner frame")
+    inner_frame = parse_frame(inner)
+    if not inner_frame["payload"]:
+        raise ValueError("inner response has no FSCI status")
+    if inner_frame["payload"][0] != 0:
+        raise FsciStatusError(inner_frame["payload"][0])
+    return {
+        "response_code": response_code,
+        "token": token,
+        "inner_length": inner_length,
+        "inner_frame": inner,
+        "parsed_inner": inner_frame,
+        "error": False,
+    }
+
+
+def parse_ecotech_advertisement(company_id: int | None, payload: bytes, details: dict) -> dict:
+    """Company-gated exact current advertisement parser; never name/service based."""
+    advertisement = details["advertisement"]
+    if company_id != advertisement["company_id"]:
+        raise ValueError("not the EcoTech company ID")
+    if len(payload) != advertisement["payload_length"]:
+        raise ValueError("wrong EcoTech advertisement length")
+    model = struct.unpack_from("<H", payload, 0)[0]
+    accepted_models = {entry["id"] for entry in advertisement["accepted_model_ids"]}
+    if model not in accepted_models:
+        raise ValueError("unknown EcoTech model")
+    return {
+        "model": model,
+        "device_specific": struct.unpack_from("<I", payload, 3)[0],
+        "pan_id": struct.unpack_from("<H", payload, 7)[0],
+        "serial": payload[9:23].decode("ascii"),
+    }
+
+
 def generic_consumer_bytes(command: dict) -> bytes:
     """The current generic boundary: only value/template can emit bytes."""
     if "value" in command:
@@ -347,3 +523,204 @@ def test_unknown_layouts_and_prefix_only_firmware_stay_out_of_control_surface(de
     assert "services" not in dfu
     assert "command" not in dfu["enter"]
     assert dfu["recovery"]["interrupted"] == "unknown"
+
+
+
+def test_sanitized_ecotech_advertisement_positive_and_other_vendor_negative(details, spec):
+    vector = details["advertisement"]["synthetic_vector"]
+    payload = bytes.fromhex(vector["payload_hex"])
+    parsed = parse_ecotech_advertisement(vector["company_id"], payload, details)
+    assert parsed == vector["expected"]
+    assert parsed["serial"] == "TESTSERIAL0001"
+    for wrong_company in (0x0001, 0xFFFF, None):
+        with pytest.raises(ValueError, match="company ID"):
+            parse_ecotech_advertisement(wrong_company, payload, details)
+    with pytest.raises(ValueError, match="length"):
+        parse_ecotech_advertisement(vector["company_id"], payload[:-1], details)
+
+    identity = spec["device"]["identification"]
+    assert "local_names" not in identity
+    assert "service_uuids" not in identity
+    assert identity["manufacturer_data"]["company_id"] == 0x0202
+    for method in spec["device"]["discovery"]["methods"]:
+        assert "local_name" not in method["ble"]
+        assert "service_uuids" not in method["ble"]
+        assert method["ble"]["manufacturer_data"]["company_id"] == 0x0202
+
+
+def test_get_response_vectors_narrow_and_wide(details):
+    response_vectors = details["attribute_codec"]["response_vectors"]
+    for name in ("get_narrow_multiblock", "get_wide_multiblock"):
+        vector = response_vectors[name]
+        decoded = decode_get_response(bytes.fromhex(vector["payload_hex"]), wide=vector["wide"])
+        assert len(decoded) == len(vector["expected"])
+        for block, expected in zip(decoded, vector["expected"], strict=True):
+            assert block["attribute_id"] == expected["attribute_id"]
+            assert block["index"] == expected["index"]
+            assert block["count"] == expected["count"]
+            assert block["element_length"] == expected["element_length"]
+            assert block["values"] == [bytes.fromhex(value) for value in expected["values_hex"]]
+    assert decoded[-1]["values"] == [b"\xb3\x00"]
+
+
+def test_get_response_rejects_truncation_overflow_trailing_and_nonzero_status(details):
+    response_vectors = details["attribute_codec"]["response_vectors"]
+    for name in ("get_narrow_multiblock", "get_wide_multiblock"):
+        vector = response_vectors[name]
+        raw = bytes.fromhex(vector["payload_hex"])
+        with pytest.raises(ValueError):
+            decode_get_response(b"", wide=vector["wide"])
+        with pytest.raises(ValueError):
+            decode_get_response(raw[:-1], wide=vector["wide"])
+        with pytest.raises(ValueError):
+            decode_get_response(raw + b"\x00", wide=vector["wide"])
+        with pytest.raises(FsciStatusError) as failure:
+            decode_get_response(b"\x07" + raw[1:], wide=vector["wide"])
+        assert failure.value.status == 7
+
+    with pytest.raises(ValueError, match="header"):
+        decode_get_response(bytes.fromhex("00 01 00"), wide=False)
+    with pytest.raises(ValueError, match="header"):
+        decode_get_response(bytes.fromhex("00 01 00 03 00 02"), wide=True)
+    with pytest.raises(ValueError, match="exceeds"):
+        decode_get_response(bytes.fromhex("00 04 00 00 02 02 b3 00"), wide=False)
+    with pytest.raises(ValueError, match="exceeds"):
+        decode_get_response(bytes.fromhex("00 04 00 00 00 02 00 02 00 b3 00"), wide=True)
+
+
+def test_capability_response_vectors_both_widths(details):
+    response_vectors = details["attribute_codec"]["response_vectors"]
+    for name in ("capability_wide", "capability_narrow"):
+        vector = response_vectors[name]
+        decoded = decode_capability_response(
+            bytes.fromhex(vector["payload_hex"]), wide=vector["wide"]
+        )
+        assert decoded == vector["expected"]
+
+
+def test_capability_response_rejects_bad_bounds_trailing_and_nonzero_status(details):
+    response_vectors = details["attribute_codec"]["response_vectors"]
+    for name in ("capability_wide", "capability_narrow"):
+        vector = response_vectors[name]
+        raw = bytes.fromhex(vector["payload_hex"])
+        with pytest.raises(ValueError):
+            decode_capability_response(b"", wide=vector["wide"])
+        with pytest.raises(ValueError):
+            decode_capability_response(raw[:-1], wide=vector["wide"])
+        with pytest.raises(ValueError):
+            decode_capability_response(raw + b"\x00", wide=vector["wide"])
+        with pytest.raises(FsciStatusError) as failure:
+            decode_capability_response(b"\xff" + raw[1:], wide=vector["wide"])
+        assert failure.value.status == 255
+
+    with pytest.raises(ValueError, match="header"):
+        decode_capability_response(bytes.fromhex("00 04 00"), wide=False)
+    with pytest.raises(ValueError, match="header"):
+        decode_capability_response(bytes.fromhex("00 04 00 02"), wide=True)
+    with pytest.raises(ValueError, match="exceeds"):
+        decode_capability_response(bytes.fromhex("00 04 00 02 00"), wide=False)
+    with pytest.raises(ValueError, match="exceeds"):
+        decode_capability_response(bytes.fromhex("00 04 00 02 00 00 00"), wide=True)
+
+
+def test_group_bitmap_derivation_is_fail_closed():
+    assert derive_tank_group(bytes.fromhex("03 00 00 00 00 00 00 00")) == 2
+    assert derive_tank_group(bytes.fromhex("04 00 00 00 00 00 00 00")) == 3
+    assert derive_tank_group((1 << 30).to_bytes(8, "little")) == 31
+    assert derive_tank_group(((1 << 40) | (1 << 1)).to_bytes(8, "little")) == 2
+    for invalid in (
+        None,
+        b"",
+        bytes(7),
+        bytes(9),
+        bytes(8),
+        (1).to_bytes(8, "little"),
+        (1 << 31).to_bytes(8, "little"),
+        (1 << 40).to_bytes(8, "little"),
+    ):
+        with pytest.raises(ValueError):
+            derive_tank_group(invalid)
+
+
+def test_thread_peer_filter_rejects_zero_serial_and_malformed_entries(details):
+    vector = details["attribute_codec"]["peer_decoding"]["synthetic_vector"]
+    prefix = bytes.fromhex(vector["prefix_hex"])
+    valid = bytes.fromhex(vector["valid_entry_hex"])
+    zero_serial = bytes.fromhex(vector["zero_serial_entry_hex"])
+    assert zero_serial != bytes(28)
+    assert zero_serial[8:14] != bytes(6)
+    assert zero_serial[14:28] == b"00000000000000"
+    invalid_serial = valid[:14] + b"\x01" + valid[15:]
+    entries = [zero_serial, bytes(28), valid[:-1], invalid_serial, valid, valid]
+    peers = decode_thread_peers(prefix, entries)
+    assert peers == [
+        {
+            "serial": vector["expected"]["serial"],
+            "model": vector["expected"]["model"],
+            "age_ms": vector["expected"]["age_ms"],
+            "address": bytes.fromhex(vector["expected"]["address_hex"]),
+        }
+    ]
+    with pytest.raises(ValueError, match="prefix"):
+        decode_thread_peers(prefix[:-1], [valid])
+
+
+def test_relay_content_and_empty_proxy_error_vectors(details):
+    response_vectors = details["thread_coap_relay"]["response"]["response_vectors"]
+    content = response_vectors["content"]
+    decoded = parse_relay_response(bytes.fromhex(content["payload_hex"]))
+    assert decoded["response_code"] == content["expected"]["response_code"] == 205
+    assert decoded["token"] == content["expected"]["token"]
+    assert decoded["inner_length"] == content["expected"]["inner_length"]
+    assert decoded["inner_frame"].hex(" ") == content["expected"]["inner_frame_hex"]
+    nested = decode_get_response(decoded["parsed_inner"]["payload"], wide=False)
+    assert nested[-1]["values"] == [b"\xb3\x00"]
+
+    error_vector = response_vectors["proxying_not_supported_empty"]
+    error = parse_relay_response(bytes.fromhex(error_vector["payload_hex"]))
+    assert error["response_code"] == error_vector["expected"]["response_code"] == 512
+    assert error["response_code"] != 505
+    assert error["token"] == error_vector["expected"]["token"]
+    assert error["inner_length"] == 0
+    assert error["inner_frame"] is None
+    assert error["error"] is True
+
+
+def test_relay_response_rejects_signed_length_errors_empty_success_and_bad_inner(details):
+    content = details["thread_coap_relay"]["response"]["response_vectors"]["content"]
+    raw = bytes.fromhex(content["payload_hex"])
+    negative_length = raw[:22] + struct.pack("<h", -1) + raw[24:]
+    with pytest.raises(ValueError, match="signed inner length"):
+        parse_relay_response(negative_length)
+    with pytest.raises(ValueError, match="signed inner length"):
+        parse_relay_response(raw[:-1])
+    with pytest.raises(ValueError, match="signed inner length"):
+        parse_relay_response(raw + b"\x00")
+    with pytest.raises(ValueError, match="header"):
+        parse_relay_response(raw[:24])
+
+    empty_success = raw[:20] + struct.pack("<h", 205) + struct.pack("<h", 0) + raw[24:25]
+    with pytest.raises(ValueError, match="requires an inner frame"):
+        parse_relay_response(empty_success)
+    invalid_error_inner = raw[:20] + struct.pack("<h", 400) + struct.pack("<h", 1) + raw[24:25] + b"\x00"
+    with pytest.raises(ValueError):
+        parse_relay_response(invalid_error_inner)
+
+
+def test_relay_retry_reuses_coap_payload_and_token_with_fresh_outer_id(details):
+    vector = details["thread_coap_relay"]["synthetic_vector"]
+    payload = bytes.fromhex(vector["expected_payload_hex"])
+    first = build_frame(0xDE, 0x19, vector["outer_message_id"], b"\x00\x00", payload)
+    retry = vector["retry"]
+    second = build_frame(0xDE, 0x19, retry["outer_message_id"], b"\x00\x00", payload)
+    assert first == bytes.fromhex(vector["expected_outer_frame_hex"])
+    assert second == bytes.fromhex(retry["expected_outer_frame_hex"])
+    assert first != second
+    parsed_first = parse_frame(first)
+    parsed_second = parse_frame(second)
+    assert parsed_first["message_id"] == 9
+    assert parsed_second["message_id"] == 10
+    assert parsed_first["payload"] == parsed_second["payload"] == payload
+    assert struct.unpack_from("<i", parsed_first["payload"], 16)[0] == vector["token"]
+    assert struct.unpack_from("<i", parsed_second["payload"], 16)[0] == vector["token"]
+    assert retry["same_coap_payload_and_token"] is True

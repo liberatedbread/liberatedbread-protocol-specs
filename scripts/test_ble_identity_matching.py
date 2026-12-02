@@ -40,7 +40,7 @@ def test_fff0_is_not_an_identity_signal():
     )
 
 
-def matches(spec, advertised_name, advertised_services):
+def matches(spec, advertised_name, advertised_services, manufacturer_company_id=None):
     device = spec["device"]
     identity = device.get("identification") or {}
     prefixes = list(identity.get("local_name_prefixes") or [])
@@ -53,6 +53,11 @@ def matches(spec, advertised_name, advertised_services):
         for value in identity.get("local_names") or []
     ):
         return True
+    company_ids = set()
+    manufacturer = identity.get("manufacturer_data") or {}
+    if "company_id" in manufacturer:
+        company_ids.add(manufacturer["company_id"])
+    company_ids.update(manufacturer.get("additional_company_ids") or [])
     for method in device.get("discovery", {}).get("methods") or []:
         if method.get("type") != "ble_scan":
             continue
@@ -71,7 +76,33 @@ def matches(spec, advertised_name, advertised_services):
                 return True
         if set(ble.get("service_uuids") or []) & set(advertised_services):
             return True
-    return bool(set(identity.get("service_uuids") or []) & set(advertised_services))
+        manufacturer = ble.get("manufacturer_data") or {}
+        if "company_id" in manufacturer:
+            company_ids.add(manufacturer["company_id"])
+        company_ids.update(manufacturer.get("additional_company_ids") or [])
+    if set(identity.get("service_uuids") or []) & set(advertised_services):
+        return True
+    return manufacturer_company_id is not None and manufacturer_company_id in company_ids
+
+
+def test_ecotech_requires_company_id_despite_shared_mobius_name_and_service():
+    spec = specs()["ecotech-mobius"]
+    identity = spec["device"]["identification"]
+    assert "local_names" not in identity
+    assert "local_name_prefix" not in identity
+    assert "service_uuids" not in identity
+    assert identity["manufacturer_data"]["company_id"] == 0x0202
+    service = "01ff0100-ba5e-f4ee-5ca1-eb1e5e4b1ce0"
+    for method in spec["device"]["discovery"]["methods"]:
+        ble = method["ble"]
+        assert "local_name" not in ble
+        assert "service_uuids" not in ble
+
+    assert not matches(spec, "MOBIUS", [service])
+    assert not matches(spec, "MOBIUS", [service], 0x0001)
+    assert not matches(spec, "MOBIUS", [service], 0xFFFF)
+    assert matches(spec, "MOBIUS", [service], 0x0202)
+    assert matches(spec, "", [], 0x0202)
 
 
 def test_loy_advertisement_selects_only_loypro():
