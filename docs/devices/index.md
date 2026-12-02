@@ -65,6 +65,7 @@ spec's `device.setup` block; the patterns are explained in
 | [SmartDawn Smart Lights](smartdawn-smart-lights.md) | BLE (Wi-Fi variants) | In Progress | None needed | Hangzhou Daniao / SmartDawn |
 | [BlissLights Sky Lite 2.0 (legacy Telink)](blisslights-sky-lite-2.md) | BLE (encrypted Telink mesh) | Identify-only (untested) | Factory/current mesh credentials or local QR; re-provisioning replaces membership (medium) | BlissLights |
 | [BlissLights Sky Lite Evolve (exact product)](blisslights-sky-lite-evolve.md) | WiFi (Tuya LAN 3.5) | Identify-only (untested) | BlissHome + owner device ID/local-key/IP export (medium) | BlissLights |
+| [EcoTech Marine Mobius / Radion G6](ecotech-mobius.md) | BLE + existing Thread mesh relay | Identify-only (untested) | Direct BLE none; existing tank for group/relay (medium) | EcoTech Marine |
 | [KingSmith WalkingPad](kingsmith-walkingpad.md) | BLE | Complete | None needed | KingSmith Fitness (Xiaomi ecosystem) |
 | [UREVO Walking Pad](urevo-walking-pad.md) | BLE | In Progress | None needed | UREVO |
 | [Kwikset Kevo](kwikset-kevo.md) | BLE (lock is central) | In Progress | BLE tap-to-enroll (medium) | Kwikset / ASSA ABLOY (UniKey) |
