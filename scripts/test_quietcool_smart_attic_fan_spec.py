@@ -338,11 +338,11 @@ def decode_work_state(response: dict, protocol: str, response_maps: dict) -> dic
     if mode not in {"Idle", "Timer", "TH"}:
         raise ValueError("missing or unknown Mode")
     fan_range = values.get("range")
-    if fan_range is not None and fan_range not in {"LOW", "MEDIUM", "HIGH"}:
-        raise ValueError("unknown Range")
+    if "range" in values and fan_range not in {"LOW", "MEDIUM", "HIGH"}:
+        raise ValueError("unknown or null Range")
     sensor_state = values.get("sensor_state")
-    if sensor_state is not None and sensor_state not in {"Normal", "Error"}:
-        raise ValueError("unknown SensorState")
+    if "sensor_state" in values and sensor_state not in {"Normal", "Error"}:
+        raise ValueError("unknown or null SensorState")
 
     raw_temperature = finite_number(values.get("temperature_raw"))
     raw_humidity = finite_number(values.get("humidity_percent"))
@@ -383,11 +383,18 @@ def test_v1_v2_work_state_vectors(details, vectors):
 
 
 def test_absent_optional_state_fields_decode_to_null(details, vectors):
-    vector = vectors["work_state"]["optional_absent"]
-    decoded = parse_work_state(vector["raw"], "v1", details)
-    assert decoded == vector["expected"]
-    assert decoded["range"] is None
-    assert decoded["sensor_state"] is None
+    for name, protocol in (("optional_absent", "v1"), ("optional_absent_v2", "v2")):
+        vector = vectors["work_state"][name]
+        decoded = parse_work_state(vector["raw"], protocol, details)
+        assert decoded == vector["expected"]
+        assert decoded["range"] is None
+        assert decoded["sensor_state"] is None
+
+
+def test_present_null_optional_state_fields_are_rejected(details, vectors):
+    for vector in vectors["work_state"]["present_null_optional_state"]:
+        with pytest.raises(ValueError):
+            parse_work_state(vector["raw"], vector["protocol"], details)
 
 
 def test_invalid_measurements_are_unavailable_not_zero(details, vectors):

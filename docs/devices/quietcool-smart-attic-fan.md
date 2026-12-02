@@ -222,7 +222,8 @@ Humidity is not divided by ten. Missing, nonnumeric, nonfinite, or out-of-range
 measurements become `null`, never zero. Missing `Mode` is rejected, as is an
 unknown value in a present `Mode`, `Range`, or `SensorState`; an unknown mode
 must never silently become `Idle`. Absent `Range` or `SensorState` yields
-`null`.
+`null`; explicit JSON `null` on either present field is invalid and rejects in
+both dialects, including V2 aliases `R` and `S`.
 
 ## Parameters, FanType, and Humidity
 
