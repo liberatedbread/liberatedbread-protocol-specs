@@ -128,7 +128,7 @@
     "manufacturer": "Casambi Technologies Oy",
     "manufacturer_status": "active",
     "name": "Casambi Classic BLE lighting networks (protocols 5–9)",
-    "notes": "SCOPE: the app-corroborated full-network Classic API for network protocols 5, 6, 7, 8 and 9 using company id 0x03c3, service FE4D and the new characteristic UUID scheme. Network protocol, fixture firmware number and firmware grade are independent; a Classic 26.x image does not by itself prove a network protocol version.\nCLASSIC IS NOT EVOLUTION-LITE. Classic payloads are not encrypted. Visitor frames carry a four-byte AES-CMAC and manager frames a sixteen-byte CMAC; that authenticates plaintext but supplies no confidentiality. Do not send Evolution NodeInfo, P-256, AES-CTR or type-7 invocations to Classic.\nThe separate CasambiDevice/direct API writes one-byte opcodes to FE3D or FE4D characteristics and documents a different nonce/sequence story. FE3D was not found in the reviewed vendor app and that path was not independently validated here, so it is excluded, including its direct golden opcodes. Legacy CA5A/CA52-family framing is also excluded because the recovered legacy Classic header is internally uncertain pending capture.\nA full client needs cloud-provisioned visitor/manager keys, topology and fixture controls once, then operates offline only from a complete compatible warm cache. This project's generic mobile app cannot execute the custom session/CMAC/target protocol, hence identify_only.\n",
+    "notes": "SCOPE: the app-corroborated full-network Classic API for network protocols 5, 6, 7, 8 and 9 using company id 0x03c3, service FE4D and the new characteristic UUID scheme. Network protocol, fixture firmware number and firmware grade are independent; a Classic 26.x image does not by itself prove a network protocol version.\nCLASSIC IS NOT EVOLUTION-LITE. Classic payloads are not encrypted. Visitor frames carry a four-byte AES-CMAC and manager frames a sixteen-byte CMAC; that authenticates plaintext but supplies no confidentiality. Do not send Evolution node-information packet, P-256, AES-CTR or type-7 invocations to Classic.\nThe separate CasambiDevice/direct API writes one-byte opcodes to FE3D or FE4D characteristics and documents a different nonce/sequence story. FE3D was not found in the reviewed vendor app and that path was not independently validated here, so it is excluded, including its direct golden opcodes. Legacy CA5A/CA52-family framing is also excluded because the recovered legacy Classic header is internally uncertain pending capture.\nA full client needs cloud-provisioned visitor/manager keys, topology and fixture controls once, then operates offline only from a complete compatible warm cache. This project's generic mobile app cannot execute the custom session/CMAC/target protocol, hence identify_only.\n",
     "openness": {
       "notes": "Casambi does not publish this full-session wire protocol. The pinned public implementation is not official documentation, and its separate direct-device API is outside this spec.\n",
       "reverse_engineered": true,
@@ -599,11 +599,11 @@
             50
           ]
         },
-        "delete_node": {
+        "classic_to_evolution_conversion": {
           "advanced": true,
-          "payload": "unit_id:u8",
+          "payload": "Classic-to-Evolution conversion; no network rollback",
           "role": "manager",
-          "type": 10
+          "type": 16
         },
         "dimmer_0": {
           "payload": "level:u8",
@@ -617,15 +617,15 @@
           "payload": "level:u8",
           "type": 39
         },
-        "execute_extended_upgrade": {
-          "advanced": true,
-          "payload": "Classic-to-Evolution conversion; no network rollback",
-          "role": "manager",
-          "type": 16
-        },
         "ext_packet": {
           "payload": "fixture-specific extended packet",
           "type": 38
+        },
+        "firmware_version_record": {
+          "advanced": true,
+          "payload": "model-specific; not generically executable",
+          "role": "manager",
+          "type": 11
         },
         "get_parameter": {
           "payload": "parameter_id:u8",
@@ -693,6 +693,18 @@
           "direction": "incoming",
           "type": 51
         },
+        "radio_mode_change": {
+          "advanced": true,
+          "payload": "mode-specific; not generically executable",
+          "role": "manager",
+          "type": 12
+        },
+        "remove_unit": {
+          "advanced": true,
+          "payload": "unit_id:u8",
+          "role": "manager",
+          "type": 10
+        },
         "reset": {
           "advanced": true,
           "payload": "network Reset operation, not a universal hardware reset",
@@ -712,12 +724,6 @@
           "payload": "scene-specific",
           "type": 20
         },
-        "set_firmware_version": {
-          "advanced": true,
-          "payload": "model-specific; not generically executable",
-          "role": "manager",
-          "type": 11
-        },
         "set_parameter": {
           "advanced": true,
           "payload": "parameter_id and fixture-specific value",
@@ -726,12 +732,6 @@
         "set_physical_level": {
           "payload": "level | minimum | maximum, each u8",
           "type": 37
-        },
-        "set_radio_mode": {
-          "advanced": true,
-          "payload": "mode-specific; not generically executable",
-          "role": "manager",
-          "type": 12
         },
         "start_calibration": {
           "advanced": true,
@@ -820,13 +820,13 @@
       },
       "unsupported_scene_operations": {
         "scene_color": {
-          "compatibility_boundary": "The app enum names this type, but the pinned outgoing OperationsContextClassic map rejects every SetColor scene target; do not emit it from this profile",
+          "compatibility_boundary": "The vendor app defines this type number, but the pinned outgoing OperationsContextClassic map rejects every SetColor scene target; do not emit it from this profile",
           "outgoing_full_session": false,
           "status": "app-only/unverified",
           "type": 3
         },
         "scene_temperature": {
-          "compatibility_boundary": "The app enum names this type, but the pinned outgoing OperationsContextClassic map rejects every SetTemperature scene target; do not emit it from this profile",
+          "compatibility_boundary": "The vendor app defines this type number, but the pinned outgoing OperationsContextClassic map rejects every SetTemperature scene target; do not emit it from this profile",
           "outgoing_full_session": false,
           "status": "app-only/unverified",
           "type": 2
@@ -976,7 +976,7 @@
       "block_transfer": "PREPARE 01 with metadata/signature, BEGIN 02 with first 16 block bytes after replacing first four with little-endian block CRC-32, DATA 03 fragments <=MTU-4, COMMIT 04, indexed notifications, final APPLY 05 without response",
       "characteristic": "c9ffde48-ca5a-0003-ab83-8f519b482f77",
       "container": "0xca5a0002 | outer CRC-32:u32be over remainder | version/device/board/flags/block_count:u16be | typed blocks | addon:u16be | 64-byte trailer",
-      "conversion": "Classic operation type 16 executes Extended Upgrade with manager authorization. Evolution cannot be rolled back as a network; every device must be unpaired, individually restored to Classic and commissioned into a new Classic network.",
+      "conversion": "Classic operation type 16 runs the Classic-to-Evolution network conversion with manager authorization. Evolution cannot be rolled back as a network; every device must be unpaired, individually restored to Classic and commissioned into a new Classic network.",
       "image_verification": "Validate outer reflected IEEE CRC-32 and exact block/container lengths. The app checks CRC only; trailer algorithm/trust key and node enforcement are unknown.",
       "recovery": "Update-mode identity, bad-CRC response and interrupted-update result are unknown; never apply a partial image or assume Nordic DFU behavior"
     },
@@ -1107,7 +1107,7 @@
         "flags_formula": "flags_lo | (flags_hi << 8)",
         "malformed_rules": [
           "Require 8 bytes for phone-direct or exactly 13 for the gateway form; reject other lengths, zero MTU and protocols outside 5–9.",
-          "Connection hash is not ECDH material and is not stable across reconnects. Never substitute NodeInfo's 16-byte nonce."
+          "Connection hash is not ECDH material and is not stable across reconnects. Never substitute the node-information packet's 16-byte nonce."
         ]
       },
       "startup": {

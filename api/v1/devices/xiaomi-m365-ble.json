@@ -29,7 +29,7 @@
     "manufacturer": "Xiaomi (Ninebot-built ESC/BMS)",
     "manufacturer_status": "active",
     "name": "Xiaomi Mijia M365 E-Scooter (BLE)",
-    "notes": "The Xiaomi M365 (and the ESC/BMS shared with Ninebot-built variants) is the most reverse-engineered e-scooter. Its BLE module is a stock Nordic UART port that bridges to a half-duplex one-wire UART bus (115200 8N1) shared by the BLE module, ESC and BMS: a client tunnels a register read/write protocol over the NUS characteristics. Fully local, no cloud.\nGATT: Nordic UART service 6e400001-b5a3-f393-e0a9-e50e24dcca9e; write/RX 6e400002-...; notify/TX 6e400003-.... Advertised name \"MIscooterXXXX\".\nFRAME: 55 AA | L | D | T | c | payload(LSB-first) | ck0 ck1, where L = payload length + 2. Checksum = (sum of bytes from L through payload) XOR 0xFFFF; ck0 low byte, ck1 high byte. Direction/address byte D: 0x20 master->ESC, 0x23 ESC->master, 0x22 master->battery, 0x25 battery->master. Command T: 0x01 read, 0x03 write.\nKEY ESC REGISTERS: 0x10 serial (14-byte string), 0x17 PIN (6 bytes), 0x1A firmware (BCD, 0x0133 = v1.3.3), 0x7B KERS/regen level (0/1/2), 0x7C cruise on/off, 0x7D taillight, 0xB0 error codes, 0xB4 battery %, 0xB5 speed (m/h), 0xB7 total km (4 bytes), 0xB9 trip km x100. BATTERY/BMS (via D=0x22): 0x31 remaining mAh, 0x32 %, 0x33 current (Ax100, negative=charging), 0x34 voltage (Vx10), 0x35 cell temp (+20C offset), 0x40-0x49 per-cell mV.\nENCRYPTED VARIANT: header 55 AB (vs 55 AA plaintext); payload XOR-masked with a simple key stream (no AES/ECDH in the reference library).\nSAFETY: see the security_advisory — commands are unauthenticated over BLE.\n",
+    "notes": "The Xiaomi M365 (and the ESC/BMS shared with Ninebot-built variants) is the most reverse-engineered e-scooter. Its BLE module is a stock Nordic UART port that bridges to a half-duplex one-wire UART bus (115200 8N1) shared by the BLE module, ESC and BMS: a client tunnels a register read/write protocol over the NUS characteristics. Fully local, no cloud.\nGATT: Nordic UART service 6e400001-b5a3-f393-e0a9-e50e24dcca9e; write/RX 6e400002-...; notify/TX 6e400003-.... Advertised name \"MIscooterXXXX\".\nFRAME: 55 AA | L | D | T | c | payload(LSB-first) | ck0 ck1, where L = payload length + 2. Checksum = (sum of bytes from L through payload) XOR 0xFFFF; ck0 low byte, ck1 high byte. Direction/address byte D: 0x20 master->ESC, 0x23 ESC->master, 0x22 master->battery, 0x25 battery->master. Command T: 0x01 read, 0x03 write.\nKEY ESC REGISTERS: 0x10 serial (14-byte string), 0x17 PIN (6 bytes), 0x1A firmware (BCD, 0x0133 = v1.3.3), 0x7B KERS/regen level (0/1/2), 0x7C cruise on/off, 0x7D taillight, 0xB0 error codes, 0xB4 battery %, 0xB5 speed (m/h), 0xB7 total km (4 bytes), 0xB9 trip km x100. BATTERY/BMS (via D=0x22): 0x31 remaining mAh, 0x32 %, 0x33 current (Ax100, negative=charging), 0x34 voltage (Vx10), 0x35 cell temp (+20C offset), 0x40-0x49 per-cell mV.\nENCRYPTED VARIANT: header 55 AB (vs 55 AA plaintext); payload XOR-masked with a simple key stream (no AES/ECDH in the reference library).\nSAFETY: see the security_advisory (commands are unauthenticated over BLE) and the safety_advisory (what a write does to a moving scooter).\n",
     "openness": {
       "notes": "No vendor documentation; the protocol is fully reverse-engineered and cross-confirmed by multiple independent projects (py9b, CamiAlfa, ESP32 ports).\n",
       "reverse_engineered": true,
@@ -54,6 +54,12 @@
       "security_mode": "none"
     },
     "protocol": "ble",
+    "safety_advisory": {
+      "acknowledge_required": true,
+      "detail": "The security_advisory covers who can send commands; this covers what they do. Cruise, KERS/regen level, lock and taillight are ESC register writes that take effect immediately, including mid-ride, and Zimperium demonstrated sudden braking and acceleration over BLE. The one write this spec declares, cruise_on, is marked advanced. Send setting writes only with the scooter stationary and nobody on it. Turning the taillight off at night takes it off for the rider too. This spec is not affiliated with Xiaomi or Ninebot, whose own instructions govern how the vehicle is used.",
+      "severity": "warning",
+      "summary": "This is a vehicle. A register write that changes how the scooter drives, brakes or locks, sent while someone is riding, can throw the rider."
+    },
     "security_advisory": {
       "advisory_url": "https://www.zimperium.com/blog/dont-give-me-a-brake-xiaomi-scooter-hack-enables-dangerous-accelerations-and-stops-for-unsuspecting-riders/",
       "detail": "Zimperium showed that the anti-theft lock, cruise, acceleration/braking and even a malicious firmware flash execute over BLE with no on-wire authentication — the password gate is app-side only. There is no user fix; keeping the official app connected is the only mitigation noted.\n",
@@ -198,6 +204,8 @@
         {
           "commands": {
             "cruise_on": {
+              "advanced": true,
+              "advanced_reason": "Changes how the scooter rides: it writes an ESC register that takes effect immediately, mid-ride included, and the bus does not authenticate it. Send only with the scooter stationary and nobody on it.",
               "description": "Enable cruise control (write register 0x7C = 1). Frame: 55 aa 04 20 03 7c 01 00 5b ff.",
               "encoding": "bytes",
               "value": [

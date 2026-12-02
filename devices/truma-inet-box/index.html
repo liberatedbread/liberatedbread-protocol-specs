@@ -8465,9 +8465,10 @@ configuration, pairing changes, SMS/USSD and firmware are not ordinary commands.
 </table>
 <p>No dependable advertised-name prefix was established. Nordic UART is shared by
 the Ninebot Z and many unrelated serial modules, so it is not a scan matcher.
-Manually select the exact Truma iNet Box before any GATT write, then issue only
-the documented vehicle-status request and validate the TRBT response before any
-configuration, pairing, switch or firmware write.</p>
+Manually select the exact Truma iNet Box before any GATT write. Setup subscribes
+to notifications but sends no vehicle-status request: the source-derived
+zero-filled frame might be accepted as a write and remains documentary only.
+No configuration, pairing, switch or firmware write is offered.</p>
 <p>Subscribe to notifications and concatenate them before parsing. A notification
 can contain a partial message or several messages. Setup requires no Wi-Fi
 provisioning, but bonding/first-run behavior is <strong>unknown</strong>; do not clear owner
@@ -8488,12 +8489,17 @@ standalone-unpair procedure is established.</p>
 <p>Flag bits include <code>0001</code> empty request, <code>0002</code> more/array transfer,
 <code>0004</code> response, <code>0008</code> accept, <code>0010</code> reject and <code>0020</code> info.</p>
 <h3 id="vehicle-status-0x0017">Vehicle status (<code>0x0017</code>)<a class="headerlink" href="#vehicle-status-0x0017" title="Permanent link">&para;</a></h3>
-<p>The source-derived query uses a 13-segment zero template with MORE (<code>0002</code>),
-not an empty request. Its payload is 62 bytes, so its complete 82-byte frame is:</p>
+<p>The source-derived candidate query uses a 13-segment zero template with MORE
+(<code>0002</code>), not an empty request. Its payload is 62 bytes, so its complete
+82-byte frame is:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>TRBT:003E:0017:0002:0D:0000:0000:0000:0000:0000:0000:0000:00:00:00:00:00:00:00:00:
 </code></pre></div>
-<p>Expect message <code>0017</code> with RESPONSE (<code>0004</code>). The spec's command array and
-<code>scripts/test_truma_inet_specs.py</code> reproduce this vector exactly.</p>
+<p><strong>This frame is documentary only: do not send it.</strong> An ACCEPT (<code>0008</code>) response
+could mean the box interpreted the zeros as a vehicle-status write rather than
+a query. The spec therefore has no executable command or setup request for it.
+<code>scripts/test_truma_inet_specs.py</code> still reconstructs the vector exactly and
+checks that it stays non-executable. A future capture establishing read-only
+behavior would expect message <code>0017</code> with RESPONSE (<code>0004</code>).</p>
 <p>Payload fields after splitting on <code>:</code> are:</p>
 <table>
 <thead>
@@ -8527,7 +8533,7 @@ not an empty request. Its payload is 62 bytes, so its complete 82-byte frame is:
 <tr>
 <td style="text-align: right;">7</td>
 <td>Leisure battery current</td>
-<td>u16 × 0.01 A</td>
+<td>u16 × 0.01 A; signedness unverified</td>
 </tr>
 <tr>
 <td style="text-align: right;">8</td>
@@ -8552,9 +8558,11 @@ not an empty request. Its payload is 62 bytes, so its complete 82-byte frame is:
 </tbody>
 </table>
 <p>Older replies stop at index 15; newer replies add ambient light at index 16.
-For every numeric/switch field, low byte <code>FD</code> means invalid, <code>FE</code> no value,
-<code>FF</code> device unavailable; <code>FB</code>/<code>FC</code> are reserved. Check these <strong>before</strong> scaling
-so a sentinel never becomes a plausible reading.</p>
+For u8 fields only, <code>FD</code> means invalid, <code>FE</code> no value, <code>FF</code> device unavailable;
+<code>FB</code>/<code>FC</code> are reserved. Check these <strong>before</strong> scaling so a sentinel never
+becomes a plausible reading. The u16 sentinel encoding is unknown (the only
+source is the closed vendor app): do not test a u16's low byte, which would
+throw away valid readings such as <code>0BFD</code> (33.75 °C).</p>
 <h2 id="message-vocabulary-and-cloud">Message vocabulary and cloud<a class="headerlink" href="#message-vocabulary-and-cloud" title="Permanent link">&para;</a></h2>
 <p>Other IDs cover device/box status, errors, configuration, Alde heater,
 consolidated switches, LevelControl, pairing and firmware. Their presence is a
@@ -8570,7 +8578,7 @@ image host is dead, and signature, model compatibility and interrupted recovery
 are unknown. Do not probe update entry from this documentary block.</p>
 <h2 id="remaining-questions">Remaining questions<a class="headerlink" href="#remaining-questions" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Advertised name, bonding and live Nordic UART/status verification.</li>
+<li>Advertised name, bonding, live Nordic UART service verification, and whether the zero-filled vehicle-status frame is read-only; it stays documentary until then.</li>
 <li>Tank/ambient-light units and other message layouts across firmware versions.</li>
 <li>Factory reset, standalone unpairing and safe firmware recovery.</li>
 <li>Standalone LevelControl and older Bluetooth generations.</li>
