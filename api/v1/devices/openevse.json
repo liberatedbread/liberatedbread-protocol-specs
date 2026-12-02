@@ -1,31 +1,37 @@
 {
   "commands": {
     "pause": {
+      "advanced": false,
       "body": "{\"state\":\"disabled\"}",
-      "description": "Pause charging (override sleep).",
+      "description": "Force-stop charging by setting the manual override state to disabled, as documented by the API. This retains the override rather than clearing it. After the write, readback through GET /override or GET /status is required; HTTP 200 alone is not confirmation.\n",
       "method": "POST",
       "path": "/override",
       "transport": "http",
       "verification": "reported"
     },
     "resume": {
+      "advanced": true,
+      "advanced_reason": "Sets state active and can immediately start or resume EV charging without changing the current setting. Confirm the intended session and current limits first; use pause to force-stop and verify the result through GET /override or GET /status.\n",
       "body": "{\"state\":\"active\"}",
-      "description": "Resume charging by setting the manual override active; this retains the override and does not clear it.",
+      "description": "Resume charging by setting the manual override active; this can start charging. It retains the override and does not clear it. After the write, readback through GET /override or GET /status is required; HTTP 200 alone is not confirmation.\n",
       "method": "POST",
       "path": "/override",
       "transport": "http",
       "verification": "reported"
     },
     "set_current": {
+      "advanced": true,
+      "advanced_reason": "Sets state active and can immediately start or resume EV charging while changing its mains current limit. Current above the installation or device rating can overload the circuit. Clamp to both limits, use pause to force-stop, and verify the result through GET /override or GET /status.\n",
       "body": "{\"state\":\"active\",\"charge_current\":{amps}}",
-      "description": "Set the charging current limit (amps), via the HTTP override.",
+      "description": "Set the charging current limit in amps and set the manual override active; this can start or resume charging. Clamp amps to installation and device limits first. After the write, readback through GET /override or GET /status is required; HTTP 200 alone is not confirmation.\n",
       "method": "POST",
       "parameters": {
         "amps": {
-          "description": "Target charge current in A (per station capacity).",
+          "description": "Target charge current, clamped before sending to the lower of the installation's approved continuous-current limit and the device's configured or rated capacity. 48 A is only the family maximum.\n",
           "max": 48,
           "min": 6,
-          "type": "integer"
+          "type": "integer",
+          "unit": "A"
         }
       },
       "path": "/override",
@@ -72,7 +78,7 @@
     "manufacturer": "OpenEVSE LLC (with OpenEnergyMonitor)",
     "manufacturer_status": "active",
     "name": "OpenEVSE / EmonEVSE Charging Station",
-    "notes": "OpenEVSE (and the EmonEVSE variant) is an open-source EV charging station: an ESP32 Wi-Fi gateway wraps a controller board that speaks the RAPI serial protocol. Everything is local and open — HTTP API + WebSocket + MQTT, with optional OCPP 1.6-J. No cloud is required.\nHTTP: the ESP32 serves a web UI and JSON API (/status, /config, /override). A WebSocket pushes live updates. Historically a RAPI passthrough existed at /r?rapi=<command> but it is deprecated in favour of the HTTP API.\nMQTT: base topic openevse-xxxx. Status subtopics /amp, /wh, /temp1..3, /pilot, /status published ~every 30 s; control via /override/set, /claim/set, /schedule/set, /limit/set, /divertmode/set, /restart; a RAPI bridge is at <base>/rapi/in/$SC 13 -> <base>/rapi/out/#. Announce: a retained message on openevse/announce/xxxx carries state, hostname and IP.\nRAPI (controller serial): commands are $cc pp..^xk\\r where ^xk is an 8-bit XOR checksum (legacy *ck additive also accepted); v3.0.0+ adds optional sequence ids :ss; responses are $OK.../$NK.... Key commands: GS state/elapsed, GE settings+flags, GG charging current (mA)+voltage (mV), GC capacity range, SC set current, SL service level, GU energy Ws+Wh, GH/SH kWh limit, FS sleep/pause, FE enable/resume.\nSAFETY: this controls mains EV charging current. Treat current-setting and enable/sleep commands as advanced.\n",
+    "notes": "OpenEVSE (and the EmonEVSE variant) is an open-source EV charging station: an ESP32 Wi-Fi gateway wraps a controller board that speaks the RAPI serial protocol. Everything is local and open — HTTP API + WebSocket + MQTT, with optional OCPP 1.6-J. No cloud is required.\nHTTP: the ESP32 serves a web UI and JSON API (/status, /config, /override). A WebSocket pushes live updates. Historically a RAPI passthrough existed at /r?rapi=<command> but it is deprecated in favour of the HTTP API.\nMQTT: base topic openevse-xxxx. Status subtopics /amp, /wh, /temp1..3, /pilot, /status published ~every 30 s; control via /override/set, /claim/set, /schedule/set, /limit/set, /divertmode/set, /restart; a RAPI bridge is at <base>/rapi/in/$SC 13 -> <base>/rapi/out/#. Announce: a retained message on openevse/announce/xxxx carries state, hostname and IP.\nRAPI (controller serial): commands are $cc pp..^xk\\r where ^xk is an 8-bit XOR checksum (legacy *ck additive also accepted); v3.0.0+ adds optional sequence ids :ss; responses are $OK.../$NK.... Key commands: GS state/elapsed, GE settings+flags, GG charging current (mA)+voltage (mV), GC capacity range, SC set current, SL service level, GU energy Ws+Wh, GH/SH kWh limit, FS sleep/pause, FE enable/resume.\nSAFETY: this controls mains EV charging current. Treat current-setting and active-state enable commands as advanced; the disabled-state force-stop stays ordinary. Every override write requires readback, and requested current must be clamped to the installation and device limits.\n",
     "openness": {
       "license": "GPL-3.0",
       "notes": "Firmware, hardware and API docs are all public. Upstream is authoritative; this file normalises the published surface into the registry shape.\n",
@@ -258,7 +264,9 @@
       "path": "/override"
     },
     {
-      "description": "Set a manual override: state (active/disabled), charge_current, max_current.",
+      "advanced": true,
+      "advanced_reason": "This generic endpoint can set state active and immediately start or resume EV charging, and can change the mains current limit. Clamp current to the lower of the installation and device limits, use state disabled to stop, and verify the result through GET /override or GET /status.\n",
+      "description": "Set a manual override: state (active/disabled), charge_current, max_current. Active can start charging; disabled is the documented force-stop. Clamp charge_current to installation and device limits. After every write, readback through GET /override or GET /status is required; HTTP 200 alone is not confirmation.\n",
       "method": "POST",
       "name": "Manual override (set)",
       "path": "/override",
@@ -304,5 +312,31 @@
       },
       "topic": "openevse-{id}/rapi/in/{command}"
     }
-  ]
+  ],
+  "protocol_details": {
+    "override_safety": {
+      "charge_current_capacity": {
+        "clamp_required": true,
+        "limits": [
+          "installation",
+          "device"
+        ],
+        "requirement": "Clamp charge_current to the lower of the installation's approved continuous-current limit and the device's configured or rated capacity. The 48 A family maximum is not evidence of either limit.\n"
+      },
+      "post_write_readback": {
+        "any_of": [
+          {
+            "method": "GET",
+            "path": "/override"
+          },
+          {
+            "method": "GET",
+            "path": "/status"
+          }
+        ],
+        "required": true,
+        "requirement": "After every POST /override, read the resulting override or charger state and current before reporting success or retrying. An HTTP 200 response alone does not confirm that the requested state was applied.\n"
+      }
+    }
+  }
 }
