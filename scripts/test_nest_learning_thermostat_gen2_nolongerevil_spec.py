@@ -222,8 +222,12 @@ class LoopbackNestHost(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "Device serial required"})
                 return
             key = self.state.entry_keys.get(serial)
-            if key is None or key["expires"] <= self.state.passphrase_now:
-                key = copy.deepcopy(load_fixture("pairing")["entry_key"]["response"])
+            expired = key is not None and key["expires"] <= self.state.passphrase_now
+            if key is None or expired:
+                entry_key = load_fixture("pairing")["entry_key"]
+                key = copy.deepcopy(entry_key["response"])
+                if expired:
+                    key["value"] = entry_key["replacement_value"]
                 key["expires"] = self.state.passphrase_now + self.state.entry_key_ttl_ms
                 self.state.entry_keys[serial] = key
                 if self.tier(serial) == "unknown":
@@ -730,6 +734,48 @@ def test_bucket_keyed_put_rejects_forbidden_fields_and_unrelated_buckets_without
         assert_no_forbidden_push(pushed, serial)
 
 
+def test_bucket_keyed_outer_member_mismatch_is_rejected_without_mutation_or_push():
+    serial = load_fixture("put")["serial"]
+    rejected_temperature = 99.0
+    with fake_nest_host() as (base_url, server):
+        before = copy.deepcopy(server.host_state.buckets[serial])
+        body = {
+            "session": "loopback-mismatched-bucket-key",
+            f"device.{serial}": {
+                "object_key": f"shared.{serial}",
+                "base_object_revision": 9,
+                "current_temperature": rejected_temperature,
+            },
+        }
+        status, _, response = json_request(
+            base_url, "POST", "/nest/transport/v7/put", serial, body=body
+        )
+        assert status == 200 and response == {"objects": []}
+        assert server.host_state.buckets[serial] == before
+
+        subscribe = {
+            "chunked": True,
+            "session": "loopback-after-mismatched-bucket-key",
+            "objects": [
+                {
+                    "object_key": f"shared.{serial}",
+                    "object_revision": 0,
+                    "object_timestamp": 0,
+                }
+            ],
+        }
+        status, _, pushed = json_request(
+            base_url, "POST", "/nest/transport", serial, body=subscribe
+        )
+        assert status == 200
+        assert server.host_state.buckets[serial] == before
+        assert_no_forbidden_push(pushed, serial)
+        assert all(
+            item["value"].get("current_temperature") != rejected_temperature
+            for item in pushed["objects"]
+        )
+
+
 def test_inline_subscribe_rejects_forbidden_values_without_mutation_or_forbidden_push():
     serial = load_fixture("put")["serial"]
     with fake_nest_host() as (base_url, server):
@@ -806,11 +852,14 @@ def test_passphrase_reuses_key_near_expiry_and_renews_only_at_expiration():
         server.host_state.passphrase_now = initial["expires"] - remaining
         _, _, near_expiry = json_request(base_url, "GET", "/nest/passphrase", serial)
         assert near_expiry == initial
+        assert near_expiry["value"] == initial["value"] == fixture["entry_key"]["response"]["value"]
         assert near_expiry["expires"] - server.host_state.passphrase_now == remaining
         assert remaining < 1_800_000
 
         server.host_state.passphrase_now = initial["expires"]
         _, _, renewed = json_request(base_url, "GET", "/nest/passphrase", serial)
+        assert renewed["value"] == fixture["entry_key"]["replacement_value"]
+        assert renewed["value"] != initial["value"]
         assert renewed["expires"] - server.host_state.passphrase_now == fixture["entry_key"]["initial_ttl_ms"]
         assert renewed["expires"] > initial["expires"]
 
