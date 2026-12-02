@@ -1,0 +1,617 @@
+{
+  "cloud": {
+    "auth": {
+      "notes": "The external CLI authenticates the owner's account during fetch-key. Tokens and passwords are not durable exports and are not included.",
+      "type": "bearer_token",
+      "verification": "reported"
+    },
+    "data_leaves_device": [
+      "Owner account authentication material during online sign-in",
+      "HMI hardware and serial identifiers during online key retrieval"
+    ],
+    "egress": [
+      {
+        "basis": "Pinned public client's current HTTPS cloud URL and offline manual-key path; no live account request or cross-version response was tested.",
+        "contacted_by": "app",
+        "host": "api.specialized.com",
+        "ports": [
+          {
+            "port": 443,
+            "protocol": "tcp"
+          }
+        ],
+        "roles": [
+          "account",
+          "provisioning",
+          "api"
+        ],
+        "verification": "reported",
+        "when_blocked": {
+          "effect": "Initial retrieval/refetch of a missing wrapped owner key stops; an already exported wrapped or raw key can still be used for offline BLE sessions.",
+          "impact": "degraded",
+          "workaround": "Preserve the owner's wrapped or raw key and HMI/address metadata before going offline, then use the external client's manual-key route."
+        }
+      }
+    ],
+    "endpoints": [
+      {
+        "method": "GET",
+        "notes": "Owner authorization and matching HMI identity are required. A nonempty key string alone is not proof of a valid wrapped key.",
+        "path": "/keystore-service/v2/keystores?hmiHW=<hmi_hardware>&hmiSN=<hmi_serial>",
+        "returns": "Cloud response key corresponding to CLI wrapped_key; hmiHW/hmiSN correspond to hmi_hardware/hmi_serial. The CLI separately emits address.",
+        "verification": "reported"
+      }
+    ],
+    "failure_mode": "Without a prior owner export, loss of the account/service prevents the documented initial wrapped-key retrieval and no fresh offline enrollment is established. Existing exports have no token-expiry check in the offline manual-key path; actual bicycle-side rotation/invalidation is unknown.\n",
+    "notes": "Offline runtime after export is distinct from cloud-dependent initial wrapped-key acquisition and unproven fresh enrollment.",
+    "required": false,
+    "vendor_service": "Specialized account keystore (initial owner-key retrieval only after export)"
+  },
+  "device": {
+    "aliases": [
+      "Specialized TCU2",
+      "Specialized TCDw2",
+      "Specialized Turbo TCU2"
+    ],
+    "category": "vehicle",
+    "discovery": {
+      "identity": {
+        "display": "local_name",
+        "notes": "hmi_id is the sole stable key and is exactly hmi_hardware + ':' + hmi_serial. Never fall back to either component or to address. The CLI address remains a connection locator, not identity or proof of ownership. The compound key is not evidence of global uniqueness or hmi_serial collision resistance. Treat all components as owner-identifying data and do not publish them.\n",
+        "stable_keys": [
+          "hmi_id"
+        ]
+      },
+      "none": "Manual exact-profile selection is required because the shared schema's ordinary ble_scan matcher cannot express and enforce the full conjunction. Do not activate this spec from a name, company ID, masked payload, shared service, or incomplete record. After manual selection, require an accepted local name, Nordic company 0x0059 with exactly 10 payload bytes, a listed TCX2 HMI, both connected request endpoints, and an owner record whose derived hmi_id exactly matches the advertisement.\n",
+      "static_ip_required": false
+    },
+    "identification": {
+      "notes": "MANUAL SELECTION ONLY. There is deliberately no executable local-name, manufacturer-data or service-UUID advertisement matcher. Ordinary catalogue matching can accept a local-name regex alone and cannot express this profile's required name + company ID + exact 10-byte payload + TCX2 HMI allowlist conjunction. In particular, 00000001-3731-3032-494d-484f42525554 is shared by TCX1/TCX2/TCX3/TCX4 and must never select this profile. A user/dedicated handler must complete all checks in protocol_details.identity, including connected endpoints and the owner record, before treating a bicycle as this profile.\n"
+    },
+    "integration": "identify_only",
+    "manufacturer": "Specialized Bicycle Components",
+    "manufacturer_status": "active",
+    "name": "Specialized Turbo TCX2 (owner-export encrypted session)",
+    "notes": "SCOPE IS TCX2 OWNER-EXPORT/SESSION FRAMING ONLY. TCU1, TCX1, TCX3, TCX4, other HMI families and unknown revisions are outside this entry. No bicycle model name or shared TURBOHMI service alone establishes TCX2 compatibility.\nAn owner may preserve either the original cloud-wrapped per-bike value or the derived raw 16-byte key, together with the external CLI's address, hmi_hardware and hmi_serial fields. Once that owner export exists, packet unwrapping and BLE session cryptography run locally without account tokens or cloud access. Initial acquisition of the cloud-wrapped value remains account/cloud-dependent. Account-free fresh enrollment and owner-chosen key installation are unproven. Replaying a known-good wrapped value substitutes for key retrieval; it does not rekey the bicycle.\nA session IV is requested anew from the bicycle on every identification and is not durable export material. Freshly requested does not establish IV uniqueness or randomness. Consumer integration remains identify_only until a dedicated handler implements pairing, strict identification/revision negotiation, owner-secret storage, per-session IV acquisition and encrypted request/response validation. There are no generic commands or entities.\n",
+    "openness": {
+      "license": "MIT",
+      "notes": "The bounded wire and export contract comes from the pinned public client and its protocol documentation. The vendor does not publish this local protocol. Offline client tests are not bicycle verification.\n",
+      "reverse_engineered": true,
+      "source_code": "https://github.com/JamieMagee/specialized-turbo/tree/4ca99f1a13e603e1d1e46dfe1aeb8bb6fc9eaa10",
+      "status": "undocumented"
+    },
+    "pairing": {
+      "bonding": "optional",
+      "confidence": "medium",
+      "enter_pairing_mode": {
+        "notes": "The public client requests authenticated pairing after connection; a universal hardware pairing-window/button procedure was not established.",
+        "required": "unknown"
+      },
+      "exclusivity": {
+        "recovery": "Close other BLE clients and retry the OS-managed pairing flow. Do not factory reset or rekey to resolve a busy connection.",
+        "single_bond": "unknown",
+        "single_connection": "unknown"
+      },
+      "notes": "TCX2+ public documentation requires MITM-protected LE Secure Connections. The OS pairing agent handles passkey entry or numeric comparison depending on the bicycle; `security_mode: unknown` avoids selecting one for every unit. If the backend cannot present the prompt, pair in OS settings first. This link-layer pairing is separate from the per-bike application encryption key.\n",
+      "required": true,
+      "security_mode": "unknown",
+      "unpair": {
+        "notes": "Forgetting the bicycle in OS Bluetooth settings removes the host-side bond; device-side bond removal and any owner-key effect are unknown. No BLE unpair or rekey operation is declared.",
+        "requires_factory_reset": false,
+        "supported": "unknown"
+      }
+    },
+    "protocol": "ble",
+    "setup": {
+      "confidence": "medium",
+      "credentials": {
+        "issued_to_client": [
+          "Original 64-character wrapped_key, or a programmatically derived 16-byte raw key, as owner secrets",
+          "Owner-identifying address, hmi_hardware and hmi_serial metadata",
+          "A freshly obtained 16-byte session IV for the current connection only, never a durable export"
+        ],
+        "notes": "Wrapped and raw keys are equally sensitive owner credentials. Redact keys, HMI serials, bicycle addresses, account identifiers and tokens from logs, issues and source. The app wrapping constant, cache-protection values, embedded fallbacks and extraction output are deliberately not distributed.\n",
+        "stored_on_device": [
+          "Per-bicycle encryption material; firmware storage and rotation behavior were not inspected",
+          "BLE pairing/bond state as applicable"
+        ],
+        "wifi_passphrase_protection": "not_applicable"
+      },
+      "factory_reset": {
+        "applicable": "unknown",
+        "confidence": "low",
+        "description": "The linked 2022 Turbo Vado manual documents a model-specific MasterMind reset, but it is not evidence for every TCU2/TCDw2 bicycle or for key rotation. No reset procedure is reproduced here. Do not reset to add a reader, recover a lost key or attempt rekeying.\n",
+        "effect": "No family-wide reset or effect on owner keys, HMI identifiers, bonds or enrollment is asserted."
+      },
+      "methods": [
+        {
+          "basis": "Pinned public client's static wrapped/raw-key APIs and offline tests; not replayed against a bicycle here.",
+          "ble": {
+            "pairing_required": true,
+            "pin_source": "OS-managed passkey entry or numeric comparison varies by bicycle; no fixed PIN is asserted.",
+            "service_uuid": "00000001-3731-3032-494d-484f42525554"
+          },
+          "description": "Preserve the wrapped or raw per-bike key and its identifiers in an owner-controlled secret store, then establish each BLE session locally.\n",
+          "name": "Use an existing owner export offline",
+          "role": "primary",
+          "steps": [
+            {
+              "action": "Provide the existing address, hmi_hardware, hmi_serial and exactly one of wrapped_key or a programmatic raw 16-byte key through secret storage; never add a session IV or account token to the durable record.",
+              "actor": "user"
+            },
+            {
+              "action": "After manual exact-profile selection, require the full compound advertisement identity and confirm that the owner record's derived hmi_id exactly matches the advertisement's hmi_id; use address only to locate the intended bicycle and never fall back to either HMI component alone.",
+              "actor": "client",
+              "expect": "A listed TCX2 HMI and matching compound owner record; otherwise stop without writes."
+            },
+            {
+              "action": "Complete OS-managed authenticated Secure Connections pairing, enumerate the request service and require its notify and write-without-response characteristics.",
+              "actor": "client",
+              "expect": "The host accepts passkey entry or numeric comparison as applicable and the exact TCX request endpoints are present."
+            },
+            {
+              "action": "Subscribe to request notifications and let a dedicated handler send only the cleartext fresh-IV request documented in protocol_details.tcx2_session.",
+              "actor": "client",
+              "expect": "A 20-byte cleartext 0x0A00 response with valid CRC and exactly 16 IV bytes, not a NAK or malformed frame."
+            },
+            {
+              "action": "Resolve the owner's wrapped key with the external owner-supported client, or use the existing raw key, and initialize AES-128-CTR with the newly obtained IV for this connection.",
+              "actor": "client",
+              "expect": "Strict session framing is available to a dedicated identification handler. Generic integration stops here and exposes no telemetry, setting or actuation."
+            }
+          ],
+          "type": "ble_direct",
+          "verified": false
+        },
+        {
+          "basis": "Pinned public fetch-key CLI and mocked cloud tests; no live owner account or service response was used.",
+          "cloud": {
+            "account_required": true,
+            "local_alternative": "An existing wrapped or raw owner export supports offline unwrapping and BLE session establishment without further cloud access.",
+            "notes": "The cloud response arrives wrapped. Which service component creates the wrapper and current service availability are unverified.",
+            "provider": "Specialized account keystore"
+          },
+          "description": "Online owner-account retrieval for a bicycle already associated with that account. Preserve the resulting export and then use the offline primary route. Fresh account-free enrollment is not established.\n",
+          "name": "Retrieve the owner's wrapped key once",
+          "role": "alternative",
+          "steps": [
+            {
+              "action": "Use the external specialized-turbo fetch-key --json flow with the owner's own account and the bicycle's HMI identifiers; do not record the password, bearer token or shell history.",
+              "actor": "user",
+              "expect": "An external CLI record containing address, hmi_hardware, hmi_serial and wrapped_key."
+            },
+            {
+              "action": "Store the original wrapped_key unchanged with all three identifiers in owner-controlled secret storage, or derive and store the raw 16-byte key programmatically instead; exclude session IVs and account tokens.",
+              "actor": "user"
+            },
+            {
+              "action": "Continue with the offline primary route. Replaying the same known-good wrapped value is retrieval, not rekeying; do not substitute a newly generated value and expect the bicycle to accept it.",
+              "actor": "client"
+            }
+          ],
+          "type": "cloud_account",
+          "verified": false
+        }
+      ],
+      "notes": "Confidence comes from the working public client, not a hardware run here. The primary route is offline after an existing owner export. The alternate cloud route is only initial retrieval of the owner's wrapped value. Neither route enrolls an unbound bicycle or installs a new owner-selected key.\n",
+      "rejoin": {
+        "in_place_supported": true,
+        "notes": "A replacement client with the same owner export can pair and request a new session IV without cloud contact. Losing the export may require the original account service. Fresh enrollment of a different or unbound bicycle is unproven and is not part of rejoin.\n",
+        "requires_factory_reset": false,
+        "steps": [
+          {
+            "action": "Transfer the existing owner export privately and confirm its HMI identifiers against the intended bicycle.",
+            "actor": "user"
+          },
+          {
+            "action": "Complete OS pairing and a fresh identification/session-IV exchange; never reuse an exported session IV or reset the bicycle merely to add a client.",
+            "actor": "client"
+          }
+        ]
+      },
+      "required": true
+    },
+    "testing": {
+      "notes": "No bicycle, owner account, cloud response, owner key, real HMI serial or real BLE address was used. The retained independent client passed all 535 offline tests on 2026-12-01. This spec adds synthetic standard-library owner-key, identity and session-framing checks; neither result establishes current firmware acceptance, live key retrieval or fresh enrollment.\n",
+      "status": "untested"
+    },
+    "transport": "ble-gatt",
+    "type": "ebike",
+    "variants": [
+      {
+        "model": "TCU2",
+        "notes": "Only the public TCU2 HMI hardware versions listed in protocol_details.identity.tcx2_hmi_hardware.TCU2.",
+        "verification": "reported"
+      },
+      {
+        "model": "TCDw2",
+        "notes": "Only the public TCDw2 HMI hardware versions listed in protocol_details.identity.tcx2_hmi_hardware.TCDw2.",
+        "verification": "reported"
+      }
+    ]
+  },
+  "evidence": {
+    "artifacts": [
+      {
+        "artifact": "JamieMagee/specialized-turbo, commit 4ca99f1a13e603e1d1e46dfe1aeb8bb6fc9eaa10",
+        "description": "Pinned independent client and tests reviewed and run offline; no vendor application symbols or artifacts are redistributed.",
+        "type": "public_implementation",
+        "url": "https://github.com/JamieMagee/specialized-turbo/tree/4ca99f1a13e603e1d1e46dfe1aeb8bb6fc9eaa10"
+      },
+      {
+        "artifact": "2022 Turbo Vado user manual, English",
+        "description": "Exact-year/model owner manual with MasterMind pairing/reset background; not generalized to every TCX2 bicycle or to key rotation.",
+        "type": "vendor_documentation",
+        "url": "https://media.specialized.com/support/collateral/2022_VADO_USER_MANUAL_ENGLISH.pdf"
+      },
+      {
+        "artifact": "Specialized Mission Control App user guide",
+        "description": "Turbo owner-app account/login and connection background; not evidence for TCX2 cryptographic details.",
+        "type": "vendor_documentation",
+        "url": "https://media.specialized.com/MissionControl_User+Guide_final.pdf"
+      }
+    ],
+    "documentation_review": "The pinned public protocol document supplied identity, GATT, framing, pairing and identification facts. The vendor's 2022 Turbo Vado manual and Mission Control app guide were fetched successfully and are owner documentation only; neither proves this encryption profile or a reset for every TCX2 HMI.\n",
+    "key_lifecycle_review": "Independent static review established that the app/client unwraps an already wrapped cloud response locally, that a wrapped or raw owner export is durable, and that session IVs are freshly requested rather than exported. Replaying a known-good wrapper is not bicycle rekeying. The server-side wrapping actor, bicycle-side key storage/rotation and account-free enrollment remain unknown.\n",
+    "open_questions": [
+      "Owner-authorized hardware confirmation of the exact TCX2 HMI allowlist, pairing method, revision negotiation, fresh-IV response and encrypted read-only identification.",
+      "Current cloud availability and cross-version response compatibility; no live fetch-key or native/current-service migration was tested.",
+      "Whether reset, HMI/component replacement, unlink, firmware update or service policy rotates or invalidates the per-bike key.",
+      "Whether any owner-supported fresh enrollment or key-installation path exists; replaying a wrapper does not answer this.",
+      "IV uniqueness/randomness across reconnects and bicycle behavior after malformed or wrong-key sessions."
+    ],
+    "privacy_review": "Only invented sequential keys/IVs, an invented HMI serial and a locally administered documentation address appear here. No production wrapping constant, cache fallback, account token, real owner key, bicycle serial/MAC, vendor binary, decompiled source or extraction artifact is included.\n",
+    "public_implementation": "JamieMagee/specialized-turbo at 4ca99f1a13e603e1d1e46dfe1aeb8bb6fc9eaa10 supplied the external CLI mapping, wrapped/raw-key model, identity record, request endpoints, CRC/AES-CTR framing and fresh-IV behavior. Its offline suite passed 535 tests with third-party pytest plugins disabled. No hardware or live cloud result is inherited from that suite.\n"
+  },
+  "helpful_urls": [
+    {
+      "description": "Vendor manual for the 2022 Turbo Vado, including its MasterMind display, app pairing and model-specific reset instructions. It is owner documentation, not proof of universal TCX2 compatibility or key behavior.",
+      "kind": "manual",
+      "title": "2022 Specialized Turbo Vado user manual (English PDF)",
+      "url": "https://media.specialized.com/support/collateral/2022_VADO_USER_MANUAL_ENGLISH.pdf"
+    },
+    {
+      "description": "Vendor Turbo owner-app guide covering account/login and Connect & Manage Bikes. Useful owner support background only; it does not document the TCX2 owner-key envelope or session framing.",
+      "kind": "vendor_support",
+      "title": "Specialized Mission Control App user guide (PDF)",
+      "url": "https://media.specialized.com/MissionControl_User+Guide_final.pdf"
+    },
+    {
+      "description": "Public identity, request-GATT, CRC/AES-CTR and identification reference used for the narrow TCX2 profile; other generations and control surfaces are deliberately excluded.",
+      "kind": "protocol_writeup",
+      "title": "Specialized Turbo public BLE protocol reference (pinned)",
+      "url": "https://github.com/JamieMagee/specialized-turbo/blob/4ca99f1a13e603e1d1e46dfe1aeb8bb6fc9eaa10/docs/protocol.md"
+    },
+    {
+      "description": "Public client implementing fetch-key JSON fields, offline wrapped/raw-key use and fresh-IV sessions; its 535 offline tests passed here, with no bicycle or live account test.",
+      "kind": "implementation",
+      "title": "specialized-turbo independent Python client (pinned)",
+      "url": "https://github.com/JamieMagee/specialized-turbo/tree/4ca99f1a13e603e1d1e46dfe1aeb8bb6fc9eaa10"
+    }
+  ],
+  "local_access": {
+    "covers": [
+      "Compound TCX2 advertisement and connected-endpoint identity",
+      "Offline wrapped/raw owner-key use and strict 20-byte CRC/AES-CTR session framing",
+      "Fresh per-identification IV acquisition without durable session-IV export"
+    ],
+    "not_covered": [
+      "First-time account-free key issuance, fresh enrollment, owner-chosen rekey or guaranteed key longevity",
+      "Telemetry, settings, actuation, CAN-auth writes, firmware and other TCX generations",
+      "Generic consumer operation before the dedicated encrypted-session handler exists"
+    ],
+    "notes": "Native local protocol feasibility is not a supported-status claim for this project.",
+    "status": "native",
+    "summary": "Phone-direct TCX2 encrypted BLE sessions are locally possible with an existing owner export and a dedicated handler; this catalogue currently identifies only."
+  },
+  "protocol_details": {
+    "consumer_limitations": {
+      "automatic_model_identity": false,
+      "generic_commands": false,
+      "generic_entities": false,
+      "integration": "identify_only",
+      "manual_selection_required": true,
+      "required_handler": "TCX2 compound identity + authenticated pairing + owner-key resolution + revision negotiation + fresh-IV encrypted-session handler",
+      "supported_status_requires": "A dedicated handler and owner-controlled hardware evidence for strict read-only identification before any later separately reviewed surface."
+    },
+    "identity": {
+      "automatic_catalogue_matcher": false,
+      "company_id": 89,
+      "hmi_id": {
+        "collision_resistance": "Unknown. This is a compound owner-record key, not evidence of global uniqueness or hmi_serial collision resistance.",
+        "component_fallback": false,
+        "format": "hmi_hardware + ':' + hmi_serial",
+        "sole_stable_key": true,
+        "source_fields_retained_for_refetch": [
+          "hmi_hardware",
+          "hmi_serial"
+        ],
+        "synthetic_value": "B.4.3:123456789"
+      },
+      "incomplete_name_only_records": "reject_for_this_profile",
+      "local_name_regex": "^(?:SPECIALIZED(?:\\s?[A-Z\\d]+)?|(?:WSBC)?\\d{3,9}[A-Z])(?:\\s-\\sFind My)?$",
+      "manual_selection_required": true,
+      "manufacturer_payload_length": 10,
+      "match_requirements": [
+        "The user manually selects this exact profile; no ordinary catalogue advertisement matcher activates it.",
+        "The full local name matches local_name_regex.",
+        "Company 0x0059 has an exactly 10-byte payload.",
+        "The decoded HMI hardware is in exactly one TCX2 allowlist below.",
+        "After connection, the request service and both declared characteristics are present.",
+        "The owner record's derived hmi_id exactly matches this advertisement's hmi_id."
+      ],
+      "payload_layout": [
+        {
+          "display": "decimal string",
+          "endianness": "little",
+          "length": 4,
+          "name": "hmi_serial",
+          "offset": 0,
+          "type": "uint32"
+        },
+        {
+          "encoding": "three ASCII/Latin-1 characters joined with periods",
+          "length": 3,
+          "name": "hmi_hardware",
+          "offset": 4,
+          "type": "bytes"
+        },
+        {
+          "length": 1,
+          "name": "reserved",
+          "offset": 7,
+          "type": "bytes"
+        },
+        {
+          "length": 1,
+          "name": "bike_type",
+          "notes": "Not used to select TCX2 or a retail model.",
+          "offset": 8,
+          "type": "uint8"
+        },
+        {
+          "length": 1,
+          "name": "system_state",
+          "notes": "Advertisement hint only, not a generic telemetry entity.",
+          "offset": 9,
+          "type": "uint8"
+        }
+      ],
+      "service_uuid_alone_is_identity": false,
+      "synthetic_advertisement": {
+        "address": "02:00:00:00:00:01",
+        "hmi_hardware": "B.4.3",
+        "hmi_id": "B.4.3:123456789",
+        "hmi_serial": "123456789",
+        "local_name": "SPECIALIZED",
+        "payload_hex": "15cd5b07423433000101",
+        "provenance": "Invented HMI serial and locally administered documentation address; no bicycle advertisement."
+      },
+      "tcx2_hmi_hardware": {
+        "TCDw2": [
+          "B.3.2",
+          "B.3.3",
+          "A.3.3",
+          "A.3.4",
+          "A.3.5",
+          "A.3.6"
+        ],
+        "TCU2": [
+          "B.4.3",
+          "B.4.4",
+          "A.4.4",
+          "A.4.5",
+          "A.4.6"
+        ]
+      }
+    },
+    "omitted_surfaces": {
+      "can_auth_and_rekey": "All CAN-auth writes, key installation, owner-chosen rekey and enrollment-bypass operations are excluded.",
+      "firmware_and_cache_extraction": "Firmware/DFU, app cache extraction, embedded cache fallbacks and wrapping/extraction constants are excluded.",
+      "other_generations": "TCU1, TCX1, TCX3, TCX4 and unknown hardware/revisions require separate profiles.",
+      "settings_and_actuation": "All parameter writes, assist/control, lock/alarm, display and other settings or actuation are excluded.",
+      "telemetry_and_ride_logs": "No battery, motor, speed, assist, ride-history or realtime entity/parser is declared."
+    },
+    "owner_export": {
+      "cloud_field_mapping": {
+        "address": "No cloud-response rename is asserted; address is emitted separately by the external CLI.",
+        "hmiHW": "hmi_hardware",
+        "hmiSN": "hmi_serial",
+        "key": "wrapped_key"
+      },
+      "exactly_one_key_form": true,
+      "excluded_durable_fields": [
+        "session_iv",
+        "wrapping_iv_as_session_iv",
+        "account tokens",
+        "passwords",
+        "app cache secrets",
+        "embedded fallbacks",
+        "extraction values"
+      ],
+      "external_cli": "specialized-turbo fetch-key --json",
+      "fields": {
+        "address": {
+          "durable": true,
+          "identity_role": "connection locator only; not stable cross-platform identity",
+          "source": "external CLI resolved locator"
+        },
+        "hmi_hardware": {
+          "cloud_response_correspondence": "hmiHW",
+          "durable": true,
+          "identity_role": "Required component of canonical hmi_id and cloud refetch metadata; never a stable key alone",
+          "source": "external CLI"
+        },
+        "hmi_serial": {
+          "cloud_response_correspondence": "hmiSN",
+          "durable": true,
+          "identity_role": "Required decimal component of canonical hmi_id and cloud refetch metadata; never a stable key alone",
+          "source": "external CLI"
+        },
+        "raw_key": {
+          "decoded_bytes": 16,
+          "durable": true,
+          "encoded_characters": 32,
+          "encoding": "hexadecimal or raw bytes",
+          "source": "programmatic owner-derived alternative, not a claimed fetch-key CLI field"
+        },
+        "wrapped_key": {
+          "cloud_response_correspondence": "key",
+          "decoded_bytes": 48,
+          "durable": true,
+          "encoded_characters": 64,
+          "encoding": "base64(wrapping_iv[16] || AES-128-CTR ciphertext[32] of ASCII-hex raw key)",
+          "handling": "Preserve the original string unchanged. Resolve with an owner-supported external client; the app wrapping constant is not included here.",
+          "source": "external CLI"
+        }
+      },
+      "fresh_enrollment": "Unproven. No account-free first-time enrollment or owner-chosen bicycle key installation is declared.",
+      "initial_key_acquisition": "Cloud/account-dependent when no wrapped or raw owner key has been preserved; the response arrives already wrapped and the server-side wrapping actor is unknown.",
+      "offline_runtime": "After a valid owner export exists, unwrapping and per-connection BLE cryptography need no cloud client or account token.",
+      "privacy": "Keep the entire record in owner-controlled secret storage. Do not commit, print or attach it to diagnostics.",
+      "replay_semantics": "A replacement retrieval service may replay a known-good wrapped value for the same bicycle; replay is not rekeying and a newly generated value does not teach the bicycle a new key.",
+      "required_identifier_fields": [
+        "address",
+        "hmi_hardware",
+        "hmi_serial"
+      ]
+    },
+    "tcx2_session": {
+      "cleartext_rules": [
+        "A bare 0x0A negative acknowledgment stays clear and is a rejection, not an empty successful response.",
+        "Every frame whose first byte is 0x0A stays clear, including 0x0A00 fresh-IV and 0x0A01 protocol-revision control frames.",
+        "Every 20-byte frame starting F8 FF is a cleartext NAK envelope: echoed parameter ID at bytes 2..3 big-endian, reason at byte 4, zero padding, clear CRC. Never decrypt it into telemetry."
+      ],
+      "frame": {
+        "body": {
+          "encoding": "parameter data then zero padding",
+          "encrypted": true,
+          "length": 16,
+          "offset": 2
+        },
+        "crc": {
+          "encrypted": false,
+          "endianness": "little",
+          "length": 2,
+          "offset": 18
+        },
+        "crc_algorithm": "CRC-16/CCITT-FALSE: polynomial 0x1021, init 0xFFFF, no reflection, no final XOR",
+        "crc_input": "The 18-byte plaintext payload before encryption; binascii.crc_hqx(payload, 0xFFFF)",
+        "ctr_counter": "The 16-byte IV is the initial 128-bit big-endian counter block. Only one block is transformed per packet.",
+        "encryption": "AES-128-CTR(raw owner key, current session IV) over body bytes 2..17 only; reinitialize with the same IV for every packet",
+        "incoming": "require 20 bytes -> decrypt only encryptable body -> validate CRC over plaintext payload -> parse header/body or reject NAK",
+        "integrity_boundary": "CRC detects framing/corruption mistakes; it is not a MAC or proof of key acceptance. CTR has no authentication tag.",
+        "outgoing": "zero-pad payload to 18 bytes -> compute/append clear CRC -> encrypt only body -> write without response",
+        "parameter_id": {
+          "encrypted": false,
+          "endianness": "big",
+          "length": 2,
+          "offset": 0
+        },
+        "plaintext_payload_bytes": 18,
+        "total_bytes": 20
+      },
+      "fresh_iv": {
+        "acquisition": "Request anew during every identification and hold only in the current session context. Do not add it to the durable owner export or IdentificationResult-equivalent output.",
+        "request_meaningful_payload_hex": "0a0000",
+        "request_rule": "Two-byte big-endian wire ID plus one required zero body byte, zero-pad to 18 bytes and append CRC; never encrypt.",
+        "request_wire_id": "0x0A00",
+        "response_rule": "Require a 20-byte clear frame, header 0x0A00 and valid CRC; bytes 2..17 are exactly the 16-byte session IV. Reject NAK, wrong header, wrong length and bad CRC.",
+        "uniqueness": "A new request is established; IV uniqueness, randomness and rotation on real bicycles are unmeasured. Do not reject solely because a newly returned value equals an earlier one."
+      },
+      "identification_boundary": "The fresh-IV exchange and synthetic framing vector do not prove bicycle acceptance. Complete revision negotiation and strict read-only identity checks are required before a future handler reports a working session.",
+      "protocol_revision": {
+        "boundary": "Negotiation is part of a future dedicated identification handler. Do not assume an unverified revision, wire map or encrypted identity response.",
+        "cleartext": true,
+        "wire_id": "0x0A01"
+      },
+      "strict_rejection": [
+        "Reject payload lengths over 18 and packet lengths other than 20, except recognizing bare 0x0A as a rejection.",
+        "Reject invalid base64, wrapped values not decoding to 48 bytes, non-ASCII/non-hex decrypted text and raw keys not exactly 16 bytes.",
+        "Reject bad CRC, wrong fresh-IV header, NAK, invalid key/IV lengths and malformed cleartext controls; never silently fall back to plaintext after an encrypted-session failure.",
+        "Reject a record containing both wrapped and raw key forms or missing HMI identifiers instead of guessing which bicycle/key to use.",
+        "Reject durable session-IV/account-token fields from this narrow owner-export importer rather than persisting them."
+      ],
+      "transport": {
+        "notify_uuid": "00000011-3731-3032-494d-484f42525554",
+        "ordinary_gatt_reads": false,
+        "response_mode": "notify",
+        "service_uuid": "00000001-3731-3032-494d-484f42525554",
+        "write_mode": "write_without_response",
+        "write_uuid": "00000021-3731-3032-494d-484f42525554"
+      }
+    },
+    "test_vectors": {
+      "aes_128_block": {
+        "ciphertext_hex": "69c4e0d86a7b0430d8cdb78070b4c55a",
+        "key_hex": "000102030405060708090a0b0c0d0e0f",
+        "plaintext_hex": "00112233445566778899aabbccddeeff"
+      },
+      "crc16_ccitt_false": {
+        "expected": "0x29b1",
+        "input_ascii": "123456789"
+      },
+      "owner_key": {
+        "raw_key_hex": "000102030405060708090a0b0c0d0e0f",
+        "synthetic_export": {
+          "address": "02:00:00:00:00:01",
+          "hmi_hardware": "B.4.3",
+          "hmi_serial": "123456789",
+          "wrapped_key": "ICEiIyQlJicoKSorLC0uL+Mt5U9Ssxzum+X8nwxxp6ysaWjFdzI8SnM20TWwpDuV"
+        },
+        "test_only_wrapping_key_hex": "101112131415161718191a1b1c1d1e1f",
+        "wrapped_ciphertext_hex": "e32de54f52b31cee9be5fc9f0c71a7acac6968c577323c4a7336d135b0a43b95",
+        "wrapped_decoded_hex": "202122232425262728292a2b2c2d2e2fe32de54f52b31cee9be5fc9f0c71a7acac6968c577323c4a7336d135b0a43b95",
+        "wrapped_key_base64": "ICEiIyQlJicoKSorLC0uL+Mt5U9Ssxzum+X8nwxxp6ysaWjFdzI8SnM20TWwpDuV",
+        "wrapping_iv_hex": "202122232425262728292a2b2c2d2e2f"
+      },
+      "provenance": "All keys, IVs, identifiers and frames are invented. The test-only wrapping key is NOT the app wrapping constant and is never valid for a real cloud response. OpenSSL independently generated the synthetic AES-CTR expected bytes; the test suite re-derives them with a standard-library transcription.\n",
+      "session": {
+        "body_ciphertext_hex": "03f2c3bdca826bf082d7cfb035cdb8c1",
+        "encrypted_frame_hex": "080103f2c3bdca826bf082d7cfb035cdb8c126a4",
+        "iv_request_frame_hex": "0a00000000000000000000000000000000008744",
+        "iv_response_frame_hex": "0a00303132333435363738393a3b3c3d3e3f49da",
+        "nak_frame_hex": "f8ff0801050000000000000000000000000068c9",
+        "plaintext_frame_hex": "08010000000000000000000000000000000026a4",
+        "plaintext_frame_scope": "Synthetic 0x0801 identification-read framing only; this is not a generic query or entity binding.",
+        "protocol_revision_clear_frame_hex": "0a01000000000000000000000000000000006554",
+        "session_iv_hex": "303132333435363738393a3b3c3d3e3f"
+      }
+    }
+  },
+  "remaining_unknowns": [
+    "Actual hardware acceptance of this narrow TCX2 profile, exact revision negotiation and the boundary at which a valid encrypted identification response proves the session.",
+    "Current account/key-service availability, response compatibility across app/client versions and whether wrapped responses change only their wrapping IV.",
+    "Fresh enrollment and owner-chosen key installation: no supported offline route is established, and replay is not rekeying.",
+    "Per-bike key storage, lifetime and invalidation after reset, component/HMI replacement, unlink or firmware changes.",
+    "IV uniqueness/randomness and all surfaces intentionally listed under omitted_surfaces."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "name": "Identification responses",
+          "notes": "Subscribe before identification. TCX2 uses notifications, not ordinary GATT reads, for request responses.",
+          "properties": [
+            "notify"
+          ],
+          "uuid": "00000011-3731-3032-494d-484f42525554",
+          "verification": "reported"
+        },
+        {
+          "name": "Dedicated-handler session requests",
+          "notes": "No generic command is bound. A future dedicated handler writes only validated identification/request frames; the sole request needed for this profile's session bootstrap is the cleartext 0x0A00 fresh-IV request in protocol_details. No setting, actuation, CAN-auth, rekey or firmware write is declared.\n",
+          "properties": [
+            "write_without_response"
+          ],
+          "uuid": "00000021-3731-3032-494d-484f42525554",
+          "verification": "reported"
+        }
+      ],
+      "name": "TCX identification and request service",
+      "notes": "Only this identification/request service is in scope. The shared UUID is not standalone identity; require the compound advertisement and exact endpoint layout. Services for realtime data, ride logs and parameter writes are deliberately absent.\n",
+      "uuid": "00000001-3731-3032-494d-484f42525554",
+      "verification": "reported"
+    }
+  ]
+}
