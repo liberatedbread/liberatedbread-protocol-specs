@@ -8,6 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **iRobot Roomba: password framing, the `delta` topic, and the account
+  route.** The password reply's payload opens with the probe's magic echoed
+  back (`ef cc 3b 29`) and a status byte, so the password starts at byte 7.
+  dorita980's offsets 13 and 9 are that same byte, counted after a UTF-8
+  round trip. The old "skip the non-printable run" rule stopped at the
+  printable `;)` in the echo and returned it glued to the password. The rule
+  now honours the length byte, checks the `0xf0` type byte, and reads the
+  unsupported answer from the status byte. `delta` is where a client
+  publishes settings, not a state feed (dorita980 `setPreferences`), so the
+  readings bind the `#` subscription both reference clients use. The account
+  route names where the endpoint directory actually keeps the iRobot API base
+  (`deployments[current_deployment].httpBase`) and that the Gigya sign-in
+  host is `accounts.` + `datacenter_domain`, both checked against the live
+  directory. Mission phase lists `chargingerror`.
 - **Consumer-reported spec gaps (liberatedbread-mobile SPECS_TO_FIX, December
   2026).** WLED's entities map state from the root of the reply they poll
   (`is_on: "on"`, `brightness: "bri"`, `value: "live"` / `"uptime"`) instead of
