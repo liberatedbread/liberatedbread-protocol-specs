@@ -411,6 +411,34 @@ def test_the_sentinel_is_the_echo_with_the_unsupported_status(protocol):
     assert rules["password_offset"] == 2 + len(rules["echoed_magic_hex"]) // 2 + 1
 
 
+def test_the_setup_steps_state_the_same_extraction(spec, protocol):
+    """The button method's prose, credential notes and client step say it too.
+
+    A setup wizard renders those, not the protocol block. When the protocol
+    block was corrected they still said "drop the leading non-printable
+    bytes", the rule that returns ';)' glued to the password.
+    """
+    rules = protocol["password_disclosure"]["response"]
+    method = next(
+        m for m in spec["device"]["setup"]["methods"] if "issues_credentials" in m
+    )
+    texts = [
+        method["description"],
+        method["issues_credentials"]["password"]["notes"],
+        *(step["action"] for step in method["steps"] if step["actor"] == "client"),
+    ]
+    for text in texts:
+        assert "leading non-printable" not in text, text
+    offset = str(rules["password_offset"])
+    assert offset in method["description"]
+    assert offset in method["issues_credentials"]["password"]["notes"]
+    assert any(
+        offset in step["action"] and "NUL" in step["action"]
+        for step in method["steps"]
+        if step["actor"] == "client"
+    )
+
+
 def test_the_tls_cipher_limitation_is_stated(protocol):
     """A client on a modern TLS stack cannot reach some robots at all.
 
