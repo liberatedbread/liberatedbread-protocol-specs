@@ -251,7 +251,7 @@
     "manufacturer": "iRobot (Picea Robotics since 2026-01)",
     "manufacturer_status": "active",
     "name": "iRobot Roomba (Wi-Fi models)",
-    "notes": "Wi-Fi Roombas run an MQTT broker on the robot itself: TLS on TCP 8883, username = BLID (the robot's 80-bit id), password = a per-device secret. That broker is the same channel the vendor app uses when it is on the LAN, so local control is not a fallback path — it is the primary one, and it keeps working with the robot firewalled off the internet.\nThe password is retrievable from the robot itself with no iRobot account: put the robot on its dock with the app closed, hold HOME until it plays a tone, and connect to 8883 with a 7-byte probe (see setup below). An iRobot account can also be used to read the same BLID/password pair out of the vendor's own API, which is useful when the button handshake will not complete — but that route stops working the moment the robot (or the phone) is cut off from the internet, so extract before you firewall.\nTwo hard limits. The robot accepts ONE local client at a time and a new connection evicts the old one, so a polling client must connect, read and disconnect rather than hold the socket — that is why Home Assistant's integration is `local_polling` and why dorita980 tells callers to `.end()`. And the 2025 model line (Roomba 105/205, Combo 405 — the \"V4 protocol\" reboot) refuses connections on 8883 outright; those are cloud-only and nothing in this spec applies to them.\nCoverage here is the 690/890, 960/980, e5/e6, i3–i8, j7/j9 and s9 generations, plus the Braava jet m6, which speak the same protocol.\n",
+    "notes": "Wi-Fi Roombas run an MQTT broker on the robot itself: TLS on TCP 8883, username = BLID (the robot's hex id), password = a per-device secret. That broker is the same channel the vendor app uses when it is on the LAN, so local control is not a fallback path — it is the primary one, and it keeps working with the robot firewalled off the internet.\nThe password is retrievable from the robot itself with no iRobot account: put the robot on its dock with the app closed, hold HOME until it plays a tone, and connect to 8883 with a 7-byte probe (see setup below). An iRobot account can also be used to read the same BLID/password pair out of the vendor's own API, which is useful when the button handshake will not complete — but that route stops working the moment the robot (or the phone) is cut off from the internet, so extract before you firewall.\nTwo hard limits. The robot accepts ONE local client at a time and a new connection evicts the old one, so a polling client must connect, read and disconnect rather than hold the socket — that is why Home Assistant's integration is `local_polling` and why dorita980 tells callers to `.end()`. And the 2025 model line (Roomba 105/205, Combo 405 — the \"V4 protocol\" reboot) refuses connections on 8883 outright; those are cloud-only and nothing in this spec applies to them.\nCoverage here is the 690/890, 960/980, e5/e6, i3–i8, j7/j9 and s9 generations, plus the Braava jet m6, which speak the same protocol.\n",
     "openness": {
       "license": "MIT",
       "notes": "iRobot publishes nothing about the local interface; every byte below was recovered by other people. dorita980 is the authoritative implementation and roombapy is the authoritative Python one — a consumer that wants a supported, hardware-tested client should use one of those rather than re-implement from this document. This spec exists to describe the protocol in one machine-readable place, not to compete with the work it is transcribing.\n",
@@ -308,7 +308,7 @@
       "confidence": "medium",
       "credentials": {
         "confidence": "medium",
-        "confidence_notes": "The handshake, the probe bytes and the reply offsets are transcribed from dorita980 rather than captured here; the offsets in particular are the kind of detail a firmware revision can move, which is one more reason to treat dorita980 as authoritative over this file.\n",
+        "confidence_notes": "The handshake, the probe bytes and the reply framing are transcribed from dorita980 and roombapy rather than captured here; the framing in particular is the kind of detail a firmware revision can move, which is one more reason to treat those clients as authoritative over this file.\n",
         "issued_to_client": [
           "BLID — the MQTT username, also the robot's stable identity",
           "Local MQTT password — the long-lived per-robot secret"
@@ -352,14 +352,14 @@
       },
       "methods": [
         {
-          "description": "The account-free route, and dorita980's `get-roomba-password`. With the robot docked, powered and NOT connected to the vendor app, hold the HOME button for about two seconds until the robot plays a series of tones; it then answers a password-disclosure exchange on its own TLS port for a short window. The client opens TLS to <robot-ip>:8883 (self-signed certificate — pin it on first sight rather than trying to validate it), writes the 7-byte probe below, and reads one reply.\nWire detail, transcribed from dorita980 and cross-read against roombapy — see irobot_lan_protocol.password_disclosure for the machine-readable form:\n  - probe: f0 05 ef cc 3b 29 00\n    (0xf0 = an MQTT reserved packet type, 0x05 = payload length,\n     then the five-byte payload ef cc 3b 29 00)\n  - reply: [0xf0][length][payload]. Drop the 2-byte header, drop any\n    remaining leading non-printable bytes, decode the rest as UTF-8\n    and strip trailing NULs — that whole remaining string is the\n    password. Published clients each hardcode a different fixed\n    offset (7, 9 or 13 depending on how the socket delivered the\n    bytes), which is why the rule rather than the number is the\n    contract here.\n  - a reply of fewer than 8 bytes means the robot is not in\n    disclosure mode: release, re-hold the button and retry. A reply\n    equal to f0 05 ef cc 3b 29 03 means the model does not support\n    direct extraction — use the account route.\n  - the reply also carries the BLID; it is equally available from the\n    UDP-5678 announcement's `hostname`, which is the easier read.\n\nj-series firmware is reported to reset the TLS connection on the first attempt or two before answering, so a client should retry within the window rather than treat one reset as a refusal.\n",
+          "description": "The account-free route, and dorita980's `get-roomba-password`. With the robot docked, powered and NOT connected to the vendor app, hold the HOME button for about two seconds until the robot plays a series of tones; it then answers a password-disclosure exchange on its own TLS port for a short window. The client opens TLS to <robot-ip>:8883 (self-signed certificate — pin it on first sight rather than trying to validate it), writes the 7-byte probe below, and reads one reply.\nWire detail, transcribed from dorita980 and cross-read against roombapy — see irobot_lan_protocol.password_disclosure for the machine-readable form:\n  - probe: f0 05 ef cc 3b 29 00\n    (0xf0 = an MQTT reserved packet type, 0x05 = payload length,\n     then the five-byte payload ef cc 3b 29 00)\n  - reply: [0xf0][length][payload], read until 2 + length bytes\n    have arrived. The payload is the probe's magic echoed back\n    (ef cc 3b 29), a status byte, then the password, so the\n    password is bytes 7 to 2 + length of the reply, cut at the\n    first NUL — the whole string. Do NOT skip \"non-printable\"\n    bytes instead: two of the echoed bytes (3b 29, \";)\") are\n    printable. roombapy slices at 7; dorita980's 13 and 9 are the\n    same byte after a UTF-8 round trip.\n  - a reply of fewer than 8 bytes means the robot is not in\n    disclosure mode: release, re-hold the button and retry. A reply\n    equal to f0 05 ef cc 3b 29 03 means the model does not support\n    direct extraction — use the account route.\n  - the reply also carries the BLID; it is equally available from the\n    UDP-5678 announcement's `hostname`, which is the easier read.\n\nj-series firmware is reported to reset the TLS connection on the first attempt or two before answering, so a client should retry within the window rather than treat one reset as a refusal.\n",
           "issues_credentials": {
             "blid": {
               "notes": "The MQTT username. The stated reply_path is a field of the UDP-5678 DISCOVERY reply, not of this exchange's binary reply (which also carries the BLID, less conveniently): `hostname` is 'Roomba-<blid>' or 'iRobot-<blid>', and the BLID is the substring after the first hyphen.\n",
               "reply_path": "hostname"
             },
             "password": {
-              "notes": "The MQTT password, and the whole point of this method. The disclosure exchange is a raw binary TLS exchange with no JSON reply, so reply_path '.' means the reply itself: apply irobot_lan_protocol.password_disclosure.password_extraction (drop the 2-byte header and any leading non-printable bytes, decode UTF-8, strip trailing NULs — the WHOLE remaining string is the password). Store it keyed by BLID; it survives a network rejoin and changes only on factory reset.\n",
+              "notes": "The MQTT password, and the whole point of this method. The disclosure exchange is a raw binary TLS exchange with no JSON reply, so reply_path '.' means the reply itself: apply irobot_lan_protocol.password_disclosure.password_extraction (bytes 7 to 2 + length of the reply, after the header, the echoed probe magic and the status byte, cut at the first NUL — the WHOLE string is the password). Store it keyed by BLID; it survives a network rejoin and changes only on factory reset.\n",
               "reply_path": "."
             }
           },
@@ -394,9 +394,9 @@
               "timeout_seconds": 10
             },
             {
-              "action": "Drop the 2-byte header and any leading non-printable bytes, decode the rest as UTF-8, strip trailing NULs, and store the whole remaining string against the BLID.",
+              "action": "Read until 2 + length bytes have arrived, take bytes 7 to 2 + length (after the header, the echoed probe magic ef cc 3b 29 and the status byte), cut at the first NUL, and store the whole string against the BLID.",
               "actor": "client",
-              "notes": "A reply shorter than 8 bytes means disclosure mode was not active — retry from the button hold. A reply of f0 05 ef cc 3b 29 03 means the model cannot disclose locally."
+              "notes": "A reply shorter than 8 bytes means disclosure mode was not active — retry from the button hold. A status byte of 0x03 (the whole reply f0 05 ef cc 3b 29 03) means the model cannot disclose locally."
             }
           ],
           "type": "button_pairing",
@@ -412,8 +412,9 @@
           "role": "alternative",
           "steps": [
             {
-              "action": "GET https://disc-prod.iot.irobotapi.com/v1/discover/endpoints?country_code=<CC> for the regional Gigya API key, Gigya base URL and iRobot API base URL.",
+              "action": "GET https://disc-prod.iot.irobotapi.com/v1/discover/endpoints?country_code=<CC> for the regional Gigya API key (gigya.api_key), the Gigya data-centre domain (gigya.datacenter_domain, a bare domain such as us1.gigya.com) and the iRobot API base (deployments[current_deployment].httpBase).",
               "actor": "client",
+              "notes": "The reply nests the iRobot API base one level down: `deployments` maps each deployment id to its own block, and `current_deployment` names the one to use. There is no top-level `httpBase`. The Gigya sign-in host is `accounts.` + datacenter_domain, not the domain itself. Checked against the live US reply on 2026-12-03.\n",
               "request": {
                 "action": "GET /v1/discover/endpoints",
                 "arguments": [
@@ -427,7 +428,7 @@
               }
             },
             {
-              "action": "POST {gigyaBase}/accounts.login with the account email and password to obtain UID, UIDSignature and signatureTimestamp.",
+              "action": "POST https://accounts.{datacenter_domain}/accounts.login with the account email and password to obtain UID, UIDSignature and signatureTimestamp.",
               "actor": "client",
               "request": {
                 "action": "POST /accounts.login",
@@ -574,7 +575,7 @@
       "state_mapping": {
         "value": "state.reported.batPct"
       },
-      "state_topic": "delta",
+      "state_topic": "#",
       "unit": "%"
     },
     {
@@ -584,7 +585,7 @@
       "state_mapping": {
         "value": "state.reported.cleanMissionStatus.phase"
       },
-      "state_topic": "delta"
+      "state_topic": "#"
     },
     {
       "device_class": "problem",
@@ -594,7 +595,7 @@
         "on_when": "nonzero",
         "value": "state.reported.bin.full"
       },
-      "state_topic": "delta"
+      "state_topic": "#"
     }
   ],
   "helpful_urls": [
@@ -694,10 +695,29 @@
     },
     {
       "confidence": "medium",
-      "confidence_notes": "Topic and envelope transcribed from dorita980; not captured here.",
-      "description": "Incremental state pushed by the robot as things change, as {\"state\":{\"reported\":{...}}}. Subscribing to '#' receives this plus the shadow topics; a client that wants only state changes subscribes here.\n",
+      "confidence_notes": "dorita980's setPreferences and setCarpetBoost* calls, and roombapy's preference setter, both publish here. Not captured here. An earlier revision of this spec had the direction backwards and bound the readings to this topic.\n",
+      "description": "Where a client writes settings, as {\"state\":{...}} holding the fields to change (carpet boost, edge cleaning, cleaning passes, schedule). Not a state feed: the robot does not push its readings here. No command in this spec publishes to it yet; it is declared so a consumer adding settings knows the topic and envelope.\n",
+      "direction": "publish",
+      "name": "Settings Delta",
+      "payload_format": {
+        "encoding": "json",
+        "fields": [
+          {
+            "description": "The settings to change, by their state.reported names (e.g. carpetBoost, vacHigh, openOnly).",
+            "name": "state",
+            "type": "object"
+          }
+        ]
+      },
+      "qos": 0,
+      "topic": "delta"
+    },
+    {
+      "confidence": "medium",
+      "confidence_notes": "Subscription and envelope transcribed from roombapy and dorita980; not captured here.",
+      "description": "Every state document the robot pushes, as {\"state\":{\"reported\":{...}}}. Each push is partial: merge it into what you already hold rather than replacing it. Subscribe to the wildcard rather than a named topic, because that is what both reference clients do: roombapy subscribes to '#' and treats every message as state, and dorita980 reads every payload without looking at its topic. Which topic a given firmware publishes on (the shadow update topic below, among others) is not something either client depends on.\n",
       "direction": "subscribe",
-      "name": "State Delta",
+      "name": "Robot State",
       "payload_format": {
         "encoding": "json",
         "fields": [
@@ -708,7 +728,7 @@
             "unit": "%"
           },
           {
-            "description": "Mission phase: charge, run, stop, hmUsrDock (returning on request), hmMidMsn (returning to recharge), hmPostMsn (returning, mission done), evac, stuck.",
+            "description": "Mission phase: charge, run, stop, hmUsrDock (returning on request), hmMidMsn (returning to recharge), hmPostMsn (returning, mission done), evac, stuck, chargingerror (docked but not charging).",
             "name": "state.reported.cleanMissionStatus.phase",
             "type": "string"
           },
@@ -745,12 +765,12 @@
         ]
       },
       "qos": 0,
-      "topic": "delta"
+      "topic": "#"
     },
     {
       "confidence": "low",
       "confidence_notes": "The topic shape is reported by community implementations and matches the AWS IoT convention the firmware is built on, but this project has neither captured it nor confirmed which firmware lineages publish it locally. A client should subscribe to '#' rather than depend on this exact string.\n",
-      "description": "The full device shadow, in the AWS IoT shape the robot's cloud personality uses — published locally as well. Carries the same state.reported tree as `delta` but complete rather than incremental, so a client subscribing after connect gets a whole picture without waiting for something to change.\n",
+      "description": "The AWS IoT device-shadow topic the robot's cloud personality uses, reported as one of the topics it also publishes locally. Carries the same partial state.reported documents described under '#', which is the subscription to use.\n",
       "direction": "subscribe",
       "name": "Device Shadow Update",
       "payload_format": {
@@ -771,7 +791,7 @@
           "payload": "irobotmcs"
         },
         "response": {
-          "description": "One JSON object per robot. `hostname` is the identity carrier: it is `Roomba-<blid>` (or `iRobot-<blid>` on Braava), so the BLID is the substring after the first '-'. A datagram whose hostname starts with neither prefix is not a robot and must be ignored — the probe reaches every host on the segment.\n",
+          "description": "One JSON object per robot. `hostname` is the identity carrier: it is `Roomba-<blid>` (or `iRobot-<blid>` on Braava and newer Roombas), so the BLID is the substring after the first '-'. A datagram whose hostname starts with neither prefix is not a robot and must be ignored — the probe reaches every host on the segment.\n",
           "encoding": "json",
           "example": "{\"ver\":\"3\",\"hostname\":\"Roomba-3192000000000000\",\"robotname\":\"Robot\",\"ip\":\"192.168.1.50\",\"mac\":\"12:12:12:12:12:12\",\"sw\":\"v2.4.16-126\",\"sku\":\"R980020\",\"nc\":0,\"proto\":\"mqtt\"}",
           "fields": [
@@ -828,31 +848,33 @@
           "payload_hex": "f005efcc3b2900"
         },
         "response": {
-          "description": "The reply is [0xf0][length][payload]; `length` is the payload size, so a client reads until it has header_length + length bytes. A reply shorter than `minimum_length` (8) bytes means disclosure mode was not active. A reply equal to `unsupported_reply_hex` means this model does not support direct extraction at all — use the account route.\nPublished implementations disagree about where in the reply the password starts, which is why `password_extraction` above is stated as a rule rather than a number: the fixed offsets each client uses are recorded in `observed_offsets` as evidence, not as the contract. A new client that scans for the printable run is correct under all of them.\n",
+          "description": "The reply is [0xf0][length][payload]; `length` is the payload size, so a client reads until it has header_length + length bytes and ignores anything after them. A reply shorter than `minimum_length` (8) bytes means disclosure mode was not active. A payload whose status byte (offset 6) is 0x03, which `unsupported_reply_hex` shows as the whole reply, means this model does not support direct extraction at all — use the account route, and do not ask the user to hold the button again.\n",
+          "echoed_magic_hex": "efcc3b29",
           "encoding": "binary",
           "header_length": 2,
           "length_byte_index": 1,
           "minimum_length": 8,
           "observed_offsets": [
             {
-              "basis": "Whole reply including the 2-byte header, then trailing NULs stripped.",
+              "basis": "Raw reply bytes including the 2-byte header, read until the length byte is satisfied; trailing NULs stripped.",
               "implementation": "pschmitt/roombapy",
               "offset": 7
             },
             {
-              "basis": "Whole reply, when the socket delivers it in a single read.",
+              "basis": "Whole reply after a UTF-8 decode and re-encode, which widens f0, ef and cc to three bytes each. The same position as raw offset 7.",
               "implementation": "koalazak/dorita980",
               "offset": 13
             },
             {
-              "basis": "The payload read, when the 2-byte header arrived in a separate read.",
+              "basis": "The payload alone, when the 2-byte header arrived in a separate read, after the same UTF-8 round trip. The same position as raw offset 7.",
               "implementation": "koalazak/dorita980",
               "offset": 9
             }
           ],
-          "password_extraction": "Drop the 2-byte header, then drop any remaining leading bytes that are not printable ASCII, then decode the rest as UTF-8 and strip trailing NULs. What is left is the password, and it is the WHOLE remaining string — Roomba passwords begin with a ':' and contain ':' separators, so nothing may be split off the front.\n",
-          "password_extraction_notes": "This rule is THIS PROJECT'S SYNTHESIS, not a transcription: no published client states it, and none of the three has been run against a robot here. It was derived by asking what single rule satisfies all the offsets in `observed_offsets`, and it rests on one assumption nobody has verified — that every byte between the header and the credential is non-printable. If a firmware puts a printable byte in that gap the rule returns a credential with junk on the front, and the only symptom is the broker refusing the login.\nA client that wants to be conservative should implement this rule AND compare it against a fixed slice at each observed offset, and warn when they disagree. A client that hits a robot where they do disagree should report it upstream to dorita980 and roombapy, who own this protocol.\n",
-          "password_extraction_verification": "hypothesis",
+          "password_extraction": "Check that byte 0 is 0xf0, then read until the reply holds header_length + length bytes (`length` is byte 1), and use only those: a reply that closes short of them is incomplete, not a shorter password. The payload is the echoed probe magic (ef cc 3b 29), one status byte, then the credential, so the password is the bytes from offset 7 of the whole reply to the end of the declared payload, decoded as ASCII and cut at the first NUL. It is the WHOLE string — Roomba passwords begin with a ':' and contain ':' separators, so nothing may be split off the front.\n",
+          "password_extraction_notes": "The offset is roombapy's (it reads until the length byte is satisfied and slices at 7), and dorita980 agrees once its offsets are read correctly: it decodes the reply as UTF-8 before slicing, so the non-UTF-8 bytes f0, ef and cc each become a three-byte U+FFFD replacement character when the string is turned back into a buffer. Its offset 13 is raw offset 7 seen through that re-encoding (3 + 1 + 3 + 3 + 1 + 1 + 1), and its offset 9 is the same position in a payload read on its own (3 + 3 + 1 + 1 + 1). An earlier revision of this spec took the three numbers for three framings and stated a \"skip the non-printable run\" rule instead. That rule fails on the real reply, because two of the echoed magic bytes are printable (3b 29 is \";)\"), and it returned the password with \";)\" and the status byte on the front.\nStill not replayed against a robot here.\n",
+          "password_extraction_verification": "reported",
+          "password_offset": 7,
           "unsupported_reply_hex": "f005efcc3b2903"
         },
         "tls": {

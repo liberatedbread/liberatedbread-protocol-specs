@@ -9073,7 +9073,7 @@ back empty.</p>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">}</span>
 </code></pre></div>
 <p><code>hostname</code> is the identity carrier: it is <code>Roomba-&lt;blid&gt;</code> (or <code>iRobot-&lt;blid&gt;</code> on
-Braava), so <strong>the BLID is the substring after the first hyphen</strong> — and the BLID
+Braava and newer Roombas), so <strong>the BLID is the substring after the first hyphen</strong> — and the BLID
 is the MQTT username. A datagram whose hostname starts with neither prefix is
 not a robot; the probe reaches every host on the segment, so filter on it.</p>
 <p>Send the probe more than once. UDP is lossy, and a dropped datagram is a robot
@@ -9141,11 +9141,15 @@ dorita980 and every other local client will ask you for.</p>
 </tr>
 <tr>
 <td><strong>Reply</strong></td>
-<td><code>[0xf0][length][payload]</code>. Read until you have <code>2 + length</code> bytes.</td>
+<td><code>[0xf0][length][payload]</code>. Read until you have <code>2 + length</code> bytes, and use only those. A connection that closes sooner gave you an incomplete reply, not a short password.</td>
+</tr>
+<tr>
+<td><strong>Payload</strong></td>
+<td><code>ef cc 3b 29</code> (the probe's magic, echoed), one status byte, then the password.</td>
 </tr>
 <tr>
 <td><strong>Extraction</strong></td>
-<td>Drop the 2-byte header, drop any remaining <strong>leading non-printable bytes</strong>, decode the rest as UTF-8, strip trailing NULs. That whole remaining string is the password.</td>
+<td>Check byte 0 is <code>0xf0</code>. The password is bytes <strong>7</strong> to <code>2 + length</code> of the reply, decoded as ASCII and cut at the first NUL.</td>
 </tr>
 <tr>
 <td><strong>Not in disclosure mode</strong></td>
@@ -9153,34 +9157,24 @@ dorita980 and every other local client will ask you for.</p>
 </tr>
 <tr>
 <td><strong>Model can't disclose</strong></td>
-<td>A reply equal to <code>f0 05 ef cc 3b 29 03</code>. Use the account route.</td>
+<td>Status byte <code>0x03</code>, as in <code>f0 05 ef cc 3b 29 03</code>. Use the account route; holding the button again will not help.</td>
 </tr>
 </tbody>
 </table>
 <div class="admonition note">
-<p class="admonition-title">Why a rule and not an offset</p>
-<p>Published clients each hardcode a <em>different</em> fixed offset for the same
-reply: roombapy slices at 7 of the whole reply, dorita980 at 13 when the
-socket delivers everything in one read and at 9 when the 2-byte header
-arrives separately. Scanning for the printable run is correct under all
-three, which is why that is what the spec states as the contract and the
-offsets are recorded only as evidence.</p>
-</div>
-<div class="admonition warning">
-<p class="admonition-title">That rule is our hypothesis, not anyone's transcription</p>
-<p>Everything else on this page came out of a working client. The extraction
-rule did not — it was derived by asking what single rule satisfies all
-three offsets, and it assumes <strong>every byte between the header and the
-credential is non-printable</strong>. Nobody has confirmed that against a robot,
-here or upstream. If a firmware puts a printable byte in that gap, the rule
-returns it glued to the front of the password and the only symptom is the
-broker refusing your login.</p>
-<p>A cautious client implements the rule <em>and</em> a fixed slice at each observed
-offset, and warns when they disagree. If you hit a robot where they
-disagree, report it to
-<a href="https://github.com/koalazak/dorita980">dorita980</a> and
-<a href="https://github.com/pschmitt/roombapy">roombapy</a> — they own this protocol,
-not us.</p>
+<p class="admonition-title">dorita980's offsets 13 and 9 are offset 7</p>
+<p>roombapy slices the raw reply at 7. dorita980 appears to slice at 13, or
+at 9 when the header arrives in its own read, but it decodes the reply as
+UTF-8 first. The bytes <code>f0</code>, <code>ef</code> and <code>cc</code> are not valid UTF-8, so each
+becomes a three-byte replacement character when the string is turned
+back into a buffer: 3 + 1 + 3 + 3 + 1 + 1 + 1 = 13, and 3 + 3 + 1 + 1 + 1
+= 9. All three point at the same byte.</p>
+<p>An earlier revision of this page read them as three different framings
+and told clients to skip the non-printable bytes after the header
+instead. That fails on the real reply: the echoed <code>3b 29</code> is <code>;)</code>, which
+is printable, so the "password" came back with <code>;)</code> and the status byte
+on the front, and the broker refused it.</p>
+<p>Still not replayed against a robot here.</p>
 </div>
 <p>Keep the <strong>whole</strong> string. A Roomba password looks like
 <code>:1:1486937829:gktkDoYpWaDxCfGh</code> — it starts with a colon and contains colons,
@@ -9213,8 +9207,13 @@ the local route would have — nothing about steady-state control needs an
 account.</p>
 <ol>
 <li><code>GET https://disc-prod.iot.irobotapi.com/v1/discover/endpoints?country_code=&lt;CC&gt;</code>
-   for the regional Gigya API key and the two base URLs.</li>
-<li><code>POST {gigyaBase}/accounts.login</code> with the account email and password →
+   for the regional Gigya API key (<code>gigya.api_key</code>), the Gigya data-centre
+   domain (<code>gigya.datacenter_domain</code>, a bare domain such as <code>us1.gigya.com</code>)
+   and the iRobot API base, which sits at
+   <code>deployments[current_deployment].httpBase</code> — there is no top-level
+   <code>httpBase</code>.</li>
+<li><code>POST https://accounts.&lt;datacenter_domain&gt;/accounts.login</code> with the account
+   email and password →
    <code>UID</code>, <code>UIDSignature</code>, <code>signatureTimestamp</code>.</li>
 <li><code>POST {httpBase}/v2/login</code> with that assertion and the client's <code>app_id</code> →
    a <strong><code>robots</code></strong> map <strong>keyed by BLID</strong>, each entry carrying <code>password</code>,
@@ -9257,9 +9256,9 @@ keep nothing. Store <code>password</code> against <code>blid</code>, discard the
 </tr>
 </tbody>
 </table>
-<p>Subscribe to <code>#</code> after connecting: it picks up <code>delta</code> and the shadow topics in
-one go, which saves guessing which topic shape a given firmware publishes
-locally.</p>
+<p>Subscribe to <code>#</code> after connecting and treat every message as state, which is
+what roombapy does (dorita980 reads every payload without looking at its
+topic). That saves guessing which topic a given firmware publishes on.</p>
 <h2 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h2>
 <p>Publish to the <strong><code>cmd</code></strong> topic. The payload is a JSON envelope:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="nt">"command"</span><span class="p">:</span><span class="s2">"clean"</span><span class="p">,</span><span class="nt">"time"</span><span class="p">:</span><span class="mi">1755129600</span><span class="p">,</span><span class="nt">"initiator"</span><span class="p">:</span><span class="s2">"localApp"</span><span class="p">}</span>
@@ -9303,9 +9302,11 @@ than a constant. <code>initiator</code> is <code>localApp</code> for a LAN clien
 </tbody>
 </table>
 <h2 id="state">State<a class="headerlink" href="#state" title="Permanent link">&para;</a></h2>
-<p>The robot pushes changes to <strong><code>delta</code></strong> as <code>{"state":{"reported":{...}}}</code>, and
-publishes the full shadow to an <code>$aws/things/&lt;blid&gt;/shadow/update</code>-shaped topic.
-The fields worth binding:</p>
+<p>The robot pushes state as <code>{"state":{"reported":{...}}}</code> documents, reported to
+include an <code>$aws/things/&lt;blid&gt;/shadow/update</code> topic. Each push is partial, so
+merge it into what you already hold. <strong><code>delta</code> is not a state feed</strong>: it is the
+topic a client <em>publishes</em> settings to, as <code>{"state":{...}}</code> (dorita980's
+<code>setPreferences</code>). The fields worth binding:</p>
 <table>
 <thead>
 <tr>
@@ -9323,7 +9324,7 @@ The fields worth binding:</p>
 <tr>
 <td><code>cleanMissionStatus.phase</code></td>
 <td>string</td>
-<td><code>charge</code>, <code>run</code>, <code>stop</code>, <code>hmUsrDock</code> (going home on request), <code>hmMidMsn</code> (going home to recharge), <code>hmPostMsn</code> (going home, mission done), <code>evac</code>, <code>stuck</code></td>
+<td><code>charge</code>, <code>run</code>, <code>stop</code>, <code>hmUsrDock</code> (going home on request), <code>hmMidMsn</code> (going home to recharge), <code>hmPostMsn</code> (going home, mission done), <code>evac</code>, <code>stuck</code>, <code>chargingerror</code> (docked but not charging)</td>
 </tr>
 <tr>
 <td><code>cleanMissionStatus.cycle</code></td>
