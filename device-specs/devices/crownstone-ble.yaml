@@ -185,9 +185,9 @@ device:
             expect: "A key backup exists outside the client. Losing it later means another recovery reset."
           - action: "Bring the phone within roughly a metre: setup mode advertises at low transmit power so an eavesdropper must be close."
             actor: "user"
-          - action: "Connect, read the 16-byte setup session key from 24f10003-7d10-4805-bfc1-7663a01c3bff, then read session data and decrypt it with that key (protocol_details.session)."
+          - action: "Connect and read the 16-byte setup session key from 24f10003-7d10-4805-bfc1-7663a01c3bff. Then read session data from 24f1000f-7d10-4805-bfc1-7663a01c3bff: 10 plaintext bytes, no decryption. Only if that characteristic is absent, read the deprecated 24f1000e-7d10-4805-bfc1-7663a01c3bff instead: a 16-byte block, AES-128-ECB-encrypted with the setup session key (protocol_details.session)."
             actor: "client"
-            expect: "Decrypted session data starts with validation 0xcafebabe and protocol 5."
+            expect: "From 24f1000f: byte 0 is protocol 5, then the 5-byte session nonce and the 4-byte validation key. From 24f1000e: the decrypted block starts with validation 0xcafebabe (u32le), then protocol 5, nonce and validation key."
           - action: "Subscribe to the setup result characteristic and write the encrypted setup control packet (command type 0, layout in protocol_details.setup_packet) at access level 100 (setup)."
             actor: "client"
             expect: "Result WAIT_FOR_SUCCESS (1), then SUCCESS (0); the unit disconnects and reboots."
@@ -195,9 +195,11 @@ device:
             actor: "client"
             expect: "Decrypted byte 15 is 0xfa and the stone id equals the one written."
         troubleshooting:
-          - symptom: "Setup session data does not decrypt to 0xcafebabe."
+          - symptom: "Setup session data has an unexpected protocol byte or fails validation."
             causes:
-              - "The read used the normal-mode characteristic or the deprecated plaintext path; in setup mode decrypt the 16-byte session data with the session key read from 24f10003-7d10-4805-bfc1-7663a01c3bff."
+              - "The plaintext 24f1000f-7d10-4805-bfc1-7663a01c3bff value was decrypted: it is 10 plain bytes starting with protocol 5 and must not be decrypted or checked for 0xcafebabe."
+              - "The deprecated 24f1000e-7d10-4805-bfc1-7663a01c3bff block was used without decrypting it: it is 16 bytes, AES-128-ECB with the setup session key, and only it starts with 0xcafebabe once decrypted."
+              - "The read used a normal-mode session characteristic (24f0000f / 24f0000e) instead of the setup-mode one."
           - symptom: "Connection drops or the setup write is never answered."
             causes:
               - "Setup mode transmits at low power; move closer. Control type 31 (increase TX) exists for setup mode."

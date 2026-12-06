@@ -123,7 +123,11 @@ without a connection.
 2. Hold the phone close to the unit. Setup mode transmits at low power on
    purpose.
 3. Connect to the setup service `24f10000-7d10-4805-bfc1-7663a01c3bff`. Read
-   the 16-byte session key, then read the session data.
+   the 16-byte session key (`…0003`), then read the session data. The current
+   `…000f` characteristic returns 10 plaintext bytes (protocol 5, nonce,
+   validation key) that are used as read. Only the deprecated `…000e` returns a
+   16-byte block that must be ECB-decrypted with the session key and then starts
+   with `0xcafebabe`.
 4. Write the 150-byte setup command (type 0), encrypted with the session key at
    access level 100.
 5. Wait for `WAIT_FOR_SUCCESS`, then `SUCCESS`. The unit reboots and
