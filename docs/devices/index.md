@@ -48,6 +48,7 @@ spec's `device.setup` block; the patterns are explained in
 | [BanlanX SP6xxE LED Controllers](banlanx-sp6xxe.md) | BLE | Spec Available | None needed | Sperll (BanlanX app) |
 | [Casambi Evolution BLE networks (protocols 10–11)](casambi-evolution-ble.md) | BLE (ECDH/AES-CTR/CMAC mesh session) | Identify-only (untested) | Complete warm cache or authorized cloud provisioning (medium) | Casambi Technologies Oy |
 | [Casambi Classic BLE networks (protocols 5–9)](casambi-classic-ble.md) | BLE (plaintext + CMAC full session) | Identify-only (untested) | Complete warm cache or authorized cloud provisioning (medium) | Casambi Technologies Oy |
+| [Crownstone smart plugs and built-in switches](crownstone-ble.md) | BLE (AES-128-CTR session, per-sphere keys) | Identify-only (untested) | Local setup with owner-generated keys; keyless power-on recovery (medium) | Crownstone B.V. |
 | [SP108E LED Shop WiFi Controller](led-shop-sp108e.md) | WiFi (device AP; TCP 8189) | Spec Available | Join device SoftAP (low) | Sperll-era OEM |
 | [duoCo StripX / Lotus Lantern Pixel Strips](wl-smartled-pixel-strips.md) | BLE | Spec Available | None needed | fstart/easylink OEM (MELK/ELK) |
 | [LotusLamp X (MELK/ELK/ELBU)](lotuslamp-x.md) | BLE | Spec Available | None needed | Shenzhen ELK |
@@ -95,8 +96,10 @@ spec's `device.setup` block; the patterns are explained in
 | [Enphase Envoy](enphase-envoy.md) | WiFi | Complete | Wired / SoftAP (low) | Enphase Energy |
 | [HomeWizard P1 Meter](homewizard-p1-meter.md) | WiFi (HTTP v1 / HTTPS v2) | Spec Available (untested) | App + v1 toggle or v2 button token (medium) | HomeWizard |
 | [HomeWizard Energy Socket](homewizard-energy-socket.md) | WiFi (HTTP v1, GET-only) | Spec Available (untested) | App + Local API toggle (medium) | HomeWizard |
+| [Neurio W1-HEM / Generac PWRview Home Energy Monitor](neurio-w1-hem.md) | WiFi (read-only HTTP) | Spec Available (untested) | Already-networked: none; new setup needs withdrawn app (low) | Neurio / Generac |
 | [Dyson Air Purifier](dyson-air-purifier.md) | WiFi | Complete | SoftAP, sticker creds (medium) | Dyson |
 | [iRobot Roomba (Wi-Fi models)](irobot-roomba.md) | WiFi (MQTT over TLS 8883) | Complete | Button-press or account credential extraction (medium) | iRobot / Picea Robotics |
+| [Neato Botvac Connected / D3–D7](neato-botvac-d-series.md) | UART (serial console 115200) + HTTPS 4443 (info only) | Spec Available (untested, needs bridge) | ESP32 bridge on debug header or USB (medium) | Neato Robotics / Vorwerk |
 | [LIFX Z](lifx-z.md) | WiFi | Complete | SoftAP, uncaptured (low) | LIFX |
 | [Lutron Caseta Smart Bridge 2](lutron-caseta-smart-bridge.md) | WiFi | In Progress | Wired + cert pairing (medium) | Lutron |
 | [TP-Link Kasa Smart Plug](tplink-kasa.md) | WiFi (JSON over TCP 9999) | Complete | SoftAP, uncaptured (low) | TP-Link |
@@ -329,6 +332,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Oclean BLE Smart Toothbrushes](oclean-toothbrushes.md) | BLE | Identify-only (untested) | Dedicated DIS-first model-routed handler required | Oclean |
 | [Laifen Wave and Wave Pro](laifen-wave.md) | BLE GATT (version-scoped AA and 0x5A) | Identify-only (untested) | Exact-dialect, length/XOR-validating handler required; pairing unknown | Laifen |
 | [BlueMaestro Tempo Disc Environmental Sensors](bluemaestro-tempo-disc.md) | BLE (passive) | Identify-only (untested) | Dedicated measurement handler required | Blue Maestro |
+| [HYDRAO Smart Shower Head (First, Aloe)](hydrao-smart-shower.md) | BLE GATT (water-powered; connect while running) | Spec Available (untested) | None needed; run water to wake (medium) | Smart & Blue (HYDRAO) |
 | [SensorBlue ThermoBeacon Hygrometers](sensorblue-thermobeacon.md) | BLE (passive) | Identify-only (untested) | Manual compound verification + dedicated measurement handler | SensorBlue / SEVEN-LIKE |
 | [SOMA Smart Shades 2 / Tilt 2 / Smart Shades 3](soma-smart-shades.md) | BLE | Identify-only (untested) | Dedicated V2 generation + byte-1 Tilt-bit selection handler required | Wazombi Labs |
 | [Flic 2 and Flic Duo](flic-2-duo.md) | BLE | Identify-only (untested) | Dedicated signed-session/reliable-event handler required | Shortcut Labs |

@@ -646,3 +646,42 @@ bankruptcies or withdrawn apps dated since 2026-11-22.
   Google Home.
 - **Eargo / Lexie**: still no coverage confirming the apps or cloud went
   off after 2026-10-22.
+
+## 2026-12-06
+
+### Added this week
+
+Three *Graduate these research notes* picks and one news pick. All four are
+`testing: untested`; wire facts from public clients and vendor documents are
+`reported`.
+
+| Spec | Source | Notes |
+|---|---|---|
+| [Neurio W1-HEM / Generac PWRview](../devices/neurio-w1-hem.md) | research note | Generac ended support on 2025-03-10. The one local read is a plain HTTP `GET /current-sample`: up to six logical channels and four CT ports, energy in watt-seconds. Entities bind only CT readings, because channel order depends on how the sensor was installed. Owner replies spell two fields differently from the vendor docs (`v_V`, `q_VAR`), so the spec reads the observed spelling first. Some firmware reportedly adds an HTTP Basic auth mode. `scripts/test_neurio_w1_hem_spec.py`. |
+| [HYDRAO smart shower heads](../devices/hydrao-smart-shower.md) | research note | Vendor in liquidation since 2026-06-02. Water-powered: it only advertises and accepts a plain connection while water runs. Volumes, temperature (raw ÷ 2 °C, from a client tested on an Aloe; the Wireshark dissector's ÷ 100 guess is recorded as a conflict), duration, and the 16-byte LED threshold table, written whole after a read. The OTA service is the CSR family, not Cypress as the note said. The "total" sums the last N showers and can go down. `scripts/test_hydrao_smart_shower_spec.py`. |
+| [Neato Botvac Connected / D3–D7](../devices/neato-botvac-d-series.md) | research note | Cloud shut down Q4 2025. `identify_only` and `bridge_hardware`: the main surface is the serial console (115200 8N1) through an ESP32 bridge on the debug header, or USB. D3–D7 cleaning commands need a per-robot key derived from the robot's MAC; test vectors use documentation MACs. Drive and motor commands are `advanced`; ordinary autonomous cleaning is not. The phone-direct HTTPS side is bounded to `GET /info` on 4443. Community server: [Vacuula](https://github.com/vacuula). `scripts/test_neato_botvac_d_series_spec.py`. |
+| [Crownstone smart plugs and built-ins](../devices/crownstone-ble.md) | news | Home Assistant 2026.12 (released 2026-12-02) removed its Crownstone integration because the Crownstone cloud has shut down; no shutdown date from Crownstone itself was found. The vendor published the BLE protocol under open licences. `identify_only`: service-data advertisements (plaintext in setup mode, AES-ECB in normal mode), the AES-128-CTR session under per-sphere keys, switch, dim and power/energy reads, local setup with owner-generated keys, and the power-on recovery reset that lets an owner without keys start over. Switching and destructive commands are `advanced` under a warning `safety_advisory`. `scripts/test_crownstone_ble_spec.py`. |
+
+Schema gaps that came up, each in its spec's `protocol_details` or
+`remaining_unknowns`: no way to select an array element by a key's value in
+`state_mapping` (Neurio); no read-modify-write flag on a command, and no
+handle-to-UUID map with per-link confidence (HYDRAO); no text-protocol form for
+`bus.messages` and no `uart` command transport (Neato); no way to say a 16-bit
+UUID appears only as service data, no per-command access levels, and no
+`switch` or `energy` domain in `category_hierarchy` (Crownstone).
+
+### New candidates
+
+| Device | Why now | Local path |
+|---|---|---|
+| AURALiC streamers (Aries, Altair, Vega, Polaris; G and S series) | The company ceased operations in late 2025. On 2026-11-24 its China arm confirmed that over-the-internet firmware updates are no longer available, and owners report device registration and activation no longer work. | UPnP/OpenHome renderer, Roon Ready and AirPlay keep playback working; a community project aims to add newer streaming services. A spec would document the LAN control surface its app used. *Unverified*: the dates rest on search snippets and forum threads. |
+| Olisto | The consumer automation app shuts down on 2027-01-15. | App only, no hardware; listed so later sweeps do not rediscover it. |
+
+### Status changes to items already listed
+
+- **Neato**: now covered (above).
+- **Google Nest app**: still set to end on 2027-01-25.
+- **Samsung SmartThings**: reports say the Home Assistant SmartThings
+  integration changes after 2026-12-15, with a paid tier; *unverified*. The
+  repo already has the SmartThings Hub v2 spec.
+- **Eargo / Lexie**: still no coverage confirming the apps or cloud went off.
