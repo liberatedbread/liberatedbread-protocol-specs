@@ -116,7 +116,11 @@ normal local client flow:
 ```
 
 The `SessionId` element above is the fixed SOAP-envelope constant used by the
-client; it is **not** the minted `jwt_local` session. A successful response
+reviewed vendor client; it is **not** the minted `jwt_local` session. That
+19-character value is unverified: the open-source pynetgear client
+(`pynetgear/const.py` at `d9b34149`) sends `<SessionID>A7D88AE69687E58D9A00</SessionID>`
+instead, with one more trailing `0` and different element casing. Which form the
+RBR20 requires is listed under the spec's `remaining_unknowns`. A successful response
 sets a cookie of the form:
 
 ```text
