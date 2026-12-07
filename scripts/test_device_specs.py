@@ -4192,6 +4192,8 @@ def test_health_devices_carry_a_safety_advisory(specs):
 # lasers, heaters, moving robots) without a device.safety_advisory. Pinned
 # with the minimum severity so a later edit cannot quietly drop the banner.
 MUST_CARRY_SAFETY_ADVISORY = {
+    "blisslights-sky-lite-2": "caution",
+    "blisslights-sky-lite-evolve": "caution",
     "openevse": "warning",
     "quietcool-smart-attic-fan": "warning",
 }
