@@ -4208,6 +4208,8 @@ MUST_CARRY_SAFETY_ADVISORY = {
     "blisslights-sky-lite-2": "caution",
     "blisslights-sky-lite-evolve": "caution",
     "ecotech-mobius": "caution",
+    "laifen-wave-original": "caution",
+    "laifen-wave-tb92": "caution",
     "openevse": "warning",
     "quietcool-smart-attic-fan": "warning",
 }

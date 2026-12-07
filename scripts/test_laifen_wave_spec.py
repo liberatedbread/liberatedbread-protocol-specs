@@ -326,6 +326,7 @@ def test_default_restore_and_calibration_are_not_executable():
     operations = ORIGINAL["protocol_details"]["destructive_operations"]["operations"]
     operations += NEWER_AA["destructive_operations"]["operations"]
     assert all(row["advanced"] is True for row in operations)
+    assert all(str(row.get("advanced_reason", "")).strip() for row in operations)
     assert all(row["executable"] is False for row in operations)
     global_default = next(row for row in operations if row["name"] == "global_default_restore")
     validate_newer_frame(bytes.fromhex(global_default["frame_hex"]))
@@ -440,3 +441,23 @@ def test_pairing_reset_and_rejoin_answer_explicitly():
         assert spec["device"]["setup"]["rejoin"]["requires_factory_reset"] is False
         assert spec["device"]["setup"]["credentials"]["wifi_passphrase_protection"] == "not_applicable"
         assert spec["device"]["setup"]["credentials"]["issued_to_client"] == []
+
+
+def test_vibration_strength_and_driver_update_writes_are_advanced():
+    combined = next(
+        row for row in NEWER_AA["mode_settings"]["layouts"]
+        if row["operation"] == "set_combined_mode"
+    )
+    assert "vibration_strength" in combined["payload"]
+    original_combined = ORIGINAL_AA["combined_mode_settings"]
+    driver = NEWER["protocol_details"]["driver_update_boundary"]
+    for row in (combined, original_combined, driver):
+        assert row["advanced"] is True
+        assert str(row["advanced_reason"]).strip()
+
+
+def test_both_dialects_carry_a_motor_safety_advisory():
+    for spec in (ORIGINAL, NEWER):
+        advisory = spec["device"]["safety_advisory"]
+        assert advisory["severity"] in {"caution", "warning", "danger"}
+        assert "stop" in advisory["detail"]
