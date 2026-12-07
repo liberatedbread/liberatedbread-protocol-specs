@@ -4919,6 +4919,16 @@ def test_hazardous_commands_are_advanced(specs, device_id):
         )
 
 
+def test_hotwired_off_stays_one_tap(specs):
+    """set_heat is advanced, so Off needs its own ordinary command and binding."""
+    spec = specs["hotwired-heated-gear"]
+    off = _commands_by_name(spec, {})["heat_off"]
+    assert not off.get("advanced")
+    assert off["value"] == [0xAA, 0, 0, 0, 0, 0, 0, 0x55]
+    climate = next(e for e in spec["entities"] if e["platform"] == "climate")
+    assert climate["commands"]["turn_off"] == "heat_off"
+
+
 def _identification_name_prefixes(spec: dict) -> list[str]:
     blocks = [spec["device"].get("identification") or {}]
     blocks += [v.get("identification") or {} for v in spec["device"].get("variants") or []]
