@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hmac
 import math
+import re
 import struct
 from pathlib import Path
 
@@ -399,13 +400,17 @@ def decode_anc(data: bytes) -> str:
     return modes[data]
 
 
+# Transcribed independently from the three public sources, which agree:
+# Jura@0cddae18 jura/Protocol/GaiaConstants.swift (kickitParams),
+# NuraLib@184d9204 src/NuraLib/Protocol/NuraResponseParsers.cs:215-223 and
+# OpenNura@246fce78 opennura/Protocol/GaiaConstants.swift:174-181.
 IMMERSION_TABLE = {
-    -2: (0, 6, 2),
-    -1: (0, 5, 2),
+    -2: (0, 4, 0),
+    -1: (0, 4, 1),
     0: (0, 4, 2),
-    1: (1, 3, 2),
+    1: (1, 2, 2),
     2: (2, 2, 2),
-    3: (3, 1, 2),
+    3: (3, 0, 2),
     4: (4, 0, 2),
 }
 BUTTON_FUNCTIONS = {
@@ -770,3 +775,19 @@ def test_declared_command_boundary(spec):
     assert not spec.get("entities")
     core = next(item for item in spec["device"]["host_compatibility"] if item["stack"] == "corebluetooth" and item["link"] == "br_edr")
     assert core["status"] == "incompatible" and core["cause"]["missing_api"] == "rfcomm"
+
+
+def test_spec_immersion_table_matches_the_published_sources(spec):
+    operation = spec["protocol_details"]["application_protocol"]["command_catalog"]["immersion_get"]
+    table = {int(k): tuple(v) for k, v in operation["response"]["level_table"].items()}
+    assert table == IMMERSION_TABLE
+    assert "differs" not in operation["response"].get("notes", "")
+
+
+def test_immersion_set_declares_every_template_placeholder(spec):
+    operation = spec["protocol_details"]["application_protocol"]["command_catalog"]["immersion_set"]
+    placeholders = set(re.findall(r"\{(\w+)(?::\w+)?\}", operation["plaintext_request_template"]))
+    assert placeholders == {"profile_id", "drc_raw", "lpf_raw", "gain_raw"}
+    assert placeholders <= set(operation["parameters"])
+    for name in ("drc_raw", "lpf_raw", "gain_raw"):
+        assert operation["parameters"][name]["derived_from"] == "level"
