@@ -546,7 +546,10 @@ def test_dfu_entry_command_feature_and_synthetic_results(spec):
 
     commands = spec["services"][0]["characteristics"][0]["commands"]
     assert commands["enter_dfu"]["advanced"] is True
-    assert commands["enter_dfu"]["value"] == [0x0E, 0x01, 0xFF]
+    # Flags 0x00 keeps the battery and sleep checks; 0xff forces past both
+    # (open_oura@e57c43ce docs/firmware-update.md; tools/oura_protocol.py:237).
+    assert commands["enter_dfu"]["value"] == [0x0E, 0x01, 0x00]
+    assert 0xFF not in commands["enter_dfu"]["value"]
     assert commands["enter_dfu"]["value"] != commands["factory_reset"]["value"]
     feature = next(item for item in spec["features"] if item["type"] == "firmware_update")
     dfu = feature["dfu"]
