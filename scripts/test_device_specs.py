@@ -4188,6 +4188,27 @@ def test_health_devices_carry_a_safety_advisory(specs):
     )
 
 
+# Specs a review found operating a physical hazard (mains fans, EV charging,
+# lasers, heaters, moving robots) without a device.safety_advisory. Pinned
+# with the minimum severity so a later edit cannot quietly drop the banner.
+MUST_CARRY_SAFETY_ADVISORY = {
+    "quietcool-smart-attic-fan": "warning",
+}
+_SEVERITY_RANK = {"caution": 0, "warning": 1, "danger": 2}
+
+
+@pytest.mark.parametrize("device_id", sorted(MUST_CARRY_SAFETY_ADVISORY))
+def test_hazardous_devices_carry_a_safety_advisory(specs, device_id):
+    advisory = specs[device_id]["device"].get("safety_advisory")
+    assert advisory, f"{device_id} has no device.safety_advisory"
+    minimum = MUST_CARRY_SAFETY_ADVISORY[device_id]
+    assert _SEVERITY_RANK[advisory["severity"]] >= _SEVERITY_RANK[minimum], (
+        f"{device_id}: safety_advisory severity {advisory['severity']!r} "
+        f"is below {minimum!r}"
+    )
+    assert str(advisory.get("detail", "")).strip(), f"{device_id}: no detail"
+
+
 # ---------------------------------------------------------------------------
 # Bluetooth Classic (BR/EDR)
 #
