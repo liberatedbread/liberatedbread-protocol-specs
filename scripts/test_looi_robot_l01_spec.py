@@ -460,3 +460,13 @@ def test_attended_session_recovery_commands_are_immediately_accessible(
     assert "template" not in command
     assert not command.get("parameters")
     assert not command.get("advanced_reason")
+
+
+def test_no_automatic_name_matcher_contradicts_discovery_none():
+    spec = yaml.safe_load(SPEC_PATH.read_text(encoding="utf-8"))
+    device = spec["device"]
+    assert device["discovery"]["none"]
+    identification = device["identification"]
+    for key in ("local_name_prefix", "local_name_prefixes", "local_names", "service_uuids", "manufacturer_data"):
+        assert key not in identification, key
+    assert "LOOI" in identification["notes"]
