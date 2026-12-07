@@ -7,6 +7,7 @@ example notification is decoded with the stated offsets and scales. The
 vectors are invented values, not captures.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -150,7 +151,8 @@ def test_set_speed_vector_is_big_endian_thousandths():
 
 def test_treadmill_writes_are_flagged():
     cmds = commands()
-    for name in ("set_speed", "set_incline", "start_stream_or_belt",
+    # set_resistance shares opcode 0xb1 with treadmill incline.
+    for name in ("set_speed", "set_incline", "set_resistance", "start_stream_or_belt",
                  "treadmill_start_d0_00", "treadmill_start_d0_11"):
         assert cmds[name]["advanced"] is True
         assert cmds[name]["advanced_reason"]
@@ -208,17 +210,38 @@ TREADMILL_PREFIXES = {"ECH-STRIDE", "ECH-UK-", "ECH-FR-", "ECH-SD-SPT", "STRIDE"
 ADVERTISED_SERVICE = "0bf669f0-45f2-11e7-9598-0800200c9a66"
 
 
+def _name_hit(kind, needle, name):
+    """Consumer semantics: prefix/exact/contains fold case, regex does not."""
+    if kind == "regex":
+        return re.search(needle, name) is not None
+    if kind == "exact":
+        return name.lower() == needle.lower()
+    if kind == "contains":
+        return needle.lower() in name.lower()
+    return name.lower().startswith(needle.lower())
+
+
 def _discovery_matches(name, services=()):
-    """Repository BLE matcher semantics: name OR service within each method."""
+    """Repository BLE matcher semantics: identification prefixes, then
+    name OR service within each discovery method."""
+    for prefix in SPEC["device"]["identification"].get("local_name_prefixes", []):
+        if _name_hit("prefix", prefix, name):
+            return True
     for method in SPEC["device"]["discovery"]["methods"]:
         ble = method["ble"]
         matcher = ble.get("local_name") or {}
         needles = ([matcher["value"]] if matcher.get("value") else []) + matcher.get("values", [])
-        name_hit = any(name.startswith(needle) for needle in needles)
+        kind = matcher.get("match", "prefix")
+        name_hit = any(_name_hit(kind, needle, name) for needle in needles)
         service_hit = bool(set(ble.get("service_uuids", [])) & set(services))
         if name_hit or service_hit:
             return True
     return False
+
+
+@pytest.mark.parametrize("name", ["Echo Buds", "Echo Dot-4A2B", "Echo Show-5C3D", "echo"])
+def test_amazon_echo_names_do_not_activate(name):
+    assert not _discovery_matches(name), name
 
 
 def _variant_for(name):
