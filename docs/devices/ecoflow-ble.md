@@ -68,6 +68,7 @@ characters) to select its model and payload generation. A sample:
 |---------------|-------|----------|
 | R601, R603 | RIVER 2 | V2 binary |
 | R331, R335 | DELTA 2 | V2 binary |
+| R351, R354 | DELTA 2 Max (AC at `0x04`) | V2 binary |
 | D361, D365 | DELTA 3 1500 (dedicated V2 variant; AC/12 V at `0x05`) | V2 binary |
 | DCA, DCC, DCE, DCF, DCG, DCJ, DCK, DCS, DCT, DCU, Z1, R511 | DELTA Pro (V2 auth at `0x32`; AC at `0x04`; R511 12 V at `0x07`) | V2 binary |
 | R651, R653 | RIVER 3 | V3 protobuf |
@@ -263,17 +264,21 @@ serial, especially for mains outputs:
 
 | Scope | Command | Route / payload |
 |-------|---------|-----------------|
-| RIVER 2 / DELTA 2 / DELTA 3 1500 (D361/D365) | AC on/off **(advanced)** | V2 dst `0x05`, set `0x20`, id `0x42`, `[en, FF×6]` |
+| RIVER 2 / DELTA 2 / DELTA 3 1500 (D361/D365), not DELTA 2 Max | AC on/off **(advanced)** | V2 dst `0x05`, set `0x20`, id `0x42`, `[en, FF×6]` |
 | DELTA Pro | AC on/off **(advanced)** | V2 dst `0x04`, set `0x20`, id `0x42`, `[en, FF×6]` — not `0x05` |
+| DELTA 2 Max (R351/R354) | AC on/off **(advanced)** | V2 dst `0x04`, set `0x20`, id `0x42`, `[en, FF×6]` — not `0x05` |
 | RIVER 3 / DELTA 3 V3 rows | AC on/off **(advanced)** | Generic field 76 (bool) — not DELTA Pro 3 or D361/D365 |
 | DELTA Pro 3 | High-/low-voltage AC banks on/off **(advanced)** | Fields 15 / 16 (bool), independently — never generic field 76 |
 | V2, including DELTA 3 1500, except R511 | 12 V on/off | Dst `0x05`, set `0x20`, id `0x51`, `[en]` |
 | R511 only | 12 V on/off | Dst `0x07`, set `0x20`, id `0x51`, `[en]` |
-| V3 | 12 V on/off | Field 18 (bool) |
-| V2 / V3 | USB on/off | V2 dst `0x02`, set `0x20`, id `0x22`, `[en]`; V3 field 19 |
-| V2 / V3 | Max charge SOC | V2 dst `0x03`, set `0x20`, id `0x31`, `[percent]`; V3 field 33 |
-| V2 / V3 | Min discharge SOC | V2 dst `0x03`, set `0x20`, id `0x33`, `[percent]`; V3 field 34 |
-| V3 | Power off **(advanced)** | Field 3 (bool) |
+| V3 RIVER 3 / DELTA 3 / DELTA Pro 3 | 12 V on/off | Field 18 (bool) |
+| DELTA 2 family + DELTA 3 1500 (V2); DELTA 3 / DELTA Pro 3 (V3) | USB on/off | V2 dst `0x02`, set `0x20`, id `0x22`, `[en]`; V3 field 19 |
+| V2 / V3 except DELTA Pro Ultra | Max charge SOC | V2 dst `0x03`, set `0x20`, id `0x31`, `[percent]`; V3 field 33 |
+| V2 / V3 except DELTA Pro Ultra | Min discharge SOC | V2 dst `0x03`, set `0x20`, id `0x33`, `[percent]`; V3 field 34 |
+| V3 RIVER 3 / DELTA 3 | Power off **(advanced)** | Field 3 (bool) |
+
+DELTA Pro Ultra (Y711) uses its own messages: none of the generic V3 rows
+apply to it.
 
 For example, generic V3 AC on is `e0 04 01`; DELTA Pro 3 high- and low-bank
 on payloads are `78 01` and `80 01 01`. A worked end-to-end example, covering
