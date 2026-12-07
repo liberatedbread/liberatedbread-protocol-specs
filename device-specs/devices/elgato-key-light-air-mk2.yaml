@@ -186,7 +186,7 @@ device:
             verified: false
             description: >
               Use only the field layouts in protocol_details.wifi_onboarding.
-              Copy securityType from the selected scan entry rather than
+              Copy security_type from the selected scan entry rather than
               guessing it from the network name. The Wi-Fi scan entry's own
               trailing-CRC coverage is not asserted and is not needed to copy
               that field. No unrecovered onboarding fields are invented.
@@ -196,7 +196,7 @@ device:
               write_characteristic: "0d27fb95-f0d4-469d-afd3-605a6ebbdb13"
               read_characteristic: "0d27fb93-f0d4-469d-afd3-605a6ebbdb13"
             steps:
-              - action: "Connect to the advertised provisioning service, request MTU 512, read STATE and subscribe to STATE, WIFI_SCANNING_RESULTS and WIFI_IP_ADDRESS."
+              - action: "Connect to the advertised provisioning service, request MTU 512, read STATE and subscribe to STATE, the Wi-Fi scan results and the IP address characteristic."
                 actor: "client"
                 expect: "The initial state is recorded without assuming that it authorizes later certificate installation."
               - action: "Write 0x04 to STATE, then reassemble scan notifications in sequence and parse entries with the declared little-endian layout."
@@ -204,13 +204,13 @@ device:
                 request:
                   protocol: "ble_gatt"
                   service: "0d27fa90-f0d4-469d-afd3-605a6ebbdb13"
-                  action: "Write 0x04 to STATE (0d27fb93-f0d4-469d-afd3-605a6ebbdb13) and receive WIFI_SCANNING_RESULTS (0d27fb94-f0d4-469d-afd3-605a6ebbdb13)."
-                expect: "A complete scan list; each entry supplies SSID and the securityType to copy verbatim."
+                  action: "Write 0x04 to STATE (0d27fb93-f0d4-469d-afd3-605a6ebbdb13) and receive the Wi-Fi scan results (0d27fb94-f0d4-469d-afd3-605a6ebbdb13)."
+                expect: "A complete scan list; each entry supplies SSID and the security_type to copy verbatim."
                 timeout_seconds: 30
               - action: "Have the owner select a password-protected network and enter its passphrase."
                 actor: "user"
                 expect: "SSID and passphrase are available as UTF-8 bytes; their byte lengths, not character counts, go in the frame."
-              - action: "Write one WIFI_CREDENTIAL frame with length, selected securityType, SSID/password and CRC-16/KERMIT exactly as declared."
+              - action: "Write one credential frame with length, selected security_type, SSID/password and CRC-16/KERMIT exactly as declared."
                 actor: "client"
                 request:
                   protocol: "ble_gatt"
@@ -218,7 +218,7 @@ device:
                   action: "Write the credential frame to 0d27fb95-f0d4-469d-afd3-605a6ebbdb13."
                 expect: "STATE first reports credential receipt (6), then Wi-Fi connection (7); 101 or 102 is failure, not a reason to retry blindly."
                 timeout_seconds: 60
-              - action: "Read the current WIFI_IP_ADDRESS value or receive its notification and take the first four bytes as the IPv4 address in network order."
+              - action: "Read the current IP address characteristic value or receive its notification and take the first four bytes as the IPv4 address in network order."
                 actor: "client"
                 expect: "The light is on the LAN; verify its independent mDNS identity before any WSS connection."
           - type: "ble_provisioning"
@@ -456,14 +456,14 @@ protocol_details:
   wifi_onboarding:
     verification: "reported"
     state_values:
-      0: "UNINIT"
-      1: "INIT"
-      4: "WIFI_SCANNING (also the client write that starts scanning)"
-      5: "WIFI_SCAN_DONE"
-      6: "WIFI_CREDENTIAL_RECEIVED"
-      7: "WIFI_CONNECTED"
-      10: "CLOSE"
-      11: "INSTALLING_CERTIFICATES"
+      0: "not_initialized"
+      1: "initialized"
+      4: "scanning_networks (also the client write that starts scanning)"
+      5: "scan_complete"
+      6: "credentials_received"
+      7: "wifi_connected"
+      10: "provisioning_closed"
+      11: "installing_certificates"
       100: "scan error"
       101: "credential failure"
       102: "Wi-Fi connection failure"
@@ -476,18 +476,18 @@ protocol_details:
         - {offset: 6, length: 2, name: "channel", type: "uint16", endianness: "little"}
         - {offset: 8, length: 2, name: "rssi", type: "int16", endianness: "little", unit: "dBm"}
         - {offset: 10, length: 2, name: "band", type: "uint16", endianness: "little", description: "Copy/report the raw band code; no unverified enum is assigned."}
-        - {offset: 12, length: 2, name: "securityType", type: "uint16", endianness: "little", description: "Copy this value unchanged into WIFI_CREDENTIAL for the selected network."}
-        - {offset: 14, length: 2, name: "ssidLength", type: "uint16", endianness: "little", unit: "byte", description: "Number of following SSID bytes."}
-        - {offset: 16, length: "ssidLength", name: "ssid", type: "bytes", description: "UTF-8 SSID bytes; length is dynamic."}
-        - {offset: "16 + ssidLength", length: 2, name: "entryCrc", type: "uint16", endianness: "little", description: "Trailing scan-entry CRC. Its exact coverage is not asserted here; do not confuse it with the fully documented credential-frame CRC."}
-      validation: "Require every fixed field and the declared SSID/trailing bytes to fit before using an entry. Copy securityType from the owner-selected entry; never derive it from SSID text or assume every network uses one security code."
+        - {offset: 12, length: 2, name: "security_type", type: "uint16", endianness: "little", description: "Copy this value unchanged into the credential frame for the selected network."}
+        - {offset: 14, length: 2, name: "ssid_length", type: "uint16", endianness: "little", unit: "byte", description: "Number of following SSID bytes."}
+        - {offset: 16, length: "ssid_length", name: "ssid", type: "bytes", description: "UTF-8 SSID bytes; length is dynamic."}
+        - {offset: "16 + ssid_length", length: 2, name: "entry_crc", type: "uint16", endianness: "little", description: "Trailing scan-entry CRC. Its exact coverage is not asserted here; do not confuse it with the fully documented credential-frame CRC."}
+      validation: "Require every fixed field and the declared SSID/trailing bytes to fit before using an entry. Copy security_type from the owner-selected entry; never derive it from SSID text or assume every network uses one security code."
     credential_frame:
-      layout: "[totalLength u8][securityType u16 LE][ssidLength u16 LE][passwordLength u16 LE][ssid bytes][password bytes][crc16 u16 LE]"
-      length_rule: "totalLength counts every byte including totalLength itself and the final two CRC bytes. It must fit in one octet; reject an SSID/password combination whose complete frame exceeds 255 bytes rather than truncating."
-      encoding: "SSID and password are UTF-8 bytes. ssidLength and passwordLength count bytes, not Unicode characters."
-      crc: "CRC-16/KERMIT exactly as certificate_install.crc_algorithm, over bytes after totalLength and before the CRC field (securityType through the final password byte), written little-endian."
+      layout: "[total_length u8][security_type u16 LE][ssid_length u16 LE][password_length u16 LE][ssid bytes][password bytes][crc16 u16 LE]"
+      length_rule: "total_length counts every byte including total_length itself and the final two CRC bytes. It must fit in one octet; reject an SSID/password combination whose complete frame exceeds 255 bytes rather than truncating."
+      encoding: "SSID and password are UTF-8 bytes. ssid_length and password_length count bytes, not Unicode characters."
+      crc: "CRC-16/KERMIT exactly as certificate_install.crc_algorithm, over bytes after total_length and before the CRC field (security_type through the final password byte), written little-endian."
       pacing: "Write the complete frame once after requesting MTU 512. Wait for STATE 6 then 7; STATE 101 or 102 is a failure. Do not retry a credential write automatically after an ambiguous disconnect."
-    ip_address: "The first four bytes of WIFI_IP_ADDRESS are the IPv4 octets in network order. No other address family or suffix layout is claimed."
+    ip_address: "The first four bytes of the IP address characteristic are the IPv4 octets in network order. No other address family or suffix layout is claimed."
   certificate_install:
     verification: "reported"
     live_tls_acceptance: "unverified"
@@ -521,12 +521,12 @@ protocol_details:
     header:
       length_bytes: 12
       endianness: "little"
-      layout: "[type u32][fileSize u32][CRC16(file) u16][CRC16(first 10 header bytes) u16]"
+      layout: "[type u32][file_size u32][CRC16(file) u16][CRC16(first 10 header bytes) u16]"
       fields:
         - {offset: 0, length: 4, name: "type", type: "uint32", description: "ASCII CACR/SRVC/TLSK interpreted as a little-endian tag; use the declared magic values."}
-        - {offset: 4, length: 4, name: "fileSize", type: "uint32", unit: "byte", description: "Blob length only, excluding this 12-byte header."}
-        - {offset: 8, length: 2, name: "fileCrc", type: "uint16", description: "CRC-16/KERMIT over the exact blob bytes."}
-        - {offset: 10, length: 2, name: "headerCrc", type: "uint16", description: "CRC-16/KERMIT over header bytes 0 through 9, before this field exists."}
+        - {offset: 4, length: 4, name: "file_size", type: "uint32", unit: "byte", description: "Blob length only, excluding this 12-byte header."}
+        - {offset: 8, length: 2, name: "file_crc", type: "uint16", description: "CRC-16/KERMIT over the exact blob bytes."}
+        - {offset: 10, length: 2, name: "header_crc", type: "uint16", description: "CRC-16/KERMIT over header bytes 0 through 9, before this field exists."}
     crc_algorithm:
       name: "CRC-16/KERMIT"
       width_bits: 16
@@ -542,7 +542,7 @@ protocol_details:
     framing:
       stream: "12-byte header followed immediately by the exact file bytes; the header is part of the segmented stream."
       payload_chunk_bytes: 242
-      write_layout: "[len=n+2 u8][sequenceAndFinal u8][n payload bytes], where 1 <= n <= 242"
+      write_layout: "[len=n+2 u8][sequence_and_final_flag u8][n payload bytes], where 1 <= n <= 242"
       sequence: "Start at 0 and increment by one per write. Offset in header+file = (sequence & 0x7f) * 242. Set 0x80 only on the final write; do not set it earlier or on every write."
       length: "len counts the whole GATT value (len byte + sequence byte + payload), so a full chunk writes len=244 and a final 82-byte payload writes len=84."
       pacing: "Use writes with response and issue the next segment from the preceding GATT write completion callback. No 100 ms per-segment delay is part of the protocol."
