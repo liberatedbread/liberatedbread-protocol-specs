@@ -4209,6 +4209,7 @@ MUST_CARRY_SAFETY_ADVISORY = {
     "blisslights-sky-lite-2": "caution",
     "blisslights-sky-lite-evolve": "caution",
     "ecotech-mobius": "caution",
+    "hotwired-heated-gear": "warning",
     "laifen-wave-original": "caution",
     "laifen-wave-tb92": "caution",
     "openevse": "warning",
@@ -4903,6 +4904,7 @@ MUST_BE_ADVANCED = {
     ],
     "braun-silk-expert-pro5": ["start_patch_test"],
     "anova-precision-cooker": ["start_cooking"],
+    "hotwired-heated-gear": ["set_heat"],
 }
 
 
