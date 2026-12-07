@@ -417,3 +417,39 @@ def test_model_specific_official_manual_is_declared(spec):
     assert "Venus E 3.0" in manual["description"]
     assert "MST-BIE5-2500" in manual["description"]
     assert "verified 2026-11-29" in manual["description"]
+
+
+# Divisors transcribed from the two pinned public parsers, which agree:
+# jaapp/ha-marstek-ble@59ea1c3 marstek_device.py:318-329 and
+# rweijnen/marstek-venus-monitor@489b8c4 RuntimeInfo.ts (energy counters).
+# Monthly charge is /1000 but monthly discharge is /100 in both.
+SOURCE_ENERGY_DIVISORS = {
+    "daily_energy_charged": (14, 100),
+    "monthly_energy_charged": (18, 1000),
+    "daily_energy_discharged": (22, 100),
+    "monthly_energy_discharged": (26, 100),
+    "total_energy_charged": (41, 100),
+    "total_energy_discharged": (45, 100),
+}
+_FORMATS = {("int16", 2): "<h", ("uint16", 2): "<H", ("uint32", 4): "<I", ("uint8", 1): "<B"}
+
+
+def decode_runtime_fields(payload: bytes, fields: list[dict]) -> dict:
+    decoded = {}
+    for field in fields:
+        raw = struct.unpack_from(_FORMATS[(field["type"], field["length"])], payload, field["offset"])[0]
+        decoded[field["name"]] = raw * field.get("scale", 1)
+    return decoded
+
+
+def test_synthetic_extended_runtime_vector_exercises_scales(spec):
+    extended = spec["protocol_details"]["runtime_0x03"]["variants"]["long_extended"]
+    vector = extended["synthetic_vector"]
+    payload = bytes.fromhex(vector["payload_hex"])
+    assert len(payload) == 100
+    decoded = decode_runtime_fields(payload, extended["fields"])
+    for name, expected in vector["expected"].items():
+        assert decoded[name] == pytest.approx(expected), name
+    for name, (offset, divisor) in SOURCE_ENERGY_DIVISORS.items():
+        independent = struct.unpack_from("<I", payload, offset)[0] / divisor
+        assert decoded[name] == pytest.approx(independent), name

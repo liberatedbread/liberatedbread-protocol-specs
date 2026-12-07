@@ -231,8 +231,8 @@ as follows; `long_extended` also includes every `long_base` field.
 
 Extended offsets: signed i16 grid/solar watts at 0/2; raw work-mode byte at 4;
 u16 product code at 12; u32 daily charge at 14 ×0.01 kWh; monthly charge at 18
-×0.001 kWh; daily discharge at 22 ×0.01 kWh; monthly discharge at 26 ×0.001
-kWh; total charge/discharge at 41/45, each ×0.01 kWh; and u16 power rating at
+×0.001 kWh; daily discharge at 22 ×0.01 kWh; monthly discharge at 26 ×0.01
+kWh (not ×0.001 like monthly charge); total charge/discharge at 41/45, each ×0.01 kWh; and u16 power rating at
 74 W. Preserve unknown work/product codes rather than inventing an enum.
 
 Do not label runtime bytes `0x6d`/`0x6e` as BLE Lock or DoD. An older app
