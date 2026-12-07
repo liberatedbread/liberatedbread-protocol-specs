@@ -4902,6 +4902,7 @@ MUST_BE_ADVANCED = {
         "activate",
     ],
     "braun-silk-expert-pro5": ["start_patch_test"],
+    "anova-precision-cooker": ["start_cooking"],
 }
 
 
