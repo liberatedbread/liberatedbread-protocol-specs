@@ -412,8 +412,8 @@ def test_actual_manifest_metadata_has_no_version_or_a100_scope(spec):
     assert package["scope"].startswith("A200 application 1.26.11 only")
     assert package["manifest"]["version_field_present"] is False
     assert package["manifest"]["application"] == {
-        "bin_file": "ble_App_QardioArm.bin",
-        "dat_file": "ble_App_QardioArm.dat",
+        "bin_file": "the application image (.bin)",
+        "dat_file": "the init packet (.dat)",
     }
     assert package["application"]["firmware_revision"] == "1.26.11"
     assert package["application"]["softdevice_requirement"] == 168
@@ -448,3 +448,10 @@ def test_status_characteristic_is_not_assigned_a_waveform_format(spec):
     assert status["properties"] == ["notify"]
     assert "format" not in status
     assert "not infer ecg" in status["notes"].lower()
+
+
+def test_identification_does_not_claim_every_blood_pressure_cuff(spec):
+    identification = spec["device"]["identification"]
+    assert identification["local_names"] == ["QardioARM 2"]
+    assert "00001810-0000-1000-8000-00805f9b34fb" not in identification.get("service_uuids", [])
+
