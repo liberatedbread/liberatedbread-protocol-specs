@@ -72,15 +72,15 @@ an HCI/firmware question.
 
 The portable secret is the raw key **K**, not its text encoding:
 
-- **Legacy ChefSteps** stores `hex(K)` as `authKey` in the per-circulator JSON
-  record `ls.circulator.<circulator-address>`, normally in WebView DOM
-  localStorage with a cookie fallback. Its manifest omits `allowBackup`, so
+- **Legacy ChefSteps** stores `hex(K)` in the key field of the app's
+  per-circulator JSON record (one record per circulator address), normally in
+  WebView DOM localStorage with a cookie fallback. Its manifest omits `allowBackup`, so
   platform-default backup eligibility may apply; actual Android/OEM backup
   and restore are unverified. Legacy sign-out can remove the local circulator
   records, so export before sign-out or account cleanup.
-- **Breville+** stores standard `base64(K)` in `{secretKey,timestamp}` under
-  `CSJ:secretKey:<circulatorId>` in Android AsyncStorage's `RKStorage`
-  database. Its manifest sets `allowBackup=false`, so ordinary adb/cloud
+- **Breville+** stores standard `base64(K)` with a timestamp in the app's
+  per-circulator secret-key entry (one entry per circulator ID) in Android
+  AsyncStorage's `RKStorage` database. Its manifest sets `allowBackup=false`, so ordinary adb/cloud
   app-data backup is not a recovery path. Privileged owner extraction or an
   eligible account-backed get-key response is required; neither live service
   entitlement nor migrated-account results are guaranteed here.
