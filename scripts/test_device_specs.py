@@ -4192,6 +4192,7 @@ def test_health_devices_carry_a_safety_advisory(specs):
 # lasers, heaters, moving robots) without a device.safety_advisory. Pinned
 # with the minimum severity so a later edit cannot quietly drop the banner.
 MUST_CARRY_SAFETY_ADVISORY = {
+    "openevse": "warning",
     "quietcool-smart-attic-fan": "warning",
 }
 _SEVERITY_RANK = {"caution": 0, "warning": 1, "danger": 2}
@@ -4941,3 +4942,14 @@ RETIRED_BARE_PREFIXES = {"humsienk-bms": "hs", "pix-backpack": "pix"}
 def test_retired_bare_prefixes_stay_retired(specs, device_id):
     prefixes = [p.lower() for p in _identification_name_prefixes(specs[device_id])]
     assert RETIRED_BARE_PREFIXES[device_id] not in prefixes
+
+
+def test_openevse_write_topics_are_flagged_advanced(specs):
+    """`mqtt_topics` has no `advanced` field, so the two OpenEVSE write
+    topics that can start charging or set current carry the gate in their
+    description: a consumer rendering them must see it."""
+    topics = {t["topic"]: t for t in specs["openevse"].get("mqtt_topics") or []}
+    for topic in ("openevse-{id}/override/set", "openevse-{id}/rapi/in/{command}"):
+        description = topics[topic]["description"].lower()
+        assert "advanced" in description and "clamp current" in description, topic
+        assert "read back" in description, topic
