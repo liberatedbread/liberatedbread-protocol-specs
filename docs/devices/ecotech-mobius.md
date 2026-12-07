@@ -75,7 +75,11 @@ tank; factory-fresh tank commissioning is not recovered.
 
 1. Fully close the Mobius app and other BLE clients.
 2. Actively scan for the exact current EcoTech manufacturer payload. **Only
-   company ID `0x0202` automatically selects this spec.** The shared local name
+   company ID `0x0202` together with a payload starting with an accepted
+   little-endian model ID (`b300`, `b400`, `c300`, `c400`, `2a00`, `9500`)
+   automatically selects this spec.** `0x0202` is the Bluetooth SIG's
+   assignment to Rigado LLC, the BLE module vendor, not to EcoTech, so the
+   company ID alone would also claim unrelated Rigado-based products. The shared local name
    `MOBIUS` and service `01ff0100-ba5e-f4ee-5ca1-eb1e5e4b1ce0` are transport
    documentation, not identity signals, because other Mobius vendors use them.
    The same name/service with another or missing company ID must not select

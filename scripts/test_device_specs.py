@@ -3114,6 +3114,18 @@ def _has_ble_scan_name_matcher(spec: dict) -> bool:
     )
 
 
+def _has_ble_scan_manufacturer_prefix(spec: dict) -> bool:
+    """A company ID narrowed by a payload pattern, which the app matches as
+    its own axis. A bare company ID in discovery does not count: it names a
+    radio-module vendor as often as a product (EcoTech's 0x0202 is Rigado's)."""
+    methods = (spec["device"].get("discovery") or {}).get("methods") or []
+    return any(
+        method.get("type") == "ble_scan"
+        and ((method.get("ble") or {}).get("manufacturer_data") or {}).get("pattern")
+        for method in methods
+    )
+
+
 def test_every_ble_spec_can_be_matched_by_something(specs):
     """A BLE spec with no matcher in `device.identification` is undiscoverable.
 
@@ -3148,6 +3160,7 @@ def test_every_ble_spec_can_be_matched_by_something(specs):
         # plain prefix lists cannot express. A short, collision-prone name is
         # better stated as a regex there than as a bare prefix here.
         and not _has_ble_scan_name_matcher(spec)
+        and not _has_ble_scan_manufacturer_prefix(spec)
         # A spec may argue that no signal distinguishes this device from
         # anything else -- fardriver does, and does it well. That argument
         # belongs in `discovery.none`, where a checker can see it, not in a
@@ -4194,6 +4207,7 @@ def test_health_devices_carry_a_safety_advisory(specs):
 MUST_CARRY_SAFETY_ADVISORY = {
     "blisslights-sky-lite-2": "caution",
     "blisslights-sky-lite-evolve": "caution",
+    "ecotech-mobius": "caution",
     "openevse": "warning",
     "quietcool-smart-attic-fan": "warning",
 }
