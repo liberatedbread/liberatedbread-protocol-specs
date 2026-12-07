@@ -244,7 +244,7 @@ def test_cloud_dependency_export_and_recovery_boundaries(
     minimal = local_gateway["credentials"]["minimal_independent_client_export"]
     assert minimal["required"] == ["gateway_id", "account_uuid", "local_passkey"]
     stock = local_gateway["credentials"]["stock_app_restore"]
-    assert "complete com.devolo.homecontrol_preferences.xml" in stock["preserve"]
+    assert "complete default preferences file" in stock["preserve"]
     assert "Insufficient" in stock["pair_only_result"]
     cache_risks = " ".join(local_gateway["credentials"]["cache_loss_and_handling"])
     assert "logout" in cache_risks
