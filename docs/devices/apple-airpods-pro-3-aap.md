@@ -250,8 +250,41 @@ Deliberately deferred:
 - Adaptive Audio Noise `0x2E`, whose direction conflicts between sources;
 - Dynamic End of Charge `0x3B`, whose boolean semantics remain an assumption;
 - case-information requests and response fields;
-- firmware metadata/update/recovery;
+- firmware update/recovery as a supported control (see the observed A3122
+  relay below);
 - MagicPairing, private-key/IRK/ENC requests, and all key distribution;
 - identity-message parsing and every other settings write.
 
 The independent test is `scripts/test_airpods_pro_3_aap_spec.py`.
+
+## Observed A3122 firmware relay (research, not an exposed control)
+
+An independent [Calvados A3122 hardware run](https://github.com/labodj/calvados/blob/5914508/docs/a3122-case-relay.md)
+updated one AirPods Pro 3 charging case from running version `8.1.34.0`
+(`8B34`) to `9.1.47.0` (`9B47`) on CachyOS. Both earbuds were docked, the
+case was connected to USB-C power, and a paired primary earbud carried UARP
+messages to downstream endpoint `1` over the bonded Classic AAP connection.
+The host selected Apple's A3122 archive and checked it against the catalog
+digest before offering it. The A3064 earbud archive was a separate input.
+
+| Order observed in this run | UARP exchange |
+| --- | --- |
+| 1 | Identify endpoint `1` as the case using its running-version query (accessory-info tag `5`); offer the A3122 `9B47` SuperBinary. |
+| 2 | Serve the case's requested stock ranges. It requested the first `206` original bytes of the `ROSE` payload and later the remainder; do not substitute a synthetic header. |
+| 3 | After the verified `ROSE` response, read the case-originated dynamic `IM4M` asset. Its per-device challenge supplied the fields needed for an official Apple Rap signing request. |
+| 4 | Offer the returned Rap ticket as a dynamic UARP asset and serve the ranges requested by the case. The accessory reported staging of Rap and then the parent stock asset; the host acknowledged each processing notification (`0x09` → `0x0F`). |
+| 5 | In the **same downstream session**, send Apply Staged Assets (`0x0A`). The case replied with `0x0B`, status `0`, flags `1` (success). |
+| 6 | After the case restarted, make a **new read-only** accessory-info query. Tag `5` returned active version `9.1.47.0`, tag `6` returned `0.0.0.0`, and tag `8` returned error fields `0/0`. This readback, rather than the Apply response alone, establishes the installed version. |
+
+The ordering above is an observation of this A3122/9B47 session, not a rule
+for other releases or case models. Calvados tests both `IM4M`-before-`ROSE`
+and `IM4M`-after-`ROSE` handling offline; only the latter was observed on this
+case. No challenge body, nonce, ticket or device identifier is included.
+The case temporarily failed USB enumeration after Apply, then reappeared as
+the Charging Case HID device on another port of the same host; the cause of
+the first USB errors was not established.
+
+Firmware writes are **not** declared as a supported command in this AAP spec.
+Flashing can leave a case unusable, and a general recovery procedure has not
+been verified; this research note and its linked implementation are provided
+without a warranty of successful updates on other units.
