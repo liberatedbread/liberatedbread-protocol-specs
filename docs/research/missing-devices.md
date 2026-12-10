@@ -25,7 +25,10 @@ about 270 unvalidated write-ups in `research-notes/`, 69 target stubs in
     ALLPOWERS R600, RENPHO R-Q002 N, Remootio, Ozobot Evo, ThermoWorks BlueDOT,
     Sportstech F15/F31, Furbo (identify-only), Boosted, Lippert
     OneControl (incomplete) and InMotion; from *Graduate these research
-    notes*: QardioArm, Insteon Hub, Boosted Boards, Joule, Hestan Cue, and the
+    notes*: QardioArm, Insteon Hub, Boosted Boards, Joule, Hestan Cue,
+    [Neato Botvac](../devices/neato-botvac-d-series.md) (serial console via a bridge),
+    [HYDRAO shower heads](../devices/hydrao-smart-shower.md),
+    [Neurio W1-HEM](../devices/neurio-w1-hem.md), and the
     original [Nura Nuraphone](../devices/nura-nuraphone.md) Classic SPP profile.
     Newly documented outside those earlier lists: Blackmagic Bluetooth cinema
     cameras, Combustion Probe V1/V2+, Hunter NODE-BT (two-station core),
