@@ -45,6 +45,12 @@
       "security_mode": "none"
     },
     "protocol": "ble",
+    "safety_advisory": {
+      "acknowledge_required": true,
+      "detail": "set_heat is advanced: choose the level with the wearer, start low, and display the commanded level at all times. Do not use it on anyone who cannot feel or react to heat (reduced sensation, asleep, unconscious, a child). The device decides what happens when the BLE link drops, so a client must send Off or a bounded timeout itself on link loss and never re-apply the last level on reconnect without the wearer confirming. Off (level 0) must stay reachable in one tap. The vendor app turns on at full power (level 10); do not copy that default. This spec is not affiliated with HOTWIRED or Comoto, whose instructions govern. The free-form protocol_details safety block restates these client rules for readers; consumers read this advisory.",
+      "severity": "warning",
+      "summary": "This controls a heated garment worn against the body. Too high a level, or heat left on unattended, can burn skin."
+    },
     "setup": {
       "confidence": "medium",
       "credentials": {
@@ -127,7 +133,8 @@
     {
       "command_characteristic": "0000ffb1-0000-1000-8000-00805f9b34fb",
       "commands": {
-        "set_value": "set_heat"
+        "set_value": "set_heat",
+        "turn_off": "heat_off"
       },
       "fallback_characteristic": "0000fee2-0000-1000-8000-00805f9b34fb",
       "fallback_state_characteristic": "0000fee1-0000-1000-8000-00805f9b34fb",
@@ -268,31 +275,31 @@
     },
     "product_types": [
       {
+        "app_label": "the app's upper-body garment label",
         "description": "Jacket liner — single zone control",
-        "id": "jacket",
-        "resource": "R.string.top"
+        "id": "jacket"
       },
       {
+        "app_label": "the app's lower-body garment label",
         "description": "Pant liner — single zone control",
-        "id": "pants",
-        "resource": "R.string.bottom"
+        "id": "pants"
       },
       {
+        "app_label": "the app's heating-pad label",
         "description": "Heating pad — single zone control",
-        "id": "heating_pad",
-        "resource": "R.string.heat_pad"
+        "id": "heating_pad"
       },
       {
+        "app_label": "the app's left-hand and right-hand glove labels",
         "description": "Gloves — paired zone, always synced together. If the two modules drift to different levels, the app syncs the LOWER one UP to match the higher one (safety-relevant: re-sync never lowers heat without the user).\n",
-        "id": "gloves",
-        "resource": "R.string.left / R.string.right"
+        "id": "gloves"
       }
     ],
     "safety": {
       "link_loss_behavior": "device_controlled",
       "max_level": 10,
       "max_level_hex": "0x0A",
-      "notes": "The device firmware controls link-loss behavior — the app does not implement a keep-alive. A replacement client MUST implement its own fail-safe: - Loss of BLE link → command OFF or bounded timeout - Never auto-apply last level on reconnect without explicit user confirmation - \"Off\" must be reachable in one tap - Current commanded level must be displayed unambiguously at all times Stock-app behavior worth knowing: every ON toggle in the vendor app sends level 10 (full power) — the app's control screen calls control(\"01\", …, 10). A replacement client should pick its own default-on level deliberately rather than copying that.\n",
+      "notes": "The device firmware controls link-loss behavior — the app does not implement a keep-alive. A replacement client MUST implement its own fail-safe: - Loss of BLE link → command OFF or bounded timeout - Never auto-apply last level on reconnect without explicit user confirmation - \"Off\" must be reachable in one tap - Current commanded level must be displayed unambiguously at all times Stock-app behavior worth knowing: every ON toggle in the vendor app sends level 10 (full power) — the app's control screen sends status ON with level 10 on every toggle. A replacement client should pick its own default-on level deliberately rather than copying that.\n",
       "require_user_confirmation": true
     },
     "security": {
@@ -321,7 +328,23 @@
       "characteristics": [
         {
           "commands": {
+            "heat_off": {
+              "description": "Turn the heating element off (status 0, level 0). The stock app's OFF frame, AA00000000000055. Ordinary rather than advanced, so a wearer can always stop the heat in one tap; only set_heat, which can turn heat on or raise it, is advanced.\n",
+              "value": [
+                170,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                85
+              ],
+              "verification": "reported"
+            },
             "set_heat": {
+              "advanced": true,
+              "advanced_reason": "Turns on or raises a heating element worn against the body. A high level, or heat left on after the link drops, can burn skin. Confirm the level with the wearer, display it unambiguously, and keep Off reachable in one tap (heat_off is the ordinary command for it).",
               "description": "Set heat on/off and level. Frame is [0xAA][status][level][0x00 x4][0x55] — worked examples from the stock app: OFF = AA00000000000055, ON level 1 = AA01010000000055, ON level 5 = AA01050000000055, ON level 10 = AA010A0000000055. The device echoes the exact frame back on the notify characteristic as its acknowledgment; the stock app retransmits after 3 s if no matching echo arrives.\n",
               "parameters": {
                 "level": {

@@ -78,7 +78,7 @@
     "manufacturer": "OpenEVSE LLC (with OpenEnergyMonitor)",
     "manufacturer_status": "active",
     "name": "OpenEVSE / EmonEVSE Charging Station",
-    "notes": "OpenEVSE (and the EmonEVSE variant) is an open-source EV charging station: an ESP32 Wi-Fi gateway wraps a controller board that speaks the RAPI serial protocol. Everything is local and open — HTTP API + WebSocket + MQTT, with optional OCPP 1.6-J. No cloud is required.\nHTTP: the ESP32 serves a web UI and JSON API (/status, /config, /override). A WebSocket pushes live updates. Historically a RAPI passthrough existed at /r?rapi=<command> but it is deprecated in favour of the HTTP API.\nMQTT: base topic openevse-xxxx. Status subtopics /amp, /wh, /temp1..3, /pilot, /status published ~every 30 s; control via /override/set, /claim/set, /schedule/set, /limit/set, /divertmode/set, /restart; a RAPI bridge is at <base>/rapi/in/$SC 13 -> <base>/rapi/out/#. Announce: a retained message on openevse/announce/xxxx carries state, hostname and IP.\nRAPI (controller serial): commands are $cc pp..^xk\\r where ^xk is an 8-bit XOR checksum (legacy *ck additive also accepted); v3.0.0+ adds optional sequence ids :ss; responses are $OK.../$NK.... Key commands: GS state/elapsed, GE settings+flags, GG charging current (mA)+voltage (mV), GC capacity range, SC set current, SL service level, GU energy Ws+Wh, GH/SH kWh limit, FS sleep/pause, FE enable/resume.\nSAFETY: this controls mains EV charging current. Treat current-setting and active-state enable commands as advanced; the disabled-state force-stop stays ordinary. Every override write requires readback, and requested current must be clamped to the installation and device limits.\n",
+    "notes": "OpenEVSE (and the EmonEVSE variant) is an open-source EV charging station: an ESP32 Wi-Fi gateway wraps a controller board that speaks the RAPI serial protocol. Everything is local and open — HTTP API + WebSocket + MQTT, with optional OCPP 1.6-J. No cloud is required.\nHTTP: the ESP32 serves a web UI and JSON API (/status, /config, /override). A WebSocket pushes live updates. Historically a RAPI passthrough existed at /r?rapi=<command> but it is deprecated in favour of the HTTP API.\nMQTT: base topic openevse-xxxx. Status subtopics /amp, /wh, /temp1..3, /pilot, /status published ~every 30 s; control via /override/set, /claim/set, /schedule/set, /limit/set, /divertmode/set, /restart; a RAPI bridge is at <base>/rapi/in/$SC 13 -> <base>/rapi/out/#. Announce: a retained message on openevse/announce/xxxx carries state, hostname and IP.\nRAPI (controller serial): commands are $cc pp..^xk\\r where ^xk is an 8-bit XOR checksum (legacy *ck additive also accepted); v3.0.0+ adds optional sequence ids :ss; responses are $OK.../$NK.... Key commands: GS state/elapsed, GE settings+flags, GG charging current (mA)+voltage (mV), GC capacity range, SC set current, SL service level, GU energy Ws+Wh, GH/SH kWh limit, FS sleep/pause, FE enable/resume.\n",
     "openness": {
       "license": "GPL-3.0",
       "notes": "Firmware, hardware and API docs are all public. Upstream is authoritative; this file normalises the published surface into the registry shape.\n",
@@ -124,6 +124,13 @@
       }
     },
     "protocol": "wifi",
+    "safety_advisory": {
+      "acknowledge_required": true,
+      "advisory_url": "https://www.manualslib.com/manual/1990323/Openevse-Emonevse-Series.html",
+      "detail": "Current-setting and active-state enable commands (HTTP override, MQTT override/set and the RAPI bridge alike) are advanced. Clamp any requested current to the lower of the installation's circuit rating and the station's configured limits before sending it, and read the result back through GET /override or GET /status after every write; an accepted request is not proof of the charger's state. The override state `disabled` is the documented force-stop and stays an ordinary, always-available command. Installation, wiring and breaker sizing are governed by the OpenEVSE / EmonEVSE manual and local electrical code, not by this spec.",
+      "severity": "warning",
+      "summary": "This controls mains EV charging current. A current or enable write can start charging and set how much current flows into the vehicle."
+    },
     "setup": {
       "confidence": "low",
       "credentials": {
@@ -295,7 +302,7 @@
       "topic": "openevse-{id}/status"
     },
     {
-      "description": "Set a manual override (JSON payload: state, charge_current).",
+      "description": "Set a manual override (JSON payload: state, charge_current). Write topic: treat as advanced; clamp current to installation and device limits; read back via GET /override or /status. state disabled is the ordinary force-stop.",
       "direction": "subscribe",
       "name": "Set override",
       "payload_format": {
@@ -304,7 +311,7 @@
       "topic": "openevse-{id}/override/set"
     },
     {
-      "description": "Send a RAPI command (e.g. $SC 13 to set 13 A); replies on openevse-{id}/rapi/out/#.",
+      "description": "Send a RAPI command (e.g. $SC 13 to set 13 A); replies on openevse-{id}/rapi/out/#. Write topic: treat as advanced; clamp current to installation and device limits; read back the result.",
       "direction": "subscribe",
       "name": "RAPI bridge (in)",
       "payload_format": {
