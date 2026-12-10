@@ -1,0 +1,1402 @@
+{
+  "device": {
+    "aliases": [
+      "Crownstone",
+      "Crownstone Plug",
+      "Crownstone Plug One",
+      "Crownstone Built-in",
+      "Crownstone Built-in One",
+      "Crownstone USB dongle"
+    ],
+    "category": "switch",
+    "companion_apps": [
+      {
+        "name": "Crownstone",
+        "notes": "Consumer app; removed from Google Play in 2024 (Home Assistant 2026.12 release notes). It created spheres, generated the per-sphere keys and synced them to the Crownstone cloud. Package id not recorded here.\n",
+        "platform": "android",
+        "role": "primary"
+      }
+    ],
+    "discovery": {
+      "identity": {
+        "display": "local_name",
+        "notes": "The connectable address is the unit's static address. Inside a sphere, the decrypted state also carries a one-byte Crownstone id, unique only within that sphere.\n",
+        "stable_keys": [
+          "address"
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "service_uuids": [
+              "0000c001-0000-1000-8000-00805f9b34fb"
+            ]
+          },
+          "notes": "Match service data under 0xc001 with length 18 and first byte 6 or 7, then read protocol_details.advertisement. Byte 0 = 6 means setup mode (factory fresh or reset, plaintext state); 7 means set up (state ECB-encrypted with the sphere's service-data key). Never send a write as a side effect of the scan.\n",
+          "type": "ble_scan"
+        }
+      ],
+      "static_ip_required": false
+    },
+    "identification": {
+      "notes": "The connectable advertisement carries a service-data AD (type 0x16) under 16-bit UUID 0xc001 (older firmware used 0xc002/0xc003, deprecated). As with BTHome's 0xfcd2 this is a service-DATA UUID, not an entry in the advertised service-UUID list, so a scanner must look in service data. 0xc001 is a vendor-chosen value outside the SIG member-UUID range, so require the payload shape too: 18 bytes, byte 0 = 6 (setup mode) or 7 (normal mode), byte 1 a device type 0..7. A second, non-connectable iBeacon advertisement (Apple company id 0x004c) is sent from an address whose FIRST octet is one less than the connectable address; it carries the owner's sphere iBeacon UUID and identifies the sphere, not the product. Crownstone's own SIG company id (910, 0x038e) is not used in the stones' advertisements. The local name is a short, configurable string (the firmware default varies by build) and is not a matcher.\n",
+      "service_uuids": [
+        "0000c001-0000-1000-8000-00805f9b34fb"
+      ]
+    },
+    "integration": "identify_only",
+    "manufacturer": "Crownstone B.V.",
+    "manufacturer_status": "shutdown",
+    "name": "Crownstone smart plugs and built-in switches (bluenet protocol v5)",
+    "notes": "SCOPE: Crownstone mains plugs and built-in modules running bluenet firmware that speaks connection protocol 5 (session data byte 0 = 5) and service data v3 (first service-data byte 6 or 7). Older protocol versions exist in the bluenet history and are not covered.\nSTATUS: Home Assistant 2026.12 (released 2026-12-02) removed its Crownstone integration, stating that the Crownstone cloud service it depended on has shut down; its release notes also say the Android app left Google Play in 2024. The devices themselves need no cloud: every command below is local BLE. What the cloud took with it is the KEYS. Each sphere has its own set of 16-byte AES keys, generated at setup and previously retrievable from the cloud; without them a Crownstone in normal mode will not accept a command or reveal its advertised state.\nKEY SITUATION AFTER THE SHUTDOWN: an owner who still has the sphere keys (an earlier export through the cloud REST API, e.g. the open-source cloud library's per-user keys call, or a phone that still holds them) keeps full local control. An owner without them has one path: the recovery characteristic, which factory-resets a Crownstone without any key but only within 60 seconds of power-on and only at close range. After that the unit is in setup mode and the owner provisions it with keys they generate themselves (setup is a single local command; no cloud step exists in it). That is the liberation path, and it is also why anyone with physical access to the supply can take a unit over.\nINTEGRATION: identify_only. Every read and write after the session-data read is wrapped in an AES-128-CTR envelope keyed by a per-sphere, per-access-level key and a per-connection nonce; a fixed GATT write cannot produce it. The commands below are the PLAINTEXT control packets a dedicated client encrypts. Earning `supported` needs a consumer that implements protocol_details.session and stores owner keys.\n",
+    "openness": {
+      "license": "LGPL-3.0-or-later OR Apache-2.0 OR MIT",
+      "notes": "Crownstone published its firmware and protocol for third-party use; this spec summarises it and upstream is authoritative. Nothing was reverse engineered. The one fact settled from source rather than prose is the switch-state bit order (relay is the MOST significant bit, 0x80), which the firmware's bitfield and the Python library agree on.\n",
+      "reverse_engineered": false,
+      "source_code": "https://github.com/crownstone/bluenet",
+      "status": "open_by_design",
+      "upstream_docs": [
+        {
+          "covers": "Setup and normal mode, session data, AES-CTR envelope, GATT services, control/result packets, command and state type numbers, recovery.",
+          "kind": "protocol_writeup",
+          "title": "bluenet protocol v5.1 (pinned commit)",
+          "url": "https://github.com/crownstone/bluenet/blob/b4161ec3d2566ec6c4d07ad14e285dc026fd8c26/docs/protocol/PROTOCOL.md"
+        },
+        {
+          "covers": "Setup-mode and normal-mode advertisement service data, ECB-encrypted state packet, flag and error bitmasks, device types.",
+          "kind": "protocol_writeup",
+          "title": "bluenet service data v3 (pinned commit)",
+          "url": "https://github.com/crownstone/bluenet/blob/b4161ec3d2566ec6c4d07ad14e285dc026fd8c26/docs/protocol/SERVICE_DATA.md"
+        }
+      ]
+    },
+    "pairing": {
+      "bonding": "none",
+      "confidence": "medium",
+      "enter_pairing_mode": {
+        "notes": "No BLE pairing or bonding. Authorisation is possession of a sphere key at the right access level.",
+        "required": false
+      },
+      "exclusivity": {
+        "recovery": "No OS bond is ever created, so there is nothing to forget. If a connect stalls, close the other client; each connection gets fresh session data.",
+        "single_bond": false,
+        "single_connection": "unknown"
+      },
+      "notes": "Access levels: admin (0), member (1), basic (2), setup (100). Each command lists the levels it accepts; switching is open to all three, reading power and energy needs member or admin, reset and DFU need admin.\n",
+      "required": false,
+      "security_mode": "app_layer",
+      "unpair": {
+        "notes": "Removing one phone's access requires rotating the sphere's keys, which means resetting and re-setting up every unit.",
+        "requires_factory_reset": true,
+        "supported": false
+      }
+    },
+    "protocol": "ble",
+    "safety_advisory": {
+      "acknowledge_required": true,
+      "detail": "Only switch loads you can see and that are safe to start unattended (not heaters, irons, power tools or anything left in a hazardous state). The built-in variants are wired to mains behind a wall plate: installing or removing one is electrical work for a qualified person, and the recovery procedure's power-cycle must be done at a breaker or plug, never by touching the module. Dimming an inductive or non-dimmable load can damage it and the dimmer; the firmware has a soft fuse and over-temperature cut-out, but do not rely on them. Do not raise the current/temperature thresholds or edit the power-measurement calibration states. This project is unaffiliated with Crownstone and has not driven the hardware.\n",
+      "severity": "warning",
+      "summary": "Crownstones switch and dim mains-voltage loads; a command can energise whatever is plugged in or wired to them."
+    },
+    "setup": {
+      "confidence": "medium",
+      "credentials": {
+        "issued_to_client": [
+          "The same sphere keys; whoever ran setup generated them. A client normally holds one access level's key.",
+          "Per connection: a 5-byte session nonce and 4-byte validation key from session data"
+        ],
+        "notes": "Keys are bearer secrets for every unit in the sphere. Nothing here is a real key. The setup session key is sent in the clear over the setup service; setup relies on low transmit power, not on cryptography, for its confidentiality.\n",
+        "stored_on_device": [
+          "Admin, member, basic, service-data and localization keys (16 bytes each, shared by the sphere)",
+          "Mesh device, mesh application and mesh network keys",
+          "Sphere id, stone id, iBeacon UUID/major/minor"
+        ],
+        "wifi_passphrase_protection": "not_applicable"
+      },
+      "factory_reset": {
+        "applicable": true,
+        "confidence": "medium",
+        "description": "Two routes. With the admin key: control command type 1 with payload 0xdeadbeef. Without any key: the recovery characteristic, which only answers in a 60-second window after power-on and is the way back for an owner whose keys died with the cloud.\n",
+        "effect": "Clears the sphere keys, ids, iBeacon settings, behaviours, mesh storage and microapps, then reboots into setup mode (service-data byte 0 = 6). Firmware is not changed.\n",
+        "procedures": [
+          {
+            "basis": "bluenet PROTOCOL.md recovery section and firmware factory-reset logic at commit b4161ec3 (60000 ms window constant); vendor Python BLE library recovery routine. Not executed here.",
+            "name": "Keyless recovery within 60 s of power-on",
+            "power_state": "booting",
+            "steps": [
+              {
+                "action": "Remove and restore mains to the unit: unplug and replug a Plug; switch a Built-in's circuit off and on at the breaker. Do not touch a built-in module.",
+                "actor": "user"
+              },
+              {
+                "action": "Within 60 s, connect (no session needed) and write the four bytes ef be ad de (0xdeadbeef little-endian) to 24f00009-7d10-4805-bfc1-7663a01c3bff.",
+                "actor": "client",
+                "expect": "Reading the characteristic returns uint32 1. The unit then disconnects and drops to low transmit power."
+              },
+              {
+                "action": "Move very close, reconnect, and write ef be ad de to 24f00009-7d10-4805-bfc1-7663a01c3bff again, still inside the window.",
+                "actor": "client",
+                "expect": "Read returns 1; the unit reboots about 2 s later and advertises setup-mode service data."
+              }
+            ],
+            "troubleshooting": [
+              {
+                "causes": [
+                  "The 60 s window since power-on has passed, or the code was written big-endian. Power-cycle and retry faster."
+                ],
+                "symptom": "Read returns 0 after the write."
+              }
+            ],
+            "verified": false
+          },
+          {
+            "basis": "bluenet PROTOCOL.md command type 1; vendor Python BLE library. Not executed here.",
+            "name": "Factory reset command with the admin key",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Open an admin-level session and write control packet 05 01 00 04 00 ef be ad de (factory_reset below).",
+                "actor": "client",
+                "expect": "Result SUCCESS; the unit reboots into setup mode."
+              }
+            ],
+            "verified": false
+          }
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "pairing_required": false,
+            "read_characteristic": "24f1000d-7d10-4805-bfc1-7663a01c3bff",
+            "service_uuid": "24f10000-7d10-4805-bfc1-7663a01c3bff",
+            "write_characteristic": "24f1000c-7d10-4805-bfc1-7663a01c3bff"
+          },
+          "description": "For a Crownstone advertising setup-mode service data (byte 0 = 6): factory fresh, factory reset by an owner, or recovered with the power-on recovery procedure. The client generates and keeps the keys.\n",
+          "name": "Local setup with owner-generated sphere keys",
+          "role": "primary",
+          "steps": [
+            {
+              "action": "Generate and store, before touching the device: admin, member, basic, service-data, localization, mesh-application and mesh-network keys (16 random bytes each, shared by the whole sphere), a per-stone mesh device key, a sphere id (1 byte), a stone id unique in the sphere (1 byte), an iBeacon UUID and a per-stone major/minor.",
+              "actor": "client",
+              "expect": "A key backup exists outside the client. Losing it later means another recovery reset."
+            },
+            {
+              "action": "Bring the phone within roughly a metre: setup mode advertises at low transmit power so an eavesdropper must be close.",
+              "actor": "user"
+            },
+            {
+              "action": "Connect and read the 16-byte setup session key from 24f10003-7d10-4805-bfc1-7663a01c3bff. Then read session data from 24f1000f-7d10-4805-bfc1-7663a01c3bff: 10 plaintext bytes, no decryption. Only if that characteristic is absent, read the deprecated 24f1000e-7d10-4805-bfc1-7663a01c3bff instead: a 16-byte block, AES-128-ECB-encrypted with the setup session key (protocol_details.session).",
+              "actor": "client",
+              "expect": "From 24f1000f: byte 0 is protocol 5, then the 5-byte session nonce and the 4-byte validation key. From 24f1000e: the decrypted block starts with validation 0xcafebabe (u32le), then protocol 5, nonce and validation key."
+            },
+            {
+              "action": "Subscribe to the setup result characteristic and write the encrypted setup control packet (command type 0, layout in protocol_details.setup_packet) at access level 100 (setup).",
+              "actor": "client",
+              "expect": "Result WAIT_FOR_SUCCESS (1), then SUCCESS (0); the unit disconnects and reboots."
+            },
+            {
+              "action": "Rescan and confirm the unit now advertises service-data byte 0 = 7 and that its state decrypts with the new service-data key.",
+              "actor": "client",
+              "expect": "Decrypted byte 15 is 0xfa and the stone id equals the one written."
+            }
+          ],
+          "troubleshooting": [
+            {
+              "causes": [
+                "The plaintext 24f1000f-7d10-4805-bfc1-7663a01c3bff value was decrypted: it is 10 plain bytes starting with protocol 5 and must not be decrypted or checked for 0xcafebabe.",
+                "The deprecated 24f1000e-7d10-4805-bfc1-7663a01c3bff block was used without decrypting it: it is 16 bytes, AES-128-ECB with the setup session key, and only it starts with 0xcafebabe once decrypted.",
+                "The read used a normal-mode session characteristic (24f0000f / 24f0000e) instead of the setup-mode one."
+              ],
+              "symptom": "Setup session data has an unexpected protocol byte or fails validation."
+            },
+            {
+              "causes": [
+                "Setup mode transmits at low power; move closer. Control type 31 (increase TX) exists for setup mode."
+              ],
+              "symptom": "Connection drops or the setup write is never answered."
+            }
+          ],
+          "type": "ble_provisioning",
+          "verified": false
+        },
+        {
+          "cloud": {
+            "local_alternative": "Local setup with owner-generated sphere keys, above."
+          },
+          "description": "The original flow: the vendor app created a sphere, generated keys, ran the same local setup command and stored the keys in the Crownstone cloud. The cloud has shut down and the Android app is gone from Google Play; not usable for new setups.\n",
+          "name": "Crownstone app and cloud setup",
+          "role": "historical",
+          "steps": [
+            {
+              "action": "Historical only: sign in to the Crownstone app, add the unit to a sphere, and let the app perform setup.",
+              "actor": "user"
+            }
+          ],
+          "type": "cloud_account",
+          "verified": false
+        }
+      ],
+      "notes": "Setup is a single encrypted control command written in setup mode; it installs the sphere keys, ids and iBeacon parameters and reboots the unit into normal mode. The protocol needs no cloud: the vendor app generated the keys and uploaded them, but any client may generate its own. Medium confidence: vendor documentation and vendor library agree, but this project did not run it.\n",
+      "rejoin": {
+        "in_place_supported": true,
+        "notes": "BLE only, so there is no network to rejoin. A new phone or client just needs the sphere keys. Moving a unit to a different sphere (new keys) means a factory reset and a fresh setup.\n",
+        "requires_factory_reset": false,
+        "steps": [
+          {
+            "action": "Copy the sphere keys to the new client; nothing on the Crownstone changes.",
+            "actor": "user"
+          }
+        ]
+      },
+      "required": true
+    },
+    "testing": {
+      "notes": "No Crownstone was scanned, connected, set up, switched or reset by this project. Wire facts come from the vendor's published bluenet protocol documents at commit b4161ec3 (2023-08-10), cross-checked against the bluenet firmware source at that commit and the vendor's Python core/BLE libraries (core c008db4d, ble d77defdf, both 2022-11-23). All keys, nonces and frames in protocol_details.test_vectors are synthetic and are independently rebuilt by scripts/test_crownstone_ble_spec.py.\n",
+      "status": "untested"
+    },
+    "transport": "ble-gatt",
+    "type": "smart-plug-and-builtin-switch",
+    "variants": [
+      {
+        "model": "Crownstone Plug (device type 1)",
+        "notes": "Plug-in adapter with relay and IGBT dimmer."
+      },
+      {
+        "model": "Crownstone Built-in (device type 3)",
+        "notes": "Module wired behind a wall switch or in a ceiling box."
+      },
+      {
+        "model": "Crownstone Built-in One (device type 5)"
+      },
+      {
+        "model": "Crownstone Plug One (device type 6)"
+      },
+      {
+        "model": "Crownstone USB dongle (device type 4) and hub (device type 7)",
+        "notes": "No load switching; share the same session protocol. Guidestone (type 2) is a beacon without a switch."
+      }
+    ]
+  },
+  "evidence": {
+    "artifacts": [
+      {
+        "artifact": "crownstone/bluenet at b4161ec3d2566ec6c4d07ad14e285dc026fd8c26 (docs/protocol)",
+        "description": "Vendor-published protocol documents; triple-licensed LGPL-3.0+/Apache-2.0/MIT.",
+        "type": "public_document",
+        "url": "https://github.com/crownstone/bluenet/tree/b4161ec3d2566ec6c4d07ad14e285dc026fd8c26/docs/protocol"
+      },
+      {
+        "artifact": "crownstone/crownstone-lib-python-core c008db4da6ab9e1128303f65b43a0fe027f85291",
+        "description": "Vendor Python core library.",
+        "type": "public_implementation",
+        "url": "https://github.com/crownstone/crownstone-lib-python-core/tree/c008db4da6ab9e1128303f65b43a0fe027f85291"
+      },
+      {
+        "artifact": "crownstone/crownstone-lib-python-ble d77defdf5e234a99039cfdcdc1fa9b9820afcd28",
+        "description": "Vendor Python BLE library.",
+        "type": "public_implementation",
+        "url": "https://github.com/crownstone/crownstone-lib-python-ble/tree/d77defdf5e234a99039cfdcdc1fa9b9820afcd28"
+      }
+    ],
+    "open_questions": "Whether retail firmware still exposes 24f0000f or only the deprecated 24f0000e session data; whether recovery is ever disabled on shipped units; the DFU bootloader and signing key on retail units; the default advertised name on shipped firmware; whether the iOS app still exists and lets an owner see the sphere keys.\n",
+    "public_documentation": "crownstone/bluenet docs/protocol PROTOCOL.md (v5.1) and SERVICE_DATA.md (v3.0.0) at b4161ec3d2566ec6c4d07ad14e285dc026fd8c26 supplied the protocol; the same commit's firmware source settled the switch-state bitfield, the plaintext session-data layout and the 60 s recovery window.\n",
+    "public_implementation": "crownstone-lib-python-core c008db4da6ab9e1128303f65b43a0fe027f85291 (envelope, IV construction, service-data parsing, control packets) and crownstone-lib-python-ble d77defdf5e234a99039cfdcdc1fa9b9820afcd28 (session read, setup, recovery) agree with the documents. crownstone-lib-python-cloud 77e6e186a4cdd6ba3ce0b8af6ae5183d835fc63d shows the historical key-download call.\n",
+    "shutdown_source": "Home Assistant 2026.12 release notes (2026-12-02), \"Farewell\" section: the Crownstone integration was removed because the Crownstone cloud service has shut down; the Android app was removed from Google Play in 2024. No vendor statement with an exact shutdown date was found.\n"
+  },
+  "features": [
+    {
+      "dfu": {
+        "dfu_mode": {
+          "notes": "The vendor Python library looks for service 00001530-1212-efde-1523-785feabcd123 in DFU advertisements. Address offset and name in DFU mode are not established."
+        },
+        "enter": {
+          "command": "goto_dfu",
+          "how": "command",
+          "notes": "goto_dfu (control command 11, admin) on the Crownstone service."
+        },
+        "image": {
+          "notes": "bluenet ships a Nordic SDK 15.3 secure-bootloader build and an alternative mesh bootloader; which one a retail unit carries, its signing key and the image source after the shutdown are not established here.",
+          "signing": "unknown",
+          "source": "unknown"
+        },
+        "mechanisms": [
+          "nordic_legacy_dfu"
+        ],
+        "notes": "Do not attempt without a matching signed image; this spec does not document the transfer.",
+        "recovery": {
+          "interrupted": "unknown"
+        },
+        "transport": [
+          "ble"
+        ],
+        "verification": "reported"
+      },
+      "type": "firmware_update"
+    }
+  ],
+  "helpful_urls": [
+    {
+      "description": "Authoritative vendor document for sessions, encryption, GATT services, commands, state types and recovery.",
+      "kind": "protocol_writeup",
+      "title": "bluenet protocol v5.1 (pinned)",
+      "url": "https://github.com/crownstone/bluenet/blob/b4161ec3d2566ec6c4d07ad14e285dc026fd8c26/docs/protocol/PROTOCOL.md"
+    },
+    {
+      "description": "Advertisement service-data layouts for setup and normal mode.",
+      "kind": "protocol_writeup",
+      "title": "bluenet service data v3 (pinned)",
+      "url": "https://github.com/crownstone/bluenet/blob/b4161ec3d2566ec6c4d07ad14e285dc026fd8c26/docs/protocol/SERVICE_DATA.md"
+    },
+    {
+      "description": "Vendor Python BLE client: session handling, switching, setup and the keyless recovery routine.",
+      "kind": "implementation",
+      "title": "crownstone-lib-python-ble",
+      "url": "https://github.com/crownstone/crownstone-lib-python-ble/tree/d77defdf5e234a99039cfdcdc1fa9b9820afcd28"
+    },
+    {
+      "description": "Packet builders, encryption handler and service-data parsers used by the BLE library.",
+      "kind": "implementation",
+      "title": "crownstone-lib-python-core",
+      "url": "https://github.com/crownstone/crownstone-lib-python-core/tree/c008db4da6ab9e1128303f65b43a0fe027f85291"
+    },
+    {
+      "description": "Records the Crownstone integration's removal because the Crownstone cloud shut down, and the 2024 Google Play removal.",
+      "kind": "other",
+      "title": "Home Assistant 2026.12 release notes",
+      "url": "https://www.home-assistant.io/blog/2026/12/02/release-202612/"
+    }
+  ],
+  "initialization": [
+    {
+      "description": "Connect. Read session data from 24f0000f-7d10-4805-bfc1-7663a01c3bff (plaintext, 10 bytes: protocol, 5-byte session nonce, 4-byte validation key). Require protocol 5."
+    },
+    {
+      "characteristic": "24f0000d-7d10-4805-bfc1-7663a01c3bff",
+      "notes": "Result notifications arrive as multipart chunks (protocol_details.session.multipart); reassemble, then decrypt the encrypted envelope.",
+      "subscribe": true
+    },
+    {
+      "description": "From here every write to 24f0000c-7d10-4805-bfc1-7663a01c3bff and every result is an encrypted envelope; send one command and wait for its result before the next."
+    }
+  ],
+  "local_access": {
+    "covers": [
+      "Advertisement identification, setup vs normal mode, and decrypting advertised state, power and energy with the service-data key",
+      "Session data, AES-128-CTR envelope, control/result packets",
+      "Switch, dim, toggle, lock, allow-dimming, set time, error reset",
+      "Power, energy, temperature and switch-state reads",
+      "Local setup with self-generated keys, factory reset and keyless recovery"
+    ],
+    "not_covered": [
+      "Connectionless broadcast commands and mesh relaying",
+      "Behaviours, presence, microapps and firmware transfer"
+    ],
+    "notes": "The Crownstone USB dongle exposes the mesh over UART; not covered here.",
+    "status": "native",
+    "summary": "Every control and measurement is local BLE with the owner's sphere keys; no cloud or bridge is needed, and a keyless owner can recover the unit with a power-on reset and set it up with their own keys."
+  },
+  "protocol_details": {
+    "advertisement": {
+      "deprecated_service_data_uuids": [
+        "0000c002-0000-1000-8000-00805f9b34fb",
+        "0000c003-0000-1000-8000-00805f9b34fb"
+      ],
+      "error_bitmask": {
+        "0": "over-current",
+        "1": "dimmer over-current",
+        "2": "chip over-temperature",
+        "3": "dimmer over-temperature",
+        "4": "dimmer failed on",
+        "5": "dimmer failed off"
+      },
+      "flags_bitmask": {
+        "0": "dimmer ready",
+        "1": "dimming allowed",
+        "2": "error present",
+        "3": "switch locked",
+        "4": "time set",
+        "5": "switchcraft enabled",
+        "6": "tap-to-toggle enabled",
+        "7": "behaviour overridden"
+      },
+      "header": [
+        {
+          "name": "service_data_type",
+          "offset": 0,
+          "type": "uint8",
+          "values": {
+            "6": "setup mode, plaintext",
+            "7": "normal mode, encrypted"
+          }
+        },
+        {
+          "name": "device_type",
+          "offset": 1,
+          "type": "uint8",
+          "values": {
+            "0": "unknown",
+            "1": "plug",
+            "2": "guidestone",
+            "3": "built-in",
+            "4": "USB dongle",
+            "5": "built-in one",
+            "6": "plug one",
+            "7": "hub"
+          }
+        }
+      ],
+      "ibeacon_address": "Connectable address with its first (most significant) octet decremented by one, wrapping within that octet",
+      "length": 18,
+      "normal_mode": {
+        "apparent_power": "real_power / power_factor (VA); avoid dividing by a near-zero power factor",
+        "data_types": {
+          "0": "state",
+          "1": "error",
+          "2": "external state (another stone)",
+          "3": "external error",
+          "4": "alternative state",
+          "5": "hub state",
+          "6": "microapp data"
+        },
+        "decrypt_check": "Decrypted byte 15 (last) must be 0xfa for data types 0..6, and the stone id should stay constant while the ciphertext changes",
+        "encryption": "AES-128-ECB of bytes 2..17 (one block) with the sphere's service-data key; bytes 0..1 stay plaintext",
+        "external_state": "Same as state through partial_timestamp, but byte 1 is another stone's id and byte 14 is the int8 RSSI to it (0 = unknown)",
+        "state_packet_offsets_within_decrypted_block": [
+          {
+            "name": "data_type",
+            "offset": 0,
+            "type": "uint8",
+            "value": 0
+          },
+          {
+            "name": "stone_id",
+            "offset": 1,
+            "type": "uint8"
+          },
+          {
+            "name": "switch_state",
+            "offset": 2,
+            "type": "uint8"
+          },
+          {
+            "name": "flags",
+            "offset": 3,
+            "type": "uint8"
+          },
+          {
+            "name": "chip_temperature",
+            "offset": 4,
+            "type": "int8",
+            "unit": "C"
+          },
+          {
+            "name": "power_factor",
+            "offset": 5,
+            "scale": "1/127",
+            "type": "int8"
+          },
+          {
+            "name": "real_power",
+            "offset": 6,
+            "scale": "1/8",
+            "type": "int16",
+            "unit": "W"
+          },
+          {
+            "name": "energy_used",
+            "offset": 8,
+            "scale": 64,
+            "type": "int32",
+            "unit": "J"
+          },
+          {
+            "name": "partial_timestamp",
+            "notes": "Low 16 bits of Unix time if flags bit 4 (time set), else a counter",
+            "offset": 12,
+            "type": "uint16"
+          },
+          {
+            "name": "extra_flags",
+            "notes": "bit 0 = behaviours enabled",
+            "offset": 14,
+            "type": "uint8"
+          },
+          {
+            "name": "validation",
+            "offset": 15,
+            "type": "uint8",
+            "value": 250
+          }
+        ]
+      },
+      "service_data_uuid": "0000c001-0000-1000-8000-00805f9b34fb",
+      "setup_mode": {
+        "bytes_2_to_17": "data_type u8 (0 = state, 5 = hub state) | 15 bytes",
+        "state_fields": [
+          {
+            "name": "switch_state",
+            "offset": 3,
+            "type": "uint8"
+          },
+          {
+            "name": "flags",
+            "offset": 4,
+            "type": "uint8"
+          },
+          {
+            "name": "chip_temperature",
+            "offset": 5,
+            "type": "int8",
+            "unit": "C"
+          },
+          {
+            "name": "power_factor",
+            "offset": 6,
+            "scale": "1/127",
+            "type": "int8"
+          },
+          {
+            "name": "real_power",
+            "offset": 7,
+            "scale": "1/8",
+            "type": "int16",
+            "unit": "W"
+          },
+          {
+            "name": "error_bitmask",
+            "offset": 9,
+            "type": "uint32"
+          },
+          {
+            "name": "counter",
+            "notes": "Increments and wraps",
+            "offset": 13,
+            "type": "uint8"
+          },
+          {
+            "length": 4,
+            "name": "reserved",
+            "offset": 14,
+            "type": "bytes"
+          }
+        ]
+      },
+      "switch_state": {
+        "dimmer": {
+          "mask": 127,
+          "range": [
+            0,
+            100
+          ],
+          "unit": "%"
+        },
+        "note": "Upstream prose calls the relay 'bit 0' in its own diagram numbering; the firmware bitfield and the vendor Python library put it in the most significant bit (0x80).",
+        "relay": {
+          "mask": 128,
+          "values": {
+            "0": "off",
+            "1": "on"
+          }
+        }
+      }
+    },
+    "cloud_key_export": {
+      "historical_route": "GET https://cloud.crownstone.rocks/api/users/<user-id>/keysV2 with an access token returned, per sphere, a list of key-type/key pairs (the open-source cloud library's per-sphere key call)",
+      "note": "Recorded so an owner holding an old export knows what it contains. The service is gone; nothing here was contacted.",
+      "status": "defunct"
+    },
+    "command_types": {
+      "0": "setup (setup level only)",
+      "1": "factory reset, payload u32 0xdeadbeef (admin)",
+      "10": "reboot (admin)",
+      "11": "go to DFU (admin)",
+      "12": "no-op keep-alive",
+      "13": "disconnect",
+      "2": "get state",
+      "20": "switch u8",
+      "21": "multi switch via mesh",
+      "22": "dimmer u8 (superseded by 20)",
+      "23": "relay u8 (superseded by 20)",
+      "3": "set state",
+      "30": "set time u32",
+      "31": "increase TX power (setup level)",
+      "32": "reset errors u32 mask (admin)",
+      "34": "set sun times",
+      "35": "get time",
+      "40": "allow dimming u8 (admin)",
+      "41": "lock switch u8 (admin)",
+      "83": "get power samples (admin, firmware debug)"
+    },
+    "dangerous_state_types": {
+      "note": "Admin-writable through Set state (command 3). Upstream marks these as able to damage the unit if set wrong; this spec declares no command for them. Read the stored value (persistence 1) before any change so it can be written back.\n",
+      "types": {
+        "19": "boot delay",
+        "20": "max chip temperature",
+        "41": "relay high duration",
+        "43": "voltage multiplier",
+        "44": "current multiplier",
+        "45": "voltage zero",
+        "46": "current zero",
+        "47": "power zero",
+        "5": "PWM period",
+        "50": "current threshold (soft fuse)",
+        "51": "dimmer current threshold",
+        "52": "dimmer temp up voltage",
+        "53": "dimmer temp down voltage",
+        "57": "switchcraft threshold"
+      }
+    },
+    "recovery": {
+      "characteristic": "24f00009-7d10-4805-bfc1-7663a01c3bff",
+      "code_le": "ef be ad de",
+      "note": "The vendor Python library also treats 2 as 'disabled by owner'; the pinned firmware has that as an unimplemented TODO and never returns it.",
+      "read_back": {
+        "0": "rejected (window closed or wrong code)",
+        "1": "accepted"
+      },
+      "sequence": "write code (unit goes low-TX and disconnects) -> reconnect close by -> write code again (factory reset, reboot ~2 s later)",
+      "window_ms": 60000
+    },
+    "result_codes": {
+      "0": "SUCCESS",
+      "1": "WAIT_FOR_SUCCESS",
+      "2": "SUCCESS_NO_CHANGE",
+      "32": "WRONG_PAYLOAD_LENGTH",
+      "33": "WRONG_PARAMETER",
+      "35": "UNKNOWN_OP_CODE",
+      "36": "UNKNOWN_TYPE",
+      "39": "BUSY",
+      "40": "WRONG_STATE",
+      "44": "PROTOCOL_UNSUPPORTED",
+      "48": "NO_ACCESS",
+      "49": "UNSAFE",
+      "64": "NOT_AVAILABLE",
+      "65535": "UNSPECIFIED"
+    },
+    "scope": {
+      "byte_order": "little-endian for every multi-byte field unless stated",
+      "connection_protocol": 5,
+      "dedicated_consumer_required": true,
+      "generic_mobile_execution": false,
+      "not_covered": [
+        "Broadcast commands (switching via phone advertisements without a connection; bluenet BROADCAST_PROTOCOL.md)",
+        "Mesh relaying (multi switch 21, mesh command 33) and the UART/hub protocol",
+        "Behaviours, asset filters, microapps and tracked-device presence",
+        "Firmware images and the DFU transfer itself"
+      ],
+      "service_data_types": [
+        6,
+        7
+      ]
+    },
+    "session": {
+      "access_levels": {
+        "0": "admin",
+        "1": "member",
+        "100": "setup",
+        "2": "basic"
+      },
+      "control_packet": "protocol u8 (5) | command_type u16le | payload_size u16le | payload",
+      "envelope": {
+        "cipher": "AES-128-CTR with the key of the stated access level; the counter is the IV taken as a 128-bit big-endian integer, +1 per 16-byte block, restarting for each packet",
+        "decrypt_check": "After decryption the first 4 bytes must equal the session's validation key; strip them. Padding is not length-prefixed, so use the size field inside the message.",
+        "integrity": "None beyond the validation-key check. CTR without a MAC is malleable; do not treat a decrypted value as authenticated.",
+        "iv": "packet_nonce[3] | session_nonce[5] | eight zero bytes (16 bytes)",
+        "layout": "packet_nonce[3] | access_level u8 | ciphertext[16*N]",
+        "minimum_length": 20,
+        "packet_nonce": "3 bytes chosen per packet by the sender; must differ between packets",
+        "plaintext": "validation_key[4] | message | zero padding to a multiple of 16"
+      },
+      "multipart": {
+        "applies_to": "notifications (result characteristic)",
+        "layout": "part_counter u8 | chunk; counter 0, 1, 2, ... and 255 marks the last part; concatenate chunks, then decrypt"
+      },
+      "result_packet": "protocol u8 | command_type u16le | result_code u16le | payload_size u16le | payload",
+      "session_data_legacy_block": "u32le 0xcafebabe | protocol u8 | session_nonce[5] | validation_key[4] | 00 00; AES-128-ECB with the basic key (normal mode) or the setup session key (setup mode)",
+      "session_data_plaintext": "protocol u8 | session_nonce[5] | validation_key[4] (10 bytes, 24f0000f/24f1000f)",
+      "state_get_payload": "state_type u16le | id u16le (0) | persistence u8 (0 current, 1 stored, 2 firmware default) | reserved u8 (0)",
+      "state_set_payload": "state_type u16le | id u16le | persistence u8 (0 RAM only, 1 RAM and flash) | reserved u8 | value"
+    },
+    "setup_packet": {
+      "command_type": 0,
+      "fields": [
+        {
+          "length": 1,
+          "name": "stone_id",
+          "notes": "Unique within the sphere",
+          "offset": 0,
+          "type": "uint8"
+        },
+        {
+          "length": 1,
+          "name": "sphere_id",
+          "notes": "Same for every stone in the sphere",
+          "offset": 1,
+          "type": "uint8"
+        },
+        {
+          "length": 16,
+          "name": "admin_key",
+          "offset": 2,
+          "type": "bytes"
+        },
+        {
+          "length": 16,
+          "name": "member_key",
+          "offset": 18,
+          "type": "bytes"
+        },
+        {
+          "length": 16,
+          "name": "basic_key",
+          "offset": 34,
+          "type": "bytes"
+        },
+        {
+          "length": 16,
+          "name": "service_data_key",
+          "offset": 50,
+          "type": "bytes"
+        },
+        {
+          "length": 16,
+          "name": "localization_key",
+          "offset": 66,
+          "type": "bytes"
+        },
+        {
+          "length": 16,
+          "name": "mesh_device_key",
+          "notes": "Different per stone",
+          "offset": 82,
+          "type": "bytes"
+        },
+        {
+          "length": 16,
+          "name": "mesh_application_key",
+          "offset": 98,
+          "type": "bytes"
+        },
+        {
+          "length": 16,
+          "name": "mesh_network_key",
+          "offset": 114,
+          "type": "bytes"
+        },
+        {
+          "length": 16,
+          "name": "ibeacon_uuid",
+          "notes": "The vendor library writes the UUID's 16 bytes in REVERSED order relative to its text form",
+          "offset": 130,
+          "type": "bytes"
+        },
+        {
+          "length": 2,
+          "name": "ibeacon_major",
+          "offset": 146,
+          "type": "uint16"
+        },
+        {
+          "length": 2,
+          "name": "ibeacon_minor",
+          "offset": 148,
+          "type": "uint16"
+        }
+      ],
+      "payload_length": 150,
+      "result": "WAIT_FOR_SUCCESS while storing, then SUCCESS; the unit reboots into normal mode"
+    },
+    "state_types_read": {
+      "accumulated_energy": {
+        "levels": [
+          "admin",
+          "member"
+        ],
+        "type": 130,
+        "unit": "uJ",
+        "value": "int64"
+      },
+      "chip_temperature": {
+        "levels": [
+          "admin",
+          "member"
+        ],
+        "type": 135,
+        "unit": "C",
+        "value": "int8"
+      },
+      "error_bitmask": {
+        "levels": [
+          "admin",
+          "member"
+        ],
+        "type": 139,
+        "value": "uint32"
+      },
+      "power_usage": {
+        "levels": [
+          "admin",
+          "member"
+        ],
+        "type": 131,
+        "unit": "mW",
+        "value": "int32"
+      },
+      "reset_counter": {
+        "levels": [
+          "admin",
+          "member"
+        ],
+        "type": 128,
+        "value": "uint16"
+      },
+      "switch_state": {
+        "levels": [
+          "admin",
+          "member"
+        ],
+        "type": 129,
+        "value": "uint8 switch state"
+      }
+    },
+    "test_vectors": {
+      "envelopes": [
+        {
+          "frame_hex": "01020301633c025509e140c76031dbfea6fa1752",
+          "iv_hex": "01020311223344550000000000000000",
+          "key": "member",
+          "message_hex": "051400010064",
+          "name": "switch_on at member level",
+          "packet_nonce_hex": "010203"
+        },
+        {
+          "frame_hex": "0a0b0c01137ae86496c53e0ac4de7b5cc36b70d8",
+          "iv_hex": "0a0b0c11223344550000000000000000",
+          "key": "member",
+          "message_hex": "05140000000000",
+          "name": "switch result SUCCESS at member level",
+          "packet_nonce_hex": "0a0b0c"
+        },
+        {
+          "frame_hex": "44556600cf5fa096ba6754bac29aa1c8f08f3884",
+          "iv_hex": "44556611223344550000000000000000",
+          "key": "admin",
+          "message_hex": "0502000600830000000000",
+          "name": "get_power_usage at admin level",
+          "packet_nonce_hex": "445566"
+        },
+        {
+          "expected_power_mw": 60500,
+          "frame_hex": "778899000983adb96f77f8167a94fa7415da3b332647c404d66ebf800ff21eedee2dceea",
+          "iv_hex": "77889911223344550000000000000000",
+          "key": "admin",
+          "message_hex": "05020000000a0083000000000054ec0000",
+          "name": "power usage result, 60500 mW, two CTR blocks, admin level",
+          "packet_nonce_hex": "778899"
+        },
+        {
+          "frame_hex": "c0ffee64fb32ec20c2ea2cdbaaabb96c87e13a9e",
+          "iv_hex": "c0ffee11223344550000000000000000",
+          "key": "setup_session",
+          "message_hex": "051400010000",
+          "name": "switch_off in setup mode with the setup session key",
+          "packet_nonce_hex": "c0ffee"
+        }
+      ],
+      "keys": {
+        "admin_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+        "basic_hex": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+        "member_hex": "b0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "service_data_hex": "d0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "setup_session_hex": "303132333435363738393a3b3c3d3e3f"
+      },
+      "provenance": "Synthetic: keys a0..af (admin), b0..bf (member), c0..cf (basic), d0..df (service data), 30..3f (setup session key); session nonce 1122334455; validation key a1b2c3d4. No real unit, sphere or capture.",
+      "service_data": {
+        "expected": {
+          "chip_temperature_c": 30,
+          "device_type": 1,
+          "dimmer_percent": 0,
+          "energy_j": 3600000,
+          "partial_timestamp": 13330,
+          "power_factor": 1.0,
+          "real_power_w": 60.5,
+          "relay_on": true,
+          "stone_id": 5,
+          "time_set": true,
+          "validation": 250
+        },
+        "normal_mode_decrypted_block_hex": "000580101e7fe401badb0000123401fa",
+        "normal_mode_hex": "0701eed59243b2ba3904f233e19bcc2b08bf",
+        "setup_expected": {
+          "chip_temperature_c": 28,
+          "counter": 42,
+          "device_type": 6,
+          "error_bitmask": 0,
+          "real_power_w": 0.0,
+          "relay_on": false
+        },
+        "setup_mode_hex": "06060000001c7f0000000000002a00000000"
+      },
+      "session_data": {
+        "legacy_block_basic_ecb_hex": "5feaf22f779e3f4041089539def8ea97",
+        "legacy_block_plain_hex": "bebafeca051122334455a1b2c3d40000",
+        "legacy_block_setup_ecb_hex": "74bea182bdbb307b9034c5ec228f763a",
+        "plaintext_hex": "051122334455a1b2c3d4"
+      }
+    }
+  },
+  "remaining_unknowns": [
+    "Default advertised local name on retail firmware.",
+    "Whether every retail unit runs connection protocol 5, or some field units are stuck on an earlier protocol after the update service stopped.",
+    "Whether recovery can be disabled on any shipped firmware (the library expects a 'disabled' code the pinned firmware never sends).",
+    "Bootloader type, DFU advertisement details and image signing on retail units.",
+    "Whether any surviving app (iOS) can still display or export sphere keys offline."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "format": [
+            {
+              "length": 1,
+              "name": "protocol",
+              "notes": "5 for this spec.",
+              "offset": 0,
+              "type": "uint8"
+            },
+            {
+              "length": 5,
+              "name": "session_nonce",
+              "notes": "Bytes 3..7 of the CTR IV for this connection.",
+              "offset": 1,
+              "type": "bytes"
+            },
+            {
+              "length": 4,
+              "name": "validation_key",
+              "notes": "Prefixed to every plaintext before encryption and checked after decryption.",
+              "offset": 6,
+              "type": "bytes"
+            }
+          ],
+          "name": "Session data",
+          "properties": [
+            "read"
+          ],
+          "uuid": "24f0000f-7d10-4805-bfc1-7663a01c3bff"
+        },
+        {
+          "encryption": {
+            "algorithm": "aes-128-ecb",
+            "key_derivation": "device-specific"
+          },
+          "name": "Session data (deprecated, ECB-encrypted)",
+          "notes": "The same session data in the legacy 16-byte block encrypted with the BASIC key: validation 0xcafebabe (u32le) | protocol | nonce[5] | validation key[4] | 00 00. Documented as deprecated; the vendor Python library still reads this one. Use 24f0000f-7d10-4805-bfc1-7663a01c3bff where it exists.\n",
+          "properties": [
+            "read"
+          ],
+          "uuid": "24f0000e-7d10-4805-bfc1-7663a01c3bff"
+        },
+        {
+          "commands": {
+            "allow_dimming": {
+              "advanced": true,
+              "advanced_reason": "Enabling dimming on a unit feeding a non-dimmable or inductive load lets later switch values damage the load or dimmer. Send 0 to forbid dimming again.",
+              "description": "Allow (1) or forbid (0) dimming, command 40. Admin only.",
+              "parameters": {
+                "allow": {
+                  "description": "1 allows the dimmer; 0 restricts the unit to relay on/off.",
+                  "max": 1,
+                  "min": 0,
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                5,
+                40,
+                0,
+                1,
+                0,
+                "{allow}"
+              ],
+              "verification": "reported"
+            },
+            "factory_reset": {
+              "advanced": true,
+              "advanced_reason": "Erases the sphere keys and all configuration and returns the unit to setup mode. Recover by running setup again with keys you hold; other sphere members lose access to this unit.",
+              "description": "Factory reset with code 0xdeadbeef, command 1. Admin only.",
+              "value": [
+                5,
+                1,
+                0,
+                4,
+                0,
+                239,
+                190,
+                173,
+                222
+              ],
+              "verification": "reported"
+            },
+            "get_chip_temperature": {
+              "description": "Get state 135 (chip temperature). Result payload ends in int8 degrees Celsius. Levels admin, member.",
+              "value": [
+                5,
+                2,
+                0,
+                6,
+                0,
+                135,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "verification": "reported"
+            },
+            "get_energy_used": {
+              "description": "Get state 130 (accumulated energy). Result payload ends in int64 LE microjoules. Levels admin, member.",
+              "value": [
+                5,
+                2,
+                0,
+                6,
+                0,
+                130,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "verification": "reported"
+            },
+            "get_error_bitmask": {
+              "description": "Get state 139 (error bitmask, u32 LE; bits in protocol_details.advertisement.error_bitmask). Levels admin, member.",
+              "value": [
+                5,
+                2,
+                0,
+                6,
+                0,
+                139,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "verification": "reported"
+            },
+            "get_power_usage": {
+              "description": "Get state 131 (power usage). Result payload ends in int32 LE milliwatts (real power). Levels admin, member.",
+              "value": [
+                5,
+                2,
+                0,
+                6,
+                0,
+                131,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "verification": "reported"
+            },
+            "get_switch_state": {
+              "description": "Get state 129 (switch state, current value). Result payload ends in one switch-state byte: bit 7 relay, bits 0..6 dimmer percent. Levels admin, member.",
+              "value": [
+                5,
+                2,
+                0,
+                6,
+                0,
+                129,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "verification": "reported"
+            },
+            "goto_dfu": {
+              "advanced": true,
+              "advanced_reason": "Leaves the unit in the bootloader, not switching its load, until a firmware image is sent or it times out. Only do this with a matching signed bluenet image and a DFU client ready.",
+              "description": "Reboot into the bootloader for a firmware update, command 11. Admin only.",
+              "value": [
+                5,
+                11,
+                0,
+                0,
+                0
+              ],
+              "verification": "reported"
+            },
+            "lock_switch": {
+              "description": "Lock (1) or unlock (0) the switch state, command 41; a locked unit ignores switch commands. Admin only.",
+              "parameters": {
+                "lock": {
+                  "description": "1 locks the current state, 0 unlocks.",
+                  "max": 1,
+                  "min": 0,
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                5,
+                41,
+                0,
+                1,
+                0,
+                "{lock}"
+              ],
+              "verification": "reported"
+            },
+            "reboot": {
+              "description": "Reset (reboot) the unit, command 10. Admin only.",
+              "value": [
+                5,
+                10,
+                0,
+                0,
+                0
+              ],
+              "verification": "reported"
+            },
+            "reset_errors": {
+              "advanced": true,
+              "advanced_reason": "Clears a safety trip (over-current, over-temperature, dimmer failure) so the unit may switch the load again. Find and remove the cause first; a dimmer-failure bit can mean the unit is stuck partly on.",
+              "description": "Clear the error bits set in the mask (command 32), e.g. after an over-current or over-temperature trip. Admin only.",
+              "parameters": {
+                "mask": {
+                  "description": "Bits to clear; 0x0000003f clears all defined errors.",
+                  "endianness": "little",
+                  "type": "uint32"
+                }
+              },
+              "template": [
+                5,
+                32,
+                0,
+                4,
+                0,
+                "{mask}"
+              ],
+              "verification": "reported"
+            },
+            "set_switch": {
+              "advanced": true,
+              "advanced_reason": "Switches or dims a mains load. Dimming a non-dimmable or inductive load can damage it and the dimmer; use 0 or 100 unless the load is a dimmable lamp.",
+              "description": "Switch to a percentage (0 off, 100 full, in between dimmed if dimming is allowed) or a special value. Levels admin, member, basic.",
+              "parameters": {
+                "value": {
+                  "description": "0..100 = percent; 101..252 reserved, do not send; 253 toggle (off if on, else smart-on); 254 follow behaviour rules; 255 smart-on (on at the level behaviour rules choose).",
+                  "max": 255,
+                  "min": 0,
+                  "type": "uint8",
+                  "unit": "%"
+                }
+              },
+              "template": [
+                5,
+                20,
+                0,
+                1,
+                0,
+                "{value}"
+              ],
+              "verification": "reported"
+            },
+            "set_time": {
+              "description": "Set the clock (command 30) to a Unix time in seconds; behaviours and the advertised partial timestamp depend on it. Levels admin, member.",
+              "parameters": {
+                "unix_time": {
+                  "description": "Seconds since 1970-01-01 UTC.",
+                  "endianness": "little",
+                  "type": "uint32",
+                  "unit": "s"
+                }
+              },
+              "template": [
+                5,
+                30,
+                0,
+                4,
+                0,
+                "{unix_time}"
+              ],
+              "verification": "reported"
+            },
+            "switch_off": {
+              "advanced": true,
+              "advanced_reason": "Cuts power to a mains load. Anything that must stay powered (a freezer, a network device) goes off; switch_on restores it.",
+              "description": "Switch value 0: off. Levels admin, member, basic.",
+              "value": [
+                5,
+                20,
+                0,
+                1,
+                0,
+                0
+              ],
+              "verification": "reported"
+            },
+            "switch_on": {
+              "advanced": true,
+              "advanced_reason": "Energises a mains load. Make sure whatever is plugged in or wired to it is safe to start; switch_off undoes it.",
+              "description": "Switch value 100: fully on (relay, or dimmer at 100 % on a dimming unit). Levels admin, member, basic.",
+              "value": [
+                5,
+                20,
+                0,
+                1,
+                0,
+                100
+              ],
+              "verification": "reported"
+            },
+            "toggle": {
+              "advanced": true,
+              "advanced_reason": "Changes the power state of a mains load without the client knowing which way it went; read the switch state afterwards.",
+              "description": "Switch value 253: off when on, otherwise smart-on. Levels admin, member, basic.",
+              "value": [
+                5,
+                20,
+                0,
+                1,
+                0,
+                253
+              ],
+              "verification": "reported"
+            }
+          },
+          "encryption": {
+            "algorithm": "aes-128-ctr",
+            "key_derivation": "device-specific"
+          },
+          "name": "Control",
+          "properties": [
+            "write"
+          ],
+          "role": "command",
+          "uuid": "24f0000c-7d10-4805-bfc1-7663a01c3bff"
+        },
+        {
+          "encryption": {
+            "algorithm": "aes-128-ctr",
+            "key_derivation": "device-specific"
+          },
+          "name": "Result",
+          "notes": "After decryption: protocol u8 | command type u16le | result code u16le | payload size u16le | payload. Codes in protocol_details.result_codes. For a Get state the payload is state type u16le | id u16le | persistence u8 | reserved u8 | value.\n",
+          "properties": [
+            "read",
+            "notify"
+          ],
+          "role": "notify",
+          "uuid": "24f0000d-7d10-4805-bfc1-7663a01c3bff"
+        },
+        {
+          "commands": {
+            "recovery_reset": {
+              "advanced": true,
+              "advanced_reason": "Twice in the power-on window, erases the sphere keys and configuration with no key required. Recover by running setup with keys you generate; the previous owner's app loses the unit.",
+              "description": "Write 0xdeadbeef (little-endian). First write within 60 s of power-on drops the unit to low TX power and disconnects; a second write after reconnecting performs the factory reset.",
+              "value": [
+                239,
+                190,
+                173,
+                222
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Recovery",
+          "notes": "Unencrypted. Reads back uint32 LE: 1 after an accepted recovery write, 0 otherwise. Only answers within 60 s of power-on.\n",
+          "properties": [
+            "read",
+            "write",
+            "notify"
+          ],
+          "role": "command",
+          "uuid": "24f00009-7d10-4805-bfc1-7663a01c3bff"
+        }
+      ],
+      "name": "Crownstone service (normal mode)",
+      "notes": "Present after setup. Command values below are PLAINTEXT control packets (protocol byte, u16le command type, u16le payload size, payload); a client wraps each in the protocol_details.session envelope with the key of a level the command allows. A generic renderer cannot send them as-is.\n",
+      "uuid": "24f00000-7d10-4805-bfc1-7663a01c3bff"
+    },
+    {
+      "characteristics": [
+        {
+          "name": "MAC address",
+          "notes": "Six bytes.",
+          "properties": [
+            "read"
+          ],
+          "uuid": "24f10002-7d10-4805-bfc1-7663a01c3bff"
+        },
+        {
+          "name": "Session key",
+          "notes": "16-byte temporary key for this setup session, readable in plaintext.",
+          "properties": [
+            "read"
+          ],
+          "uuid": "24f10003-7d10-4805-bfc1-7663a01c3bff"
+        },
+        {
+          "name": "Session data",
+          "notes": "Same 10-byte layout as 24f0000f-7d10-4805-bfc1-7663a01c3bff.",
+          "properties": [
+            "read"
+          ],
+          "uuid": "24f1000f-7d10-4805-bfc1-7663a01c3bff"
+        },
+        {
+          "encryption": {
+            "algorithm": "aes-128-ecb",
+            "key_derivation": "handshake"
+          },
+          "name": "Session data (deprecated, ECB-encrypted with the session key)",
+          "properties": [
+            "read"
+          ],
+          "uuid": "24f1000e-7d10-4805-bfc1-7663a01c3bff"
+        },
+        {
+          "encryption": {
+            "algorithm": "aes-128-ctr",
+            "key_derivation": "handshake"
+          },
+          "name": "Setup control",
+          "notes": "Takes the setup command (type 0, protocol_details.setup_packet), switch, increase-TX (31), and the info reads available at setup level.",
+          "properties": [
+            "write"
+          ],
+          "role": "command",
+          "uuid": "24f1000c-7d10-4805-bfc1-7663a01c3bff"
+        },
+        {
+          "encryption": {
+            "algorithm": "aes-128-ctr",
+            "key_derivation": "handshake"
+          },
+          "name": "Setup result",
+          "properties": [
+            "read",
+            "notify"
+          ],
+          "role": "notify",
+          "uuid": "24f1000d-7d10-4805-bfc1-7663a01c3bff"
+        }
+      ],
+      "name": "Setup service (setup mode only)",
+      "notes": "Replaces the Crownstone service while the unit is factory fresh or reset. Encryption uses the setup key read from the session-key characteristic, at access level 100.\n",
+      "uuid": "24f10000-7d10-4805-bfc1-7663a01c3bff"
+    }
+  ]
+}
