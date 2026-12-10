@@ -124,8 +124,10 @@ A one-user response is exactly **104 bytes**:
 | 102 for count=1 | 2 | Final `66 00` |
 
 The general captured-layout length formula is `23 + 81 × user_count`, with the
-eight reserved zeros and CRC immediately after the user records and `66 00`
-last. Zero or multiple users follow that grammar but were not captured; no
+eight reserved zeros and CRC immediately after the user records and a u16 LE
+trailer last. That trailer is `0x19 + 0x4d × user_count` in helvetic, so `66 00`
+is the one-user value (the only one captured) and zero users would end `19 00`;
+require `66 00` strictly only when `user_count = 1`. Zero or multiple users follow that grammar but were not captured; no
 maximum count is invented. Require the declared count to match the actual body
 length exactly.
 

@@ -247,20 +247,21 @@ Battery offsets after removing the plaintext wrapper are:
 The synthetic response decodes to 4000 mV and 80%, with distinct raw level 85.
 It is not a real headset measurement.
 
-Immersion levels use Jura's firmware-606 table:
+Immersion levels map to a DRC/LPF/gain triplet. Jura (firmware-606 codecs),
+NuraLib and OpenNura publish the same table at their pinned revisions:
 
 | Level | DRC | LPF | Gain |
 |-------|-----|-----|------|
-| -2 | 0 | 6 | 2 |
-| -1 | 0 | 5 | 2 |
+| -2 | 0 | 4 | 0 |
+| -1 | 0 | 4 | 1 |
 | 0 | 0 | 4 | 2 |
-| +1 | 1 | 3 | 2 |
+| +1 | 1 | 2 | 2 |
 | +2 | 2 | 2 | 2 |
-| +3 | 3 | 1 | 2 |
+| +3 | 3 | 0 | 2 |
 | +4 | 4 | 0 | 2 |
 
-NuraLib disagrees for -2, -1, +1 and +3; levels 0, +2 and +4 agree. Confirm the
-disputed triplets on the actual firmware rather than treating them as portable.
+The set request is `004c <profile_id> <drc> <lpf> <gain>`; the signed level
+byte itself never goes on the wire.
 
 The hearing signature is one valid byte, a four-byte presentation float, then
 12 big-endian float32 dB points for each ear (101 bytes total). Require finite

@@ -13,8 +13,16 @@ The Wave family does **not** have one universal command schema. The November 27,
 | Surface | Scope | What is implementable now |
 |---------|-------|---------------------------|
 | Original short-AA | LFTB01-P/A/S original Wave only | Short XOR-terminated commands, a nine-byte combined settings write, big-endian duration, and one bounded 26-byte community status example |
-| Newer/TB92 AA | LFTB02-S / TB92 app scope reviewed in companion 2.3.1 | A 16-bit command field, payload length and XOR; power, combined mode, per-mode duration and distinct default-restore layouts |
+| Newer/TB92 AA | LFTB02-S newer-dialect route reviewed in companion 2.3.1 | A 16-bit command field, payload length and XOR; power, combined mode, per-mode duration and distinct default-restore layouts |
 | Community Wave Pro `0x5A` | Version-scoped Wave Pro receive mapping only | Envelope/type/length/XOR acceptance rules; **no supported field offsets or sample decode** without a retained raw, checksum-validated example |
+
+"TB92" (in the `laifen-wave-tb92` spec id and the labels below) is a
+historical project label for the LFTB02-S newer-AA route, not a Laifen product
+or protocol name; the id is kept so existing consumers keep resolving it.
+
+Motor start, vibration-strength, calibration, emergency-control and
+driver-update writes are advanced in both specs, and both carry a safety
+advisory: use them only attended, with the matching stop at hand.
 
 The community client also contains an explicitly speculative generic LFTB02
 `0x5A`/V2 interpretation. That is a fourth, unsupported question—not a synonym

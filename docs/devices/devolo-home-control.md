@@ -90,7 +90,7 @@ operation through the local session.
 
 An **independent local client** needs only, per gateway:
 
-- `gateway_id` — outer `known_gateways` key, used to select the right pair;
+- `gateway_id` — outer key of the app's per-gateway cache, used to select the right pair;
 - `account_uuid` — inner `uuid`, the Basic username;
 - `local_passkey` — inner `passkey`, the Basic password.
 
@@ -99,10 +99,10 @@ available. Do not assume a passkey length or character set. Treat the pair as
 a reusable bearer credential until revoked, reset or rotated, not as a proven
 perpetual key.
 
-A **stock-app restore** is different: preserve the complete
-`com.devolo.homecontrol_preferences.xml`, including the full `known_gateways`
-map with nested `gateway_hc` and `gateway_address`, matching
-`home_control_id`, `user_id`, login state, `remember_login=true`, account
+A **stock-app restore** is different: preserve the app's complete default
+preferences file, including the whole per-gateway cache with each entry's
+nested gateway record and gateway address, the matching selected-gateway id,
+the stored user id, login state, the remember-login flag set to true, account
 metadata and the app's encrypted password blob. A pair-only export can make
 the stock local login fail while reconstructing its gateway list. The
 manifest permits backup, but actual adb/OEM backup and restore are unverified.

@@ -185,7 +185,12 @@ def encode_response(fields: dict, users: list[dict]) -> bytes:
     body += bytes(8)
     if len(body) != 19 + 81 * count:
         raise EnvelopeError("response header/record length mismatch")
-    return body + struct.pack("<H", crc16_xmodem(body)) + bytes.fromhex("66 00")
+    return body + struct.pack("<H", crc16_xmodem(body)) + struct.pack("<H", trailer_for(count))
+
+
+def trailer_for(count: int) -> int:
+    """helvetic@62a3564c helvetic/views/aria_api.py:186: 0x19 + 0x4d * users."""
+    return 0x19 + 0x4D * count
 
 
 def decode_response(packet: bytes) -> tuple[dict, list[dict]]:
@@ -194,8 +199,10 @@ def decode_response(packet: bytes) -> tuple[dict, list[dict]]:
     count = struct.unpack_from("<I", packet, 7)[0]
     if len(packet) != 23 + 81 * count:
         raise EnvelopeError("response length and user_count disagree")
-    if packet[-2:] != bytes.fromhex("66 00"):
+    if packet[-2:] != struct.pack("<H", trailer_for(count)):
         raise EnvelopeError("unsupported response trailer")
+    if count == 1 and packet[-2:] != bytes.fromhex("66 00"):
+        raise EnvelopeError("captured one-user trailer must be 66 00")
     reserved = packet[11 + 81 * count : 19 + 81 * count]
     if reserved != bytes(8):
         raise EnvelopeError("captured v37 profile requires eight reserved zero bytes")
@@ -359,3 +366,13 @@ def test_scope_and_direction_stay_explicit() -> None:
     assert server["port"] == 80 and server["tls"] is False
     assert SPEC["protocol_details"]["upload_request"]["measurement_record"]["verification"] == "reported"
     assert "entities" not in SPEC
+
+
+def test_trailer_depends_on_user_count_and_66_is_the_one_user_value() -> None:
+    assert struct.pack("<H", trailer_for(1)) == bytes.fromhex("66 00")
+    assert struct.pack("<H", trailer_for(0)) == bytes.fromhex("19 00")
+    assert struct.pack("<H", trailer_for(2)) == bytes.fromhex("b3 00")
+    assert VECTORS["one_user_response"]["body_hex"].replace(" ", "").endswith("6600")
+    empty = VECTORS["empty_user_response"]
+    assert empty["normative"] is False
+    assert raw_hex(empty["body_hex"])[-2:] == bytes.fromhex("19 00")

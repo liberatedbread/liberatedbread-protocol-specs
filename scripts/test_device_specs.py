@@ -3114,6 +3114,18 @@ def _has_ble_scan_name_matcher(spec: dict) -> bool:
     )
 
 
+def _has_ble_scan_manufacturer_prefix(spec: dict) -> bool:
+    """A company ID narrowed by a payload pattern, which the app matches as
+    its own axis. A bare company ID in discovery does not count: it names a
+    radio-module vendor as often as a product (EcoTech's 0x0202 is Rigado's)."""
+    methods = (spec["device"].get("discovery") or {}).get("methods") or []
+    return any(
+        method.get("type") == "ble_scan"
+        and ((method.get("ble") or {}).get("manufacturer_data") or {}).get("pattern")
+        for method in methods
+    )
+
+
 def test_every_ble_spec_can_be_matched_by_something(specs):
     """A BLE spec with no matcher in `device.identification` is undiscoverable.
 
@@ -3148,6 +3160,7 @@ def test_every_ble_spec_can_be_matched_by_something(specs):
         # plain prefix lists cannot express. A short, collision-prone name is
         # better stated as a regex there than as a bare prefix here.
         and not _has_ble_scan_name_matcher(spec)
+        and not _has_ble_scan_manufacturer_prefix(spec)
         # A spec may argue that no signal distinguishes this device from
         # anything else -- fardriver does, and does it well. That argument
         # belongs in `discovery.none`, where a checker can see it, not in a
@@ -4188,6 +4201,35 @@ def test_health_devices_carry_a_safety_advisory(specs):
     )
 
 
+# Specs a review found operating a physical hazard (mains fans, EV charging,
+# lasers, heaters, moving robots) without a device.safety_advisory. Pinned
+# with the minimum severity so a later edit cannot quietly drop the banner.
+MUST_CARRY_SAFETY_ADVISORY = {
+    "anki-cozmo": "warning",
+    "blisslights-sky-lite-2": "caution",
+    "blisslights-sky-lite-evolve": "caution",
+    "ecotech-mobius": "caution",
+    "hotwired-heated-gear": "warning",
+    "laifen-wave-original": "caution",
+    "laifen-wave-tb92": "caution",
+    "openevse": "warning",
+    "quietcool-smart-attic-fan": "warning",
+}
+_SEVERITY_RANK = {"caution": 0, "warning": 1, "danger": 2}
+
+
+@pytest.mark.parametrize("device_id", sorted(MUST_CARRY_SAFETY_ADVISORY))
+def test_hazardous_devices_carry_a_safety_advisory(specs, device_id):
+    advisory = specs[device_id]["device"].get("safety_advisory")
+    assert advisory, f"{device_id} has no device.safety_advisory"
+    minimum = MUST_CARRY_SAFETY_ADVISORY[device_id]
+    assert _SEVERITY_RANK[advisory["severity"]] >= _SEVERITY_RANK[minimum], (
+        f"{device_id}: safety_advisory severity {advisory['severity']!r} "
+        f"is below {minimum!r}"
+    )
+    assert str(advisory.get("detail", "")).strip(), f"{device_id}: no detail"
+
+
 # ---------------------------------------------------------------------------
 # Bluetooth Classic (BR/EDR)
 #
@@ -4861,6 +4903,8 @@ MUST_BE_ADVANCED = {
         "activate",
     ],
     "braun-silk-expert-pro5": ["start_patch_test"],
+    "anova-precision-cooker": ["start_cooking"],
+    "hotwired-heated-gear": ["set_heat"],
 }
 
 
@@ -4873,6 +4917,16 @@ def test_hazardous_commands_are_advanced(specs, device_id):
         assert str(command.get("advanced_reason", "")).strip(), (
             f"{device_id}.{name} is advanced without an advanced_reason"
         )
+
+
+def test_hotwired_off_stays_one_tap(specs):
+    """set_heat is advanced, so Off needs its own ordinary command and binding."""
+    spec = specs["hotwired-heated-gear"]
+    off = _commands_by_name(spec, {})["heat_off"]
+    assert not off.get("advanced")
+    assert off["value"] == [0xAA, 0, 0, 0, 0, 0, 0, 0x55]
+    climate = next(e for e in spec["entities"] if e["platform"] == "climate")
+    assert climate["commands"]["turn_off"] == "heat_off"
 
 
 def _identification_name_prefixes(spec: dict) -> list[str]:
@@ -4920,3 +4974,14 @@ RETIRED_BARE_PREFIXES = {"humsienk-bms": "hs", "pix-backpack": "pix"}
 def test_retired_bare_prefixes_stay_retired(specs, device_id):
     prefixes = [p.lower() for p in _identification_name_prefixes(specs[device_id])]
     assert RETIRED_BARE_PREFIXES[device_id] not in prefixes
+
+
+def test_openevse_write_topics_are_flagged_advanced(specs):
+    """`mqtt_topics` has no `advanced` field, so the two OpenEVSE write
+    topics that can start charging or set current carry the gate in their
+    description: a consumer rendering them must see it."""
+    topics = {t["topic"]: t for t in specs["openevse"].get("mqtt_topics") or []}
+    for topic in ("openevse-{id}/override/set", "openevse-{id}/rapi/in/{command}"):
+        description = topics[topic]["description"].lower()
+        assert "advanced" in description and "clamp current" in description, topic
+        assert "read back" in description, topic

@@ -146,7 +146,7 @@ other operations remain firmware-dependent.
 
 ### Firmware-update entry (advanced, bounded)
 
-The advanced `0e 01 ff` request enters firmware-update mode; it is distinct from
+The advanced `0e 01 00` request enters firmware-update mode; it is distinct from
 the destructive `1a 00` factory reset and has no factory-reset cursor semantics.
 A `0f 01 <result>` response carries its result at raw frame offset 2: `0` accepts
 mode entry, `1` reports low battery and `2` reports sleep-analysis busy. Acceptance

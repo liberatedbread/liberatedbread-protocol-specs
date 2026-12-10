@@ -76,7 +76,7 @@ Elgato-cloud certificate-issuance service.
 
 The spec also declares the recovered Wi-Fi credential exchange. In short:
 request MTU 512, write `0x04` to the state characteristic, reassemble the scan
-results, copy `securityType` from the selected entry, then write one credential
+results, copy `security_type` from the selected entry, then write one credential
 frame containing little-endian lengths, UTF-8 SSID/password and a
 CRC-16/KERMIT. Wait for credential receipt (state 6), connection (state 7), and
 the four-byte IPv4 address. Do not guess a network's numeric security type or

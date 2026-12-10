@@ -848,6 +848,8 @@ def test_generic_output_commands_exclude_model_specific_routes():
         assert delta_pro not in INDEX[name]["models"]
         assert delta_3_1500 in INDEX[name]["models"]
         assert INDEX[name]["dst"] == 0x05
+        # DELTA 2 Max overrides the AC destination (ha-ef-ble delta2_max.py).
+        assert set(INDEX[name]["exclude_serial_prefixes"]) == {"R351", "R354"}
     for name in ("v2_dc_12v_output_on", "v2_dc_12v_output_off"):
         assert "R511" in INDEX[name]["exclude_serial_prefixes"]
         assert delta_3_1500 in INDEX[name]["models"]
@@ -859,6 +861,9 @@ def test_generic_output_commands_exclude_model_specific_routes():
     for name in INDEX:
         if name.startswith("v2_delta_pro_ac_"):
             assert INDEX[name]["models"] == [delta_pro]
+        elif name.startswith("v2_delta_2_max_ac_"):
+            assert INDEX[name]["serial_prefixes"] == ["R351", "R354"]
+            assert INDEX[name]["dst"] == 0x04
         elif name.startswith("v2_r511_dc_12v_"):
             assert INDEX[name]["serial_prefixes"] == ["R511"]
         elif name.startswith("v3_delta_pro_3_ac_"):
@@ -891,7 +896,7 @@ def test_auth_declares_user_id_and_serial_inputs_for_every_variant():
 
 def test_mains_switching_commands_are_advanced_with_a_recovery():
     names = [name for name in COMMANDS if "_ac_" in name or name == "v3_power_off"]
-    assert len(names) == 11
+    assert len(names) == 13
     for name in names:
         cmd = COMMANDS[name]
         assert cmd.get("advanced") is True, name
@@ -919,3 +924,67 @@ def test_key_table_is_not_carried():
     assert "key_table" in DETAILS["session"]
     longest = max(len(tok) for tok in text.replace('"', " ").split())
     assert longest < 600
+
+
+# Which clients send each generic command, from rabits/ha-ef-ble@4c410ec0
+# eflib/devices: Delta2Base (DELTA 2 family, and DELTA 3 1500 via delta2_plus)
+# alone sends V2 USB; DELTA Pro Ultra (dpu.py, Y711) sends none of the
+# generic V3 settings fields; only river3.py and _delta3_base.py send
+# cfg_power_off.
+DELTA_2 = "DELTA 2 family (V2 binary)"
+DELTA_3_1500 = "DELTA 3 1500 (V2 binary)"
+RIVER_3 = "RIVER 3 family (V3 protobuf)"
+DELTA_3 = "DELTA 3 family (V3 protobuf)"
+DELTA_PRO_3 = "DELTA Pro 3 (V3 protobuf)"
+DELTA_PRO_ULTRA = "DELTA Pro Ultra (V3 protobuf, own messages)"
+EXPECTED_SCOPE = {
+    "v2_usb_output_on": {DELTA_2, DELTA_3_1500},
+    "v2_usb_output_off": {DELTA_2, DELTA_3_1500},
+    "v3_dc_12v_output_on": {RIVER_3, DELTA_3, DELTA_PRO_3},
+    "v3_dc_12v_output_off": {RIVER_3, DELTA_3, DELTA_PRO_3},
+    "v3_usb_output_on": {DELTA_3, DELTA_PRO_3},
+    "v3_usb_output_off": {DELTA_3, DELTA_PRO_3},
+    "v3_set_max_charge_soc": {RIVER_3, DELTA_3, DELTA_PRO_3},
+    "v3_set_min_discharge_soc": {RIVER_3, DELTA_3, DELTA_PRO_3},
+    "v3_power_off": {RIVER_3, DELTA_3},
+}
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED_SCOPE))
+def test_generic_commands_are_scoped_to_the_clients_that_send_them(name):
+    models = set(INDEX[name]["models"])
+    assert models == EXPECTED_SCOPE[name]
+    assert DELTA_PRO_ULTRA not in models
+    assert models <= set(DETAILS["variant_serial_prefixes"])
+
+
+def _commands_for_serial(serial: str) -> set[str]:
+    """Transcribe the index's scoping: models, serial_prefixes, excludes."""
+    rows = DETAILS["serial_prefixes"]
+    prefix = max((r for r in rows if serial.startswith(r["prefix"])), key=lambda r: len(r["prefix"]))["prefix"]
+    model = next(m for m, prefixes in DETAILS["variant_serial_prefixes"].items() if prefix in prefixes)
+    chosen = set()
+    for name, entry in INDEX.items():
+        if "serial_prefixes" in entry and prefix not in entry["serial_prefixes"]:
+            continue
+        if "models" in entry and model not in entry["models"]:
+            continue
+        if prefix in entry.get("exclude_serial_prefixes", []):
+            continue
+        chosen.add(name)
+    return chosen
+
+
+def test_delta_2_max_ac_goes_to_destination_0x04():
+    for serial in ("R351ZZ0000000001", "R354ZZ0000000001"):
+        chosen = _commands_for_serial(serial)
+        assert {"v2_delta_2_max_ac_output_on", "v2_delta_2_max_ac_output_off"} <= chosen
+        assert not chosen & {"v2_ac_output_on", "v2_ac_output_off",
+                             "v2_delta_pro_ac_output_on", "v2_delta_pro_ac_output_off"}
+    plain = _commands_for_serial("R331ZZ0000000001")
+    assert "v2_ac_output_on" in plain and "v2_delta_2_max_ac_output_on" not in plain
+    on = inner_packet(0x02, 0x21, 0x04, 0x20, 0x42, h("01ffffffffffff"))
+    off = inner_packet(0x02, 0x21, 0x04, 0x20, 0x42, h("00ffffffffffff"))
+    assert on[-2:] == bytes([0x3A, 0xD4]) and off[-2:] == bytes([0x2A, 0x14])
+    assert bytes(COMMANDS["v2_delta_2_max_ac_output_on"]["value"]) == on
+    assert bytes(COMMANDS["v2_delta_2_max_ac_output_off"]["value"]) == off

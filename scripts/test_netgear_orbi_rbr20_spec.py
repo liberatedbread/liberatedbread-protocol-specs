@@ -404,3 +404,17 @@ def test_no_recovery_reset_or_token_construction_surface_is_published():
     assert SESSION["reauthentication"]["trigger_response_code"] == "401"
     assert SESSION["reauthentication"]["retry_limit"] == 1
     assert SESSION["reboot"]["session_survival"] is False
+
+
+def test_session_header_records_the_open_source_form_and_stays_unverified():
+    envelope = SPEC["protocol_details"]["local_session"]["request_envelope"]
+    assert envelope["header_verification"] == "unverified"
+    alternative = envelope["open_source_header"]
+    # pynetgear@d9b34149 pynetgear/const.py: SESSION_ID and <SessionID>.
+    assert alternative["value"] == "A7D88AE69687E58D9A00"
+    assert alternative["element"] == "SessionID"
+    assert alternative["header"] == "<SessionID>A7D88AE69687E58D9A00</SessionID>"
+    assert len(alternative["value"]) == 20
+    assert alternative["value"].startswith("A7D88AE69687E58D9A0")
+    assert any("SessionID" in item and "unverified" in item
+               for item in SPEC["remaining_unknowns"])

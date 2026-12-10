@@ -65,6 +65,7 @@ uses the local name only, then chooses the longest matching variant prefix:
 | `ECH-EC-SPT` | stair climber | no — unsupported variant, no controls |
 | `ECH-ROW`, `ROWSPORT`, `ROW-S` | rower | no — unsupported or no top-level match |
 | `ECH-STRIDE`, `ECH-UK-`, `ECH-FR-`, `ECH-SD-SPT`, `STRIDE`, `STRIDE6S-` | Stride treadmill | yes |
+| `Echo …` (Amazon speakers, earbuds) | not Echelon | no — `ECH` is matched by the case-sensitive regex `^ECH`, not a case-insensitive prefix |
 | any other `ECH…` | Connect bike | yes |
 
 The unsupported longer-prefix variants never fall back to a supported shorter
@@ -117,7 +118,7 @@ Every frame in both directions has the same layout:
 |---|---|---|
 | `f0 b0 01 01 a2` | start stream | start belt, followed by `f0 d0 01 00 c1` and `f0 d0 01 11 d2` |
 | `f0 b0 01 00 a1` | not used | stop belt |
-| `f0 b1 01 <v> <sum>` | set resistance 1–32 (motorised models) | set incline 0–15 |
+| `f0 b1 01 <v> <sum>` | set resistance 1–32 (motorised models; advanced, because the same opcode is incline on a treadmill) | set incline 0–15 |
 | `f0 b2 02 <hi> <lo> <sum>` | not used | set speed, km/h × 1000 big-endian (QZ limit 22 km/h) |
 
 ### Notifications

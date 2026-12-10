@@ -453,3 +453,20 @@ def test_spec_declares_no_vendor_signing_material_or_overbroad_control_claim():
     assert DETAILS["limits"]["max_blob_bytes"] == 4080
     assert DETAILS["framing"]["payload_chunk_bytes"] == 242
     assert SPEC["remaining_unknowns"]
+
+
+def test_onboarding_labels_and_field_names_are_snake_case_roles():
+    """Labels are this project's role names, not the vendor's identifiers;
+    only on-wire ASCII (CMD_INIT, ACK_READY, ...) stays upper case."""
+    onboarding = SPEC["protocol_details"]["wifi_onboarding"]
+    for code, label in onboarding["state_values"].items():
+        if code == "notes":
+            continue
+        head = label.split(" ", 1)[0]
+        if code < 100:
+            assert head == head.lower(), label
+            assert head.replace("_", "").isalpha(), label
+    names = [f["name"] for f in onboarding["scan_results"]["entry_layout"]]
+    names += [f["name"] for f in SPEC["protocol_details"]["certificate_install"]["header"]["fields"]]
+    for name in names:
+        assert name == name.lower(), name

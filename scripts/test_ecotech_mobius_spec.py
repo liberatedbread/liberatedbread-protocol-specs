@@ -541,11 +541,49 @@ def test_sanitized_ecotech_advertisement_positive_and_other_vendor_negative(deta
     identity = spec["device"]["identification"]
     assert "local_names" not in identity
     assert "service_uuids" not in identity
-    assert identity["manufacturer_data"]["company_id"] == 0x0202
+    # 0x0202 is Rigado LLC's SIG assignment (the BLE module vendor), so a
+    # company-ID-only matcher would claim any Rigado-based product.
+    assert "manufacturer_data" not in identity
     for method in spec["device"]["discovery"]["methods"]:
         assert "local_name" not in method["ble"]
         assert "service_uuids" not in method["ble"]
         assert method["ble"]["manufacturer_data"]["company_id"] == 0x0202
+        assert method["ble"]["manufacturer_data"]["pattern"]
+
+
+def _discovery_selects(spec: dict, company_id: int | None, payload: bytes) -> bool:
+    """A stdlib transcription of the prefix manufacturer-data matcher."""
+    for method in spec["device"]["discovery"]["methods"]:
+        matcher = method["ble"]["manufacturer_data"]
+        if company_id != matcher["company_id"]:
+            continue
+        assert matcher.get("match", "prefix") == "prefix"
+        if payload.startswith(bytes.fromhex(matcher["pattern"])):
+            return True
+    return False
+
+
+def test_discovery_patterns_are_the_accepted_model_ids(details, spec):
+    expected = {
+        struct.pack("<H", entry["id"]).hex()
+        for entry in details["advertisement"]["accepted_model_ids"]
+    }
+    patterns = {
+        method["ble"]["manufacturer_data"]["pattern"]
+        for method in spec["device"]["discovery"]["methods"]
+    }
+    assert patterns == expected == {"b300", "b400", "c300", "c400", "2a00", "9500"}
+
+
+def test_rigado_company_id_with_foreign_payload_does_not_select(details, spec):
+    vector = details["advertisement"]["synthetic_vector"]
+    payload = bytes.fromhex(vector["payload_hex"])
+    assert _discovery_selects(spec, 0x0202, payload)
+    # Another product on a Rigado module: same company ID, unrelated payload.
+    foreign = bytes.fromhex("0102030405060708")
+    assert not _discovery_selects(spec, 0x0202, foreign)
+    assert not _discovery_selects(spec, 0x0202, b"")
+    assert not _discovery_selects(spec, 0x0001, payload)
 
 
 def test_get_response_vectors_narrow_and_wide(details):

@@ -40,7 +40,8 @@ def test_fff0_is_not_an_identity_signal():
     )
 
 
-def matches(spec, advertised_name, advertised_services, manufacturer_company_id=None):
+def matches(spec, advertised_name, advertised_services, manufacturer_company_id=None,
+            manufacturer_payload=None):
     device = spec["device"]
     identity = device.get("identification") or {}
     prefixes = list(identity.get("local_name_prefixes") or [])
@@ -77,9 +78,19 @@ def matches(spec, advertised_name, advertised_services, manufacturer_company_id=
         if set(ble.get("service_uuids") or []) & set(advertised_services):
             return True
         manufacturer = ble.get("manufacturer_data") or {}
+        method_ids = set(manufacturer.get("additional_company_ids") or [])
         if "company_id" in manufacturer:
-            company_ids.add(manufacturer["company_id"])
-        company_ids.update(manufacturer.get("additional_company_ids") or [])
+            method_ids.add(manufacturer["company_id"])
+        if manufacturer.get("pattern") and manufacturer.get("match", "prefix") == "prefix":
+            # A payload prefix narrows the company ID; both must agree.
+            if (
+                manufacturer_company_id in method_ids
+                and manufacturer_payload is not None
+                and manufacturer_payload.startswith(bytes.fromhex(manufacturer["pattern"]))
+            ):
+                return True
+            continue
+        company_ids.update(method_ids)
     if set(identity.get("service_uuids") or []) & set(advertised_services):
         return True
     return manufacturer_company_id is not None and manufacturer_company_id in company_ids
@@ -91,18 +102,25 @@ def test_ecotech_requires_company_id_despite_shared_mobius_name_and_service():
     assert "local_names" not in identity
     assert "local_name_prefix" not in identity
     assert "service_uuids" not in identity
-    assert identity["manufacturer_data"]["company_id"] == 0x0202
+    # 0x0202 is Rigado LLC's SIG ID (a module vendor), so it is never a
+    # matcher on its own: only discovery methods narrowed by a model prefix.
+    assert "manufacturer_data" not in identity
     service = "01ff0100-ba5e-f4ee-5ca1-eb1e5e4b1ce0"
     for method in spec["device"]["discovery"]["methods"]:
         ble = method["ble"]
         assert "local_name" not in ble
         assert "service_uuids" not in ble
+        assert ble["manufacturer_data"]["pattern"]
 
+    radion = bytes.fromhex("b300010000000034125445535453455249414c30303031")
     assert not matches(spec, "MOBIUS", [service])
-    assert not matches(spec, "MOBIUS", [service], 0x0001)
-    assert not matches(spec, "MOBIUS", [service], 0xFFFF)
-    assert matches(spec, "MOBIUS", [service], 0x0202)
-    assert matches(spec, "", [], 0x0202)
+    assert not matches(spec, "MOBIUS", [service], 0x0001, radion)
+    assert not matches(spec, "MOBIUS", [service], 0xFFFF, radion)
+    assert matches(spec, "MOBIUS", [service], 0x0202, radion)
+    assert matches(spec, "", [], 0x0202, radion)
+    # Another Rigado-module product: right company ID, unrelated payload.
+    assert not matches(spec, "", [], 0x0202)
+    assert not matches(spec, "", [], 0x0202, bytes.fromhex("0102030405"))
 
 
 def test_loy_advertisement_selects_only_loypro():

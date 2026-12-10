@@ -157,7 +157,8 @@ waveform format or patient-ready telemetry to that data.
 
 ## Nordic Secure DFU: package facts versus device policy
 
-The Android app bundles a **QardioArm 2-only** resource named `qarm2_1_26_11`.
+The Android app bundles a **QardioArm 2-only** resource: the A200 1.26.11
+firmware package.
 Its manifest names one application BIN and DAT and has no version field. The
 image's Device Information Firmware Revision is **1.26.11**; the app's separate
 `1.26.9` comparison constant is not the binary version, and DAT `fw_version =
@@ -166,8 +167,8 @@ image's Device Information Firmware Revision is **1.26.11**; the app's separate
 | Artifact | Size | SHA-256 |
 |----------|------|---------|
 | DFU ZIP | 156,771 bytes | `791a0ab934b0b8ede7185bc12a4ca35fc3c6b6eb47f7bf2a6a84ff1cf22cee65` |
-| `ble_App_QardioArm.bin` | 156,104 bytes | `a89b18a11369fd65bbe097468d3302c019d9d49d17bc3da9fb5768c413d167d9` |
-| `ble_App_QardioArm.dat` | 141 bytes | `5eedb6b1d7d2e7af3d134411acf4259a4b65e191c3642ce9e3fcca93718a95a0` |
+| Application image (`.bin`) | 156,104 bytes | `a89b18a11369fd65bbe097468d3302c019d9d49d17bc3da9fb5768c413d167d9` |
+| Init packet (`.dat`) | 141 bytes | `5eedb6b1d7d2e7af3d134411acf4259a4b65e191c3642ce9e3fcca93718a95a0` |
 | `manifest.json` | 166 bytes | `2d231380bdfd121102ec82399f428899fba9e0fdd3dbdd27a7af13f953461691` |
 
 The source-verified DAT is a Nordic `Packet.signed_command` containing an INIT

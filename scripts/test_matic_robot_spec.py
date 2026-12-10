@@ -1555,3 +1555,23 @@ def test_fixtures_are_synthetic_documentation_values() -> None:
     assert VECTORS["pairing"]["user_id"] != VECTORS["old_credential"]["user_id"]
     assert valid_user_id(VECTORS["pairing"]["user_id"])
     assert valid_user_id(VECTORS["old_credential"]["user_id"])
+
+
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("Matic", True),
+        ("MATIC-1A2B", True),
+        ("matic robot", True),
+        ("Automatic", False),
+        ("Prismatic", False),
+        ("My Matic Speaker", False),
+        ("Pneu Matic 3", False),
+        ("Maticore", False),
+    ],
+)
+def test_ble_name_regex_is_anchored(name, expected):
+    methods = SPEC["device"]["discovery"]["methods"]
+    pattern = next(m for m in methods if m["type"] == "ble_scan")["ble"]["local_name"]["value"]
+    assert pattern == SPEC["protocol_details"]["discovery"]["ble"]["local_name_regex"]
+    assert (re.search(pattern, name) is not None) is expected
