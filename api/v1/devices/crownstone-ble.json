@@ -32,14 +32,14 @@
               "0000c001-0000-1000-8000-00805f9b34fb"
             ]
           },
-          "notes": "Match service data under 0xc001 with length 18 and first byte 6 or 7, then read protocol_details.advertisement. Byte 0 = 6 means setup mode (factory fresh or reset, plaintext state); 7 means set up (state ECB-encrypted with the sphere's service-data key). Never send a write as a side effect of the scan.\n",
+          "notes": "Match service data under 0xc001 with length 18 and first byte 6 or 7, then read protocol_details.advertisement. Byte 0 = 6 means setup mode (factory fresh or reset, plaintext state); 7 means set up (state ECB-encrypted with the sphere's service-data key). Never send a write as a side effect of the scan.\nLIMITATION: 0xc001 is listed under service_uuids because the schema has no service-data matcher, but the firmware sends it only as service data, never in the advertised service-UUID list. A client that compares this list against advertised service UUIDs alone (the mobile app does) will never match a Crownstone on it; it has to read the service-data AD itself. A service-data matcher (UUID, length 18, first byte in {6, 7}) is proposed in docs/contributing/spec-evolution.md under P6.\n",
           "type": "ble_scan"
         }
       ],
       "static_ip_required": false
     },
     "identification": {
-      "notes": "The connectable advertisement carries a service-data AD (type 0x16) under 16-bit UUID 0xc001 (older firmware used 0xc002/0xc003, deprecated). As with BTHome's 0xfcd2 this is a service-DATA UUID, not an entry in the advertised service-UUID list, so a scanner must look in service data. 0xc001 is a vendor-chosen value outside the SIG member-UUID range, so require the payload shape too: 18 bytes, byte 0 = 6 (setup mode) or 7 (normal mode), byte 1 a device type 0..7. A second, non-connectable iBeacon advertisement (Apple company id 0x004c) is sent from an address whose FIRST octet is one less than the connectable address; it carries the owner's sphere iBeacon UUID and identifies the sphere, not the product. Crownstone's own SIG company id (910, 0x038e) is not used in the stones' advertisements. The local name is a short, configurable string (the firmware default varies by build) and is not a matcher.\n",
+      "notes": "The connectable advertisement carries a service-data AD (type 0x16) under 16-bit UUID 0xc001 (older firmware used 0xc002/0xc003, deprecated). As with BTHome's 0xfcd2 this is a service-DATA UUID, not an entry in the advertised service-UUID list, so a scanner must look in service data. 0xc001 is a vendor-chosen value outside the SIG member-UUID range, so require the payload shape too: 18 bytes, byte 0 = 6 (setup mode) or 7 (normal mode), byte 1 a device type 0..7. A second, non-connectable iBeacon advertisement (Apple company id 0x004c) is sent from an address whose LAST octet (as the address is written, aa:bb:..:ff) differs by one from the connectable address; see protocol_details.advertisement.ibeacon_address. It carries the owner's sphere iBeacon UUID and identifies the sphere, not the product. Crownstone's own SIG company id (910, 0x038e) is not used in the stones' advertisements. The local name is a short, configurable string (the firmware default varies by build) and is not a matcher.\n",
       "service_uuids": [
         "0000c001-0000-1000-8000-00805f9b34fb"
       ]
@@ -446,7 +446,7 @@
           }
         }
       ],
-      "ibeacon_address": "Connectable address with its first (most significant) octet decremented by one, wrapping within that octet",
+      "ibeacon_address": "Connectable address with its LAST octet as written (aa:bb:cc:dd:ee:ff -> ff; the least significant byte, addr[0] in the Nordic little-endian address array) changed by one, wrapping within that octet: the pinned firmware adds 1 (aa:bb:cc:dd:ee:ff -> aa:bb:cc:dd:ee:00), while the upstream protocol prose says subtract 1 from the first byte. Unverified on hardware; accept either neighbour.",
       "length": 18,
       "normal_mode": {
         "apparent_power": "real_power / power_factor (VA); avoid dividing by a near-zero power factor",
@@ -1138,7 +1138,9 @@
               "verification": "reported"
             },
             "lock_switch": {
-              "description": "Lock (1) or unlock (0) the switch state, command 41; a locked unit ignores switch commands. Admin only.",
+              "advanced": true,
+              "advanced_reason": "Locks the relay in its current state, persistently: no member or basic user, behaviour or tap-to-toggle can switch it, not even off, until an admin sends lock 0 (allowing dimming also clears the lock). Make sure the admin key is at hand before locking a unit that feeds a load you may need to cut.",
+              "description": "Lock (1) or unlock (0) the switch state, command 41; a locked unit ignores every switch command, Off included, until an admin unlocks it. The lock is stored and survives a reboot. Refused while dimming is allowed. Admin only.",
               "parameters": {
                 "lock": {
                   "description": "1 locks the current state, 0 unlocks.",
@@ -1195,8 +1197,8 @@
               "description": "Switch to a percentage (0 off, 100 full, in between dimmed if dimming is allowed) or a special value. Levels admin, member, basic.",
               "parameters": {
                 "value": {
-                  "description": "0..100 = percent; 101..252 reserved, do not send; 253 toggle (off if on, else smart-on); 254 follow behaviour rules; 255 smart-on (on at the level behaviour rules choose).",
-                  "max": 255,
+                  "description": "0 = off, 100 = full, in between dimmed. The firmware also takes special values on the same byte (253 toggle, 254 follow behaviour rules, 255 smart-on; 101..252 reserved, do not send); they are not percentages and are outside this parameter: 253 is the toggle command, and 254 and 255 have no declared command yet.",
+                  "max": 100,
                   "min": 0,
                   "type": "uint8",
                   "unit": "%"
@@ -1213,7 +1215,7 @@
               "verification": "reported"
             },
             "set_time": {
-              "description": "Set the clock (command 30) to a Unix time in seconds; behaviours and the advertised partial timestamp depend on it. Levels admin, member.",
+              "description": "Set the clock (command 30) to a Unix time in seconds; behaviours and the advertised partial timestamp depend on it. A wrong clock shifts every behaviour-driven (scheduled) switch of the mains load to the wrong time of day. Levels admin, member.",
               "parameters": {
                 "unix_time": {
                   "description": "Seconds since 1970-01-01 UTC.",
@@ -1233,8 +1235,6 @@
               "verification": "reported"
             },
             "switch_off": {
-              "advanced": true,
-              "advanced_reason": "Cuts power to a mains load. Anything that must stay powered (a freezer, a network device) goes off; switch_on restores it.",
               "description": "Switch value 0: off. Levels admin, member, basic.",
               "value": [
                 5,
