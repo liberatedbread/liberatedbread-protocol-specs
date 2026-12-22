@@ -331,14 +331,13 @@ installed.
 
 | Order observed in this run | UARP exchange |
 | --- | --- |
-| 1 | Query the running version (accessory-info tag `5`) on the observed case endpoint `1`. Offer the A3122 `9B47` SuperBinary. Tag `5` alone cannot identify a model. |
-| 2 | Identify endpoint `1` as the case using its running-version query (accessory-info tag `5`); offer the A3122 `9B47` SuperBinary. |
+| 1 | Before any case offer, the Calvados case mode used for this run offers the A3064 earbud image to the primary earbud with an advertised version bump and serves no more than 10% of its original FTAB. The offer exists to keep the Bluetooth link up across lid closure; it is never completed or staged, and Calvados retires the hold after about 30 minutes. |
+| 2 | Query the running version (accessory-info tag `5`) on the observed case endpoint `1`, then offer the A3122 `9B47` SuperBinary. Tag `5` alone cannot identify a model. |
 | 3 | Serve the case's requested stock ranges. It requested the first `206` original bytes of the `ROSE` payload and later the remainder; do not substitute a synthetic header. |
 | 4 | After the verified `ROSE` response, read the case-originated dynamic `IM4M` asset. Its per-device challenge supplied the fields needed for an official Apple Rap signing request. |
 | 5 | Offer the returned Rap ticket as a dynamic UARP asset and serve the ranges requested by the case. The accessory reported staging of Rap and then the parent stock asset; the host acknowledged each processing notification (`0x09` → `0x0F`). |
 | 6 | In the **same downstream session**, send Apply Staged Assets (`0x0A`). The case replied with `0x0B`, status `0`, flags `1` (success). |
 | 7 | After the case restarted, make a **new read-only** accessory-info query. Tag `5` returned active version `9.1.47.0`, tag `6` returned `0.0.0.0`, and tag `8` returned error fields `0/0`. This readback, rather than the Apply response alone, establishes the installed version. |
-
 
 The ordering above is an observation of this A3122/9B47 session, not a rule
 for other releases or case models. Calvados tests both `IM4M`-before-`ROSE`
