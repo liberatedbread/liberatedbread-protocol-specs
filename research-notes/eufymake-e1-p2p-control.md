@@ -185,3 +185,60 @@ observed job was the RGBA tar — so whether any P2P path streams PRN is open.
 - The exact file-channel magic/type byte values and the AES-CBC IV handling.
 - Whether a cached DSK + P2P id drive the printer with the cloud fully blocked
   (the capture host was logged in; not tested here).
+
+
+## 2026-12-21 — Cross-session clarifications
+
+A second pass over the same four sanitized sessions adds these bounded facts:
+
+- `1064 mode:9` is the camera bed-scan path (`state:4 step:7`), distinct from
+  `1064 mode:4` built-in test printing.
+- Job upload `15000 mode:0` used `enableEncry:1` on file channel 4. Completion
+  consistently followed `1085 0xFD01030012` → Studio `1057 value:0` → idle.
+- Relief texture is `printModel:124`, `craft_mode:6`, `printQuality:2`,
+  `white_offset:0.31`. The high-quality normal print is `printModel:200`,
+  `craft_mode:0`, `printQuality:2`, `white_offset:0.12`; white choke is in mm.
+- Maintenance can arrive as a push without a command from the local Studio
+  instance; one deep clean was started from another computer. A pushed state
+  does not prove a local request.
+- Exact observed maintenance states include regular clean `5/1`, nine-minute
+  clean `5/2`, enhanced clean `5/23`, 45-minute deep clean `5/24`, and white
+  recovery `5/17`. The public monitor separately maps ink injection `5/3`,
+  flash clean `5/7`, moisturizing `5/9`, automatic deep cleaning `5/10`,
+  firmware update `6/1`, and post-maintenance states `13/0` and `13/1`.
+- Unknown state/step pairs such as `2/5`, `2/7` and `8/2` stay unknown. The
+  sessions establish their presence, not a reliable label. One monitor code
+  table calls `2/5` Preparing print while its release notes leave it unknown,
+  so that label remains unresolved.
+
+### Telemetry units and accessory mappings
+
+The public monitor at `2e124c6b5759826bfc0325e298d9834757aa356c` corroborates
+these field rules:
+
+- `1001.progress` is 0–10000 (0.01%); `time` is remaining seconds and
+  `totalTime` elapsed seconds. Reaching 100% alone is not completion.
+- `1100.ink.leftInk` is per-slot remaining estimate in C,M,Y,K,W,G order at
+  0.01%. `expirationTimestamp` is UTC Unix seconds and `distanceExpiration`
+  is days. Ink percentages are estimates, not a precision physical gauge.
+- `wasteInk.leftInk` is remaining capacity at 0.01%; displayed fullness is
+  `100 - remaining`. `cleaningRemaining` has no verified physical unit.
+- `1105.height` is millimetres. Progress 1136/1148/1155 belongs respectively
+  to ink injection `5/3`, flash clean `5/7`, and deep clean/moisturizing
+  `5/10` or `5/9`.
+- `1118.plateType`: 0 absent, 1 Standard, 2 Mini, 3 Rotary.
+  `1153.attType`: 0 absent, 1 Mini, 2 Standard, 4 Rotary. Keep the sources
+  independent and preserve unknown codes.
+- `1133.light`: 0 off, 1 on. `1045.beep_level`: 0 low, 1 medium, 2 high.
+  `1126.time`, `print_time`, `pump_time` are estimates in seconds.
+
+The monitor expires ordinary live fields after 120 seconds without fresh data
+or on disconnect. Saved expiration dates persist independently.
+
+### Firmware offer
+
+The captured V8260 firmware report is **4.0.36**. Studio offered
+`ANKER_V8260_RELEASE_4.0.36_0001_20261202_8E6E42_ENCRYPT.bin`, 375,210,400
+bytes, MD5 `bf22b2b33c4f3ed9c032e4850920de90`. This is offer metadata only:
+the package was not downloaded, decrypted or installed, and no update or
+rollback procedure is established.

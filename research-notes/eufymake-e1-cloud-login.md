@@ -19,11 +19,13 @@ Sources:
   E1's login and transport.
 - The vendor's own published sign-in web bundle (passport / "Make It Real").
 
-No vendor class or method names from the closed builds are recorded here; roles
-are paraphrased. Third-party SDK symbols (ThroughTek PPPP/CS2) are kept because
-they identify the protocol stack, which is the fact. This covers **local
-discovery, the account-login + device-key provisioning, and the transport
-shape** — not the full print-control command set.
+The 2026-12-21 follow-up below adds owner-authorized cached-login captures and
+pinned public `eufy-ink` / E1 Monitor implementations. It submitted no new
+credentials and changed no printer or cloud state. No vendor class or method
+names from the closed builds are recorded here; roles are paraphrased.
+Third-party SDK symbols (ThroughTek PPPP/CS2) are kept because they identify
+the protocol stack. This covers **local discovery, account-login + device-key
+provisioning, and transport shape** — not the full print-control command set.
 
 ## The shape in one paragraph
 
@@ -205,3 +207,117 @@ flow is common to them; model-specific print commands are out of scope here.
 - The ThroughTek LAN-search probe/reply byte formats and the confirmed UDP port.
 - The full command-type vocabulary and MQTT payload formats (out of scope:
   `identify_only`).
+## 2026-12-21 — Studio password and API-signing follow-up
+
+A new pass compared four owner-authorized Studio sessions with the shipped
+Studio 5.2.1 and current login-page JavaScript. The captures contain cached
+account-token logins and 645 signed fetch requests, not fresh password grants.
+No browser `shareKey` was recovered, so the captured HMACs were not recomputed.
+The constructions below are therefore source-derived, with capture-confirmed
+header shapes. Static local keys, account tokens, user IDs, printer/cartridge
+serials and shared keys remain outside this note.
+
+### Password field
+
+The two password-login variants are `/v2/passport/login` and
+`/passport/login`, followed by `/app/muses/passport/quick_login`. The payload
+contains a lowercased email, transformed password, region fields, optional
+captcha fields and `client_secret_info.public_key`.
+
+The password transformation is reversible encryption, not a password hash. A
+persistent client P-256 public point is serialized as lowercase hex. ECDH with
+the supplied or fallback server public key derives an AES-CBC key; its first
+16 bytes also serve as IV. Password UTF-8 is encrypted with PKCS7 and
+Base64-encoded, without a random IV prefix. The entire login payload then uses
+the normal request encryption and HMAC below.
+
+### Key exchange
+
+For a new desktop API key entry:
+
+1. Generate a fresh P-256 pair and lowercase-hex-encode the raw public point.
+2. Encrypt the hex ASCII bytes with AES-CBC under an environment-specific
+   static local key and random 16-byte IV. The request's `client_public_key`
+   is `Base64(IV || ciphertext)`.
+3. Generate a fresh `X-Key-Ident` UUID and separate `X-Request-Once` UUID;
+   `X-Request-Ts` is Unix seconds.
+4. Compute `HMAC-SHA256(ASCII(static_local_key), ts + "+" + nonce + "+" +
+   encrypted_client_public_key)` and lowercase-hex-encode the result.
+5. Decrypt the returned server public key and derive the P-256 secret. Format
+   it as 64 lowercase hex characters and keep the first 32 as `shareKey`.
+
+The inspected desktop key-exchange path does not compare an application-level
+response signature before deriving the key. A related Android implementation
+does verify one; that is a source-level difference, not a claim about every
+native path or a demonstrated bypass.
+
+### Signed API requests
+
+For request bodies:
+
+```text
+bodyCipher = Base64(randomIV16 || AES-128-CBC(
+    key = hexToBytes(shareKey), iv = randomIV16,
+    plaintext = requestBody, padding = PKCS7))
+```
+
+`hexToBytes(shareKey)` is 16 raw bytes. The HMAC key is different: it is the
+ASCII text of the 32 lowercase hex characters in `shareKey`.
+
+```text
+message = ts + "+" + nonce
+if body is non-empty and method != GET:
+    message += "+" + bodyCipher
+X-Signature = lowercaseHex(HMAC-SHA256(ASCII(shareKey), message))
+```
+
+GET omits `bodyCipher` even if it sends a body; empty bodies use the short
+message. Other headers are `X-Encryption-Info: algo_ecdh` and
+`X-Replay-Info: replay`. `X-Auth-Token` and `Gtoken` identify the account, not
+the request-HMAC key.
+
+Responses are Base64-decoded and AES-CBC-decrypted with the raw 16-byte key.
+The inspected fetch and worker paths do not compare an application-level
+response signature before parsing decrypted JSON. TLS is still required; the
+finding is not a demonstrated practical account or TLS bypass.
+
+### Capture boundary
+
+All four sessions have the expected 64-hex signature, 32-hex nonce/key
+identifier, 48-character auth token and 32-character Gtoken. One key identifier
+and auth token were reused across sessions, consistent with cached login state.
+A future fresh sign-in/key-exchange capture using a test account should verify
+password encoding and both HMAC constructions without exposing production
+credentials.
+
+## 2026-12-21 — Public cloud-MQTT implementation cross-check
+
+Two independent implementations corroborate a concrete cloud telemetry path:
+
+- `masto/eufy-ink` at `8c299880bff356b1e817e5fa7bc0f908ab8a025e` (Unlicense);
+- `deadmeat75/eufymake-e1` at `2e124c6b5759826bfc0325e298d9834757aa356c`
+  (MIT for the monitor code).
+
+The broker is `make-mqtt.ankermake.com:8789` for US/CA/MX and
+`make-mqtt-eu.ankermake.com:8789` for EU/GB/DE/FR, with verified TLS and a
+matching CA. Broker login is `eufy_<user_id>` with the URL-decoded account
+email as password. The device-list `secret_key` is 64 hex characters decoded
+to 32 bytes and used directly for AES-256-CBC. The fixed protocol IV is ASCII
+`3DPrintAnkerMake`; it is unrelated to the browser ECDH sessions.
+
+Subscribe at QoS 0 to the five concrete per-device/user topics listed in the
+spec: wildcard `#`/`+` subscriptions are refused. Then publish the 1027 status
+query to `/device/maker/<station_sn>/query` in the 64-byte app-frame form.
+
+Frames use `MA` (`uint16le` final length) or `MB` (`uint32le` final length;
+a builder adds 2 when switching to the wider header) and a one-byte XOR
+checksum of every preceding byte. Printer broadcasts use
+M5=6 and a 24-byte header. App commands require M5=2, a 64-byte header with a
+37-byte DeviceGUID and 11 trailing zero bytes. Packet `c0` is complete;
+`c1`–`c3` are fragmented. The reviewed monitor accepts only complete frames.
+Ciphertext is AES-256-CBC/PKCS7 and may decode to one object or a batched list.
+
+The independent monitor expires ordinary live fields after 120 seconds without
+fresh data or on disconnect, and retains expiration dates separately. This is
+a cloud-round-tripped telemetry path, not evidence of a passwordless local
+connection.
