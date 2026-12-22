@@ -9198,35 +9198,46 @@
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
 <p>The eufyMake <strong>E1</strong> (UV printer) and AnkerMake <strong>M5 / M5C</strong> (FDM 3D printers)
 are <strong>locally controllable but cloud-authenticated</strong>. The printer is reachable
-on the LAN, but a client needs two things it can only get from the vendor cloud:
-the printer's <strong>per-device key (DSK)</strong> and its <strong>P2P identifier</strong>. Both are
-handed out once, after an account login; from then on control runs locally.</p>
+on the LAN, but a client needs a few things it can only get from the vendor
+cloud: the printer's <strong>MQTT key</strong> (<code>secret_key</code>), its <strong>P2P login key</strong>
+(<code>dsk_key</code>) and its <strong>P2P identifier</strong> (<code>p2p_did</code>). They are handed out once,
+after an account login; from then on control runs locally.</p>
 <p>In short — <strong>discover locally, authenticate via the cloud</strong>:</p>
 <ul>
-<li><strong>Enumeration / identity</strong>: cloud. <code>POST /v3/app/query_fdm_list</code> after login is
-  the only way to learn a printer's identity and P2P id.</li>
+<li><strong>Enumeration / identity</strong>: cloud. <code>POST /v1/app/query_fdm_list</code> after login is
+  the only way to learn a printer's identity, its MQTT key and its P2P id.</li>
 <li><strong>Reachability</strong>: local. The ThroughTek <strong>PPPP</strong> (<code>cs2p2p</code>) P2P SDK broadcasts
   a UDP LAN search; a printer on the same segment answers and the session comes
   up in LAN mode (relay/P2P off-LAN). A reply names the printer only by its P2P
   id, so the cloud list is still needed to name and key it.</li>
-<li><strong>Control</strong>: local, over the P2P tunnel — <strong>MQTT with AES/CBC payloads</strong>,
-  encrypted under the DSK. A cloud MQTT (EMQX) path carries the same format
-  off-LAN; a LAN-direct TLS WebSocket handles file/thumbnail/preview transfer.</li>
+<li><strong>Control</strong>: local, over the P2P tunnel — <strong>MQTT with AES-CBC payloads</strong>,
+  encrypted under the per-device <strong><code>secret_key</code></strong> (fixed IV <code>3DPrintAnkerMake</code>),
+  <em>not</em> the DSK. The DSK is the P2P <strong>login</strong> key. A cloud MQTT path carries the
+  same format off-LAN; a LAN-direct TLS WebSocket handles file/thumbnail/preview
+  transfer.</li>
 </ul>
 <h2 id="the-login-key-flow-the-part-to-store">The login + key flow (the part to store)<a class="headerlink" href="#the-login-key-flow-the-part-to-store" title="Permanent link">&para;</a></h2>
+<p>The machine-readable version is <code>setup.methods[].token_flow</code> in the spec; in
+words:</p>
 <ol>
-<li><strong>Account login</strong> (<code>passport.ankermake.com</code> / <code>mulpass.ankermake.com</code>) — email</li>
-<li>password, or an email verification code. Five failed attempts → cooldown;
-   a trusted device can skip the code.</li>
-<li><strong>Key exchange</strong> — <code>POST /v3/app/oauth/key_exchange</code> (desktop <code>/v3/pc/...</code>),
-   NIST P-256 ECDH. <code>auth_token</code> / <code>gtoken</code> carry identity afterward.
-   <strong>HTTP 463</strong> → re-run key exchange; <strong>401</strong> → re-login.</li>
-<li><strong>List printers</strong> — <code>POST /v3/app/query_fdm_list</code> (FDM = the printer family);
-   each entry carries the <strong>P2P id</strong>.</li>
-<li><strong>Fetch the key</strong> — <code>POST /v3/app/equipment/get_dsk_keys</code> → per-device <strong>DSK</strong>.
-   Store the DSK <strong>and</strong> the P2P id keyed by device id.</li>
+<li><strong>Account sign-in</strong> — <code>POST /v2/passport/login</code> on the regional host
+   (<code>make-app.ankermake.com</code> US, <code>make-app-eu.ankermake.com</code> otherwise), email +
+   <strong>password sealed</strong> with an ephemeral P-256 ECDH exchange against a fixed
+   app-embedded server key (AES-CBC, then base64). Returns <code>auth_token</code>,
+   <code>user_id</code> and the API <code>domain</code>. A second factor is an <strong>emailed code</strong> a
+   trusted device skips; five failures → cooldown, excess → 24-hour lock. <em>(The
+   seal is the one part confirmed against the live API.)</em></li>
+<li><strong>List printers</strong> — <code>POST /v1/app/query_fdm_list</code> with the <code>X-Auth-Token</code>
+   header; each entry carries the printer's <strong><code>secret_key</code></strong> (MQTT key) and
+   <strong><code>p2p_did</code></strong>.</li>
+<li><strong>Fetch the P2P key</strong> — <code>POST /v1/app/equipment/get_dsk_keys</code> with
+   <code>{station_sns, invalid_dsks}</code> → per-device <strong><code>dsk_key</code></strong> (plus <code>expiration</code>).</li>
 </ol>
-<p>Once the DSK + P2P id are cached, the cloud is out of the command path; what
+<p>Store, per printer: <code>secret_key</code>, <code>p2p_did</code> and <code>dsk_key</code>. The MQTT username is
+<code>eufy_</code> + <code>user_id</code> and the MQTT password is the account email. (A separate
+<code>/v3/pc</code> <code>/openapi</code> key-exchange layer AES-signs bodies on <em>that</em> surface only;
+the token grab above does not use it — confirmed live by a 401, not a 463.)</p>
+<p>Once the keys + P2P id are cached, the cloud is out of the command path; what
 stays cloud-dependent is first-time bootstrap, off-LAN control, map/project/AI
 ("Make It Real") features and firmware.</p>
 <h2 id="the-local-control-plane-observed">The local control plane (observed)<a class="headerlink" href="#the-local-control-plane-observed" title="Permanent link">&para;</a></h2>
@@ -9267,8 +9278,13 @@ also open — every observed job uploaded an RGBA image.</p>
 <ul>
 <li>The <strong>discovery, cloud-login and DSK/transport-shape</strong> facts are <strong><code>reported</code></strong>
   — recovered by <em>static</em> inspection of the shipped eufyMake Android app and the
-  Anker Make Studio macOS slicer. No request was made against the live API, no
-  device was discovered on a LAN, and the cloud-free bootstrap was not driven.</li>
+  Anker Make Studio macOS slicer, cross-checked against two public reference
+  clients for the sibling M5. The one live check was the password seal: a
+  password sealed as the spec describes, POSTed to <code>/v2/passport/login</code> with a
+  throwaway address, was <strong>decrypted</strong> server-side (code 26006 "account
+  incorrect", not a crypto error), and <code>query_fdm_list</code> returned HTTP 401 with
+  no key-exchange header. No device was discovered on a LAN, no real account was
+  signed in, and the cloud-free bootstrap was not driven.</li>
 <li>The <strong>local control-plane</strong> facts (command vocabulary, framing, status model,
   print-job container, maintenance) are <strong>observed live</strong> on an owner's own unit,
   read from the app's already-decrypted plaintext.</li>

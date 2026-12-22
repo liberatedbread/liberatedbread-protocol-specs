@@ -9143,6 +9143,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#p18" class="md-nav__link">
+    <span class="md-ellipsis">
+      P18 — An executable account-token flow
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -9420,6 +9429,15 @@
   <a href="#p17" class="md-nav__link">
     <span class="md-ellipsis">
       P17 — A home for Bluetooth Classic
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#p18" class="md-nav__link">
+    <span class="md-ellipsis">
+      P18 — An executable account-token flow
     </span>
   </a>
   
@@ -10353,6 +10371,62 @@ never will work, which the <code>host_compatibility</code> verdict states per sp
 rather than leaving to a footnote.</p>
 <p><strong>Effort.</strong> Schema and docs: done. Consumer: an Android/Linux RFCOMM transport
 in the mobile app, which is the second half of this change.</p>
+<h3 id="p18">P18 — An executable account-token flow<a class="headerlink" href="#p18" title="Permanent link">&para;</a></h3>
+<p><strong>Status: landed.</strong> <code>token_flow</code> is in <code>schema.json</code> on <code>setup_method</code>, the
+iRobot Roomba and eufyMake E1 specs carry one, and <code>scripts/test_token_flow.py</code>
+drives both from the YAML. The rest of this section is written as it was
+proposed.</p>
+<p><strong>Problem.</strong> A <code>cloud_account</code> method existed to do exactly one thing — hand a
+client the credential the device needs — and that was the one thing it could
+not be driven to do. <code>steps</code> described the login-then-fetch sequence in prose,
+<code>issues_credentials</code> named what the flow yielded, and <code>setup_step.request</code>
+carried a <code>service</code>/<code>action</code>/<code>arguments</code> shape that named arguments but had no
+URL template, no way to feed one call's reply into the next, no success or
+error conditions, and no account of a client-side crypto step. So the consumer
+that P12 taught to <em>execute</em> a Hue pairing could only render a Roomba or
+eufyMake account login as a wizard script for a human to follow by hand. Two
+real flows forced the issue: iRobot's (discover regional endpoints → a Gigya
+identity assertion → exchange it at the iRobot API for a <code>robots</code> map keyed by
+BLID, each carrying the local password) and eufyMake's (seal the password with
+an ephemeral ECDH exchange against a fixed app-embedded key → list the
+account's printers, each carrying its MQTT <code>secret_key</code> and P2P id → fetch each
+printer's P2P <code>dsk_key</code>).</p>
+<p><strong>Evidence.</strong> <code>irobot-roomba.yaml</code> and <code>eufymake-e1.yaml</code>, whose
+<code>cloud_account</code> methods both needed the same four things prose cannot make
+executable: an ordered call list where a capture from one reply addresses the
+next; a host chosen by region or carried from a login reply; a named crypto
+seal for the password; and a result that is sometimes a map keyed by device id
+and sometimes a list of device objects. The eufyMake flow also surfaced a
+factual correction — the per-device <code>secret_key</code> is the MQTT key (AES-CBC under
+a fixed IV), while the <code>dsk_key</code> is the ThroughTek P2P login key — that the
+previous prose-only spec had conflated.</p>
+<p><strong>Proposal.</strong> A <code>token_flow</code> block on <code>cloud_account</code> (and its stages): <code>inputs</code>
+(person-supplied, <code>secret: true</code> for values never stored), optional
+<code>handshakes</code> (today one shape, <code>ecdh_seal</code>), an ordered <code>requests</code> list, and a
+<code>result</code> map from the credential-bearing reply to per-device credentials. A
+request carries <code>method</code>/<code>path</code>/<code>host</code>/<code>encoding</code>/<code>headers</code>/<code>body</code>/<code>captures</code>/
+<code>success</code>/<code>outcomes</code>. The <code>source:</code> vocabulary extends P12's — <code>input:</code>,
+<code>capture:</code>, <code>literal:</code>, <code>handshake:</code> alongside <code>credential:</code> — so a reader who
+knows how a <code>commands</code> parameter resolves already knows how a flow field does.
+<code>outcomes</code> carry a fixed <code>meaning</code> enum (<code>bad_credentials</code>, <code>captcha_required</code>,
+<code>second_factor_required</code>, <code>redo_handshake</code>, <code>reauthenticate</code>, …) so a client
+reacts without parsing prose, and <code>optional: true</code> marks a retry-only field
+(the echoed captcha id, the emailed code) that is exempt from the forward-only
+capture rule. <code>issues_credentials</code> gained one optional key, <code>request</code>, naming
+which flow request carries each value — the flow analogue of its existing
+<code>command</code>.</p>
+<p><strong>Compatibility.</strong> Additive. <code>setup_method</code> is open, so no existing spec
+changed; a consumer that predates the key still renders the method from <code>steps</code>
+and <code>cloud</code>, which is the old behaviour. The one real risk — that a method
+newly carrying <code>issues_credentials</code> would perturb a test that keys on it — was
+checked: the Roomba button method stays the first match, so
+<code>test_roomba_spec.py</code> is unmoved.</p>
+<p><strong>Effort.</strong> Small schema; the consumer work is the real half (a flow runner
+beside the <code>commands</code> HTTP renderer — region/host selection, the ECDH seal,
+captures, the map/list result) and is the mobile app's iRobot and eufyMake
+sign-in. Deferred: a <code>query</code>-parameter vocabulary (the iRobot discovery call
+smuggles <code>country_code</code> through a <code>{placeholder}</code> in the path for now), and a
+second handshake shape if a vendor needs one beyond <code>ecdh_seal</code>.</p>
 <h2 id="strategic-optional">Strategic / optional<a class="headerlink" href="#strategic-optional" title="Permanent link">&para;</a></h2>
 <h3 id="p7">P7 — A normalized capability vocabulary<a class="headerlink" href="#p7" title="Permanent link">&para;</a></h3>
 <p><strong>Problem.</strong> There is no machine-readable answer to "what can this device do?" that
@@ -10528,6 +10602,13 @@ this page classifiable.</p>
 <td>High</td>
 <td>Low</td>
 <td><strong>Landed</strong></td>
+</tr>
+<tr>
+<td><a href="#p18">P18</a></td>
+<td>An executable account-token flow</td>
+<td>High</td>
+<td>Low</td>
+<td><strong>Landed (schema)</strong> — mobile consumer in flight</td>
 </tr>
 <tr>
 <td><a href="#p7">P7</a></td>
