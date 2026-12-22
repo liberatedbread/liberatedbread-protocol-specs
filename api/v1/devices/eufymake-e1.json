@@ -56,6 +56,37 @@
           "effect": "EU regional equivalent of make-app; same provisioning role for EU accounts.",
           "impact": "breaks"
         }
+      },
+      {
+        "basis": "Public eufy-ink/E1 Monitor broker configuration and the capture's MQTT-over-TLS startup.",
+        "contacted_by": "app",
+        "host": "make-mqtt.ankermake.com",
+        "notes": "US/CA/MX broker. EU/GB/DE/FR use make-mqtt-eu.ankermake.com on the same port; subscribe to the concrete per-printer topics, never wildcards.",
+        "region": "us",
+        "roles": [
+          "device_cloud",
+          "telemetry"
+        ],
+        "verification": "reported",
+        "when_blocked": {
+          "effect": "Cloud-MQTT telemetry/off-LAN control stops on port 8789. Whether every cached-key LAN/P2P function continues with the broker blocked was not tested.",
+          "impact": "unknown"
+        }
+      },
+      {
+        "basis": "Public E1 Monitor region-to-broker mapping.",
+        "contacted_by": "app",
+        "host": "make-mqtt-eu.ankermake.com",
+        "region": "eu",
+        "roles": [
+          "device_cloud",
+          "telemetry"
+        ],
+        "verification": "reported",
+        "when_blocked": {
+          "effect": "EU cloud-MQTT telemetry/off-LAN control stops on port 8789; cached LAN/P2P behavior with the broker blocked was not tested.",
+          "impact": "unknown"
+        }
       }
     ],
     "endpoints": [
@@ -564,7 +595,8 @@
       "required": true
     },
     "testing": {
-      "notes": "Recovered by static inspection of the shipped eufyMake Android app and the Anker Make Studio macOS slicer. No request was made against the live API, no device was discovered on a LAN and no printer was driven. Every endpoint, the ECDH-P256 handshake, the DSK fetch/store and the ThroughTek P2P LAN search are therefore `reported`, not `confirmed`.\n",
+      "detail": "capture-verified",
+      "notes": "No independent client has been driven end-to-end against a printer. Four owner-authorized Studio sessions on 2026-12-20 captured the local command surface of one V8260 on firmware 4.0.36 and 645 signed API request headers. Static inspection of Studio 5.2.1 and the current login page recovered the password/API signing constructions; the captures did not retain the browser shareKey, so captured HMACs were not recomputed. Public eufy-ink and E1 Monitor implementations corroborate the cloud MQTT transport and telemetry. No fresh password grant, firmware update, reset or cloud-blocked local session was performed.\n",
       "status": "untested"
     },
     "transport": "mqtt",
@@ -580,16 +612,19 @@
     ]
   },
   "evidence": {
+    "december_followup": "Four evidence classes are kept separate. (1) Static inspection of the eufyMake Android app and Anker Make Studio native libraries supplied the original endpoints, DSK/transport and ThroughTek roles. (2) Four owner-authorized Studio sessions on 2026-12-20 supplied the local command vocabulary, file channels, completion sequence, maintenance, print modes and 645 signed-request headers for one V8260 on 4.0.36. (3) Static Studio 5.2.1/login-page JavaScript supplied the desktop password, key-exchange and request-signing constructions; no browser shareKey was available to validate the captured HMACs, and no fresh password grant was captured. (4) Public eufy-ink 8c299880bff356b1e817e5fa7bc0f908ab8a025e and E1 Monitor 2e124c6b5759826bfc0325e298d9834757aa356c supplied independent broker, frame, telemetry and credential-handling evidence. The offered firmware package was not downloaded, no independent client was driven, and the capture host remained logged in, so cloud-free bootstrap was not re-established.\n",
     "documentation_review": "Two bases. (1) Static inspection of the shipped eufyMake Android app (Flutter AOT image and resources) and the Anker Make Studio / eufyMake desktop slicer (libAnkerNet) — the account-login endpoint and its field names, the fixed server key, the ECDH-P256 password seal, the per-device secret_key MQTT key with the fixed `3DPrintAnkerMake` IV, the dsk_key P2P login key and the device-key store routine, query_fdm_list / get_dsk_keys, the AES/CBC MQTT tell, and the ThroughTek PPPP (cs2p2p) LanSearch / P2P symbols; all string- and symbol-level, no device driven. Cross-checked against two public reference clients for the sibling AnkerMake M5 (the MIT anchormake and ankermake-m5-protocol projects) and the vendor's own published AGPL slicer source and web sign-in bundle. One live check was made against the cloud: a password sealed to the fixed key was POSTed to /v2/passport/login with a throwaway address and the server decrypted it (code 26006), confirming the seal; query_fdm_list returned HTTP 401 (not 463) with no key-exchange header, confirming that layer is not part of the token grab. No real account was signed in. (2) Live observation of an owner's own E1 (model V8260, firmware 4.0.x) driven from Anker Make Studio 5.2.1, reading the app's already-decrypted plaintext — this established the local command vocabulary, the command/file channel framing, the status model, the print-job container and the maintenance/motion commands (protocol_details.local_control_observed), with no serials, keys, tokens, user id, LAN addresses or design content recorded. The capture host was logged in to the cloud, so the cloud-free bootstrap was not re-established by observation.\n",
     "open_questions": [
       "The confirmed ThroughTek LAN-search UDP port (32108 is the CS2/PPPP stack default, assumed here) and the probe/reply byte formats.",
-      "DSK exact length/encoding, whether it is the raw P2P key or a KDF seed, and its expiration/about_to_be_replaced semantics.",
-      "The key_exchange request/response field names and the TBS/signature layout (the separate transport-encryption layer, not the token grab).",
-      "IV derivation for the AES/CBC payloads (P2P and MQTT).",
+      "DSK exact length/encoding, whether it is the raw P2P key or a KDF seed, its expiration/about_to_be_replaced semantics and P2P IV derivation.",
+      "A fresh password grant and fresh key-exchange capture with test-account keys, to validate password encoding and HMACs without relying on source alone.",
+      "Whether native AnkerNet/PPCS response validation differs from the inspected desktop JavaScript paths, and whether the missing application-level checks have a practical security impact beyond TLS.",
+      "Cloud-MQTT C1-C3 fragmentation/reassembly rules; the reviewed monitor accepts complete single frames only.",
       "Whether any P2P path streams pre-separated PRN (texture/2.5D or offline), or the device always rasterises from the uploaded RGBA; and the alpha-channel meaning in that RGBA.",
       "A few observed-but-unconfirmed command meanings (1143 home, 1164, the 1181 fields, 1209 value:2) and the 1142 jog units.",
       "Whether a cached DSK + P2P id drive the printer with the cloud fully blocked (the capture host was logged in).",
-      "Whether unbind/reset rotates the secret_key, DSK or P2P id, and whether a cached set survives the cloud being shut down."
+      "Whether unbind/reset rotates the DSK or P2P id, and whether a cached pair survives the cloud being shut down.",
+      "Firmware package decryption, signature/integrity verification, rollback and power-loss recovery."
     ],
     "resolved_since_last_revision": [
       "Account sign-in is email + password (password ECDH-sealed to a fixed app key), NOT a key-exchange step; confirmed live to the point of password decryption.",
@@ -597,6 +632,37 @@
       "query_fdm_list / get_dsk_keys need only the X-Auth-Token; the /v3/pc /openapi key_exchange layer is not part of the token grab (live 401, not 463)."
     ]
   },
+  "features": [
+    {
+      "dfu": {
+        "dfu_mode": {
+          "notes": "The community telemetry map reports state/step 6/1 during firmware update, with 1047 download/upgrade percentages. No bootloader name, address or recovery console was captured."
+        },
+        "enter": {
+          "how": "unknown",
+          "notes": "Studio receives and presents the cloud offer. No local bootloader-entry command or verified update sequence is declared."
+        },
+        "image": {
+          "algorithm": "unknown",
+          "format": "Vendor-labelled encrypted full BIN package; package contents and signature/integrity envelope were not recovered.",
+          "notes": "The captured V8260 firmware report was 4.0.36. Studio offered ANKER_V8260_RELEASE_4.0.36_0001_20261202_8E6E42_ENCRYPT.bin, 375,210,400 bytes, MD5 bf22b2b33c4f3ed9c032e4850920de90. The package was not downloaded, decrypted or installed. The MD5 is recorded as vendor-offered metadata, not independently recomputed.\n",
+          "signing": "unknown",
+          "source": "vendor_cloud"
+        },
+        "mechanisms": [
+          "vendor_cloud"
+        ],
+        "notes": "Capture evidence establishes the offered package metadata only. It does not establish a safe third-party update path.",
+        "recovery": {
+          "interrupted": "unknown",
+          "notes": "Rollback, power-loss behavior and post-update credential persistence are unverified."
+        },
+        "transport": "cloud",
+        "verification": "reported"
+      },
+      "type": "firmware_update"
+    }
+  ],
   "helpful_urls": [
     {
       "description": "Vendor product site for the eufyMake E1 UV printer line.",
@@ -608,6 +674,24 @@
       "kind": "vendor_support",
       "title": "eufyMake support",
       "url": "https://support.eufymake.com"
+    },
+    {
+      "description": "Aggregator-hosted copy of the official model-specific E1/V8260 guide covering safety, setup, printing workflows and maintenance.",
+      "kind": "manual",
+      "title": "eufyMake UV Printer E1 user guide (V8260, PDF)",
+      "url": "https://device.report/m/da4939a0d75317b6ed3f20b08aba01c291473c6b8ffa39b377cbba10029d176d"
+    },
+    {
+      "description": "Independent broker authentication, concrete topics, AES-256-CBC framing and 1027 status-query implementation.",
+      "kind": "implementation",
+      "title": "eufy-ink cloud-MQTT protocol and client (pinned)",
+      "url": "https://github.com/masto/eufy-ink/tree/8c299880bff356b1e817e5fa7bc0f908ab8a025e"
+    },
+    {
+      "description": "Independent verified-TLS client, frame parser, telemetry mappings, freshness rules and synthetic protocol tests.",
+      "kind": "implementation",
+      "title": "E1 Monitor read-only cloud telemetry (pinned)",
+      "url": "https://github.com/deadmeat75/eufymake-e1/tree/2e124c6b5759826bfc0325e298d9834757aa356c"
     }
   ],
   "http_endpoints": [
@@ -616,6 +700,27 @@
       "method": "POST",
       "name": "ECDH session key exchange",
       "path": "/v3/app/oauth/key_exchange",
+      "status": "unverified"
+    },
+    {
+      "description": "Current email/password variant followed by the quick-login session step. Password protection is reversible ECDH/AES-CBC, not a hash; see protocol_details.password_login and api_request_signing.",
+      "method": "POST",
+      "name": "Account password login (v2)",
+      "path": "/v2/passport/login",
+      "status": "unverified"
+    },
+    {
+      "description": "Alternate email/password variant with the same outer request encryption/signing and quick-login step. A fresh grant was not captured.",
+      "method": "POST",
+      "name": "Account password login (legacy variant)",
+      "path": "/passport/login",
+      "status": "unverified"
+    },
+    {
+      "description": "Session establishment step following either password-login variant; account tokens are separate from negotiated request-HMAC keys.",
+      "method": "POST",
+      "name": "Complete account session login",
+      "path": "/app/muses/passport/quick_login",
       "status": "unverified"
     },
     {
@@ -644,20 +749,117 @@
     "covers": [
       "LAN discovery/reachability shape (cloud enumeration + P2P LanSearch).",
       "The account-login + ECDH + DSK/P2P-id provisioning flow, so a client can obtain and store the credentials.",
-      "The transport shape (MQTT AES/CBC over a ThroughTek P2P tunnel; LAN-direct WebSocket for file transfer)."
+      "The transport shape (MQTT AES/CBC over a ThroughTek P2P tunnel; LAN-direct WebSocket for file transfer).",
+      "The desktop password/API ECDH and request-HMAC constructions, with their GET and response-validation boundaries.",
+      "Cloud-MQTT broker authentication, concrete topics, AES-256-CBC MA/MB framing, status query and telemetry field scaling."
     ],
     "not_covered": [
       "A route to the DSK / P2P id that does not involve an account login.",
       "The ThroughTek probe/reply byte formats and the confirmed LAN-search port.",
       "Whether a cached DSK + P2P id keep working after the vendor cloud is shut down.",
-      "A pre-separated-raster (PRN) path, if one exists over P2P; observed jobs upload an RGBA image the printer rasterises itself."
+      "A pre-separated-raster (PRN) path, if one exists over P2P; observed jobs upload an RGBA image the printer rasterises itself.",
+      "Fragmented cloud-MQTT C1-C3 reassembly, which the reviewed read-only monitor does not implement.",
+      "Firmware package download/decryption, signature verification, rollback and a third-party update procedure."
     ],
     "status": "native",
     "summary": "Once a client holds a printer's DSK and P2P id (both cloud-issued once), control runs locally over the ThroughTek P2P LAN tunnel with no cloud in the command path. Marked identify_only at the device level because the full control command set is not yet reproduced.\n"
   },
   "mqtt": {
+    "auth": {
+      "client_id": "generated",
+      "credentials": [
+        {
+          "description": "Account user ID from the current Studio account cache; broker username is eufy_<user_id>.",
+          "name": "user_id"
+        },
+        {
+          "description": "Owning account email from the same cache, URL-decoded for the broker password.",
+          "name": "email"
+        },
+        {
+          "description": "The selected printer's 64-hex-character secret_key from the current Studio device cache; decode it to 32 bytes locally and never log it.",
+          "name": "secret_key"
+        },
+        {
+          "description": "CA certificate matching Studio's broker and account region; select a CA .crt/.pem, never a private key.",
+          "name": "ca_certificate"
+        }
+      ]
+    },
     "transport_security": "tls"
   },
+  "mqtt_topics": [
+    {
+      "description": "Encrypted commandType notices, often a JSON list after decryption. See protocol_details.cloud_mqtt.",
+      "direction": "subscribe",
+      "name": "Printer status and batched telemetry",
+      "payload_format": {
+        "encoding": "binary"
+      },
+      "qos": 0,
+      "topic": "/phone/maker/{station_sn}/notice"
+    },
+    {
+      "description": "Encrypted singleton command replies.",
+      "direction": "subscribe",
+      "name": "Command replies",
+      "payload_format": {
+        "encoding": "binary"
+      },
+      "qos": 0,
+      "topic": "/phone/maker/{station_sn}/command/reply"
+    },
+    {
+      "description": "Encrypted replies to status queries.",
+      "direction": "subscribe",
+      "name": "Query replies",
+      "payload_format": {
+        "encoding": "binary"
+      },
+      "qos": 0,
+      "topic": "/phone/maker/{station_sn}/query/reply"
+    },
+    {
+      "description": "Encrypted per-printer change events.",
+      "direction": "subscribe",
+      "name": "Printer change notices",
+      "payload_format": {
+        "encoding": "binary"
+      },
+      "qos": 0,
+      "topic": "/phone/maker/{station_sn}/change_notice"
+    },
+    {
+      "description": "Encrypted per-account change events.",
+      "direction": "subscribe",
+      "name": "Account change notices",
+      "payload_format": {
+        "encoding": "binary"
+      },
+      "qos": 0,
+      "topic": "/phone/user/{user_id}/change_notice"
+    },
+    {
+      "description": "App-format encrypted 1027 status query; use only after the concrete subscriptions succeed.",
+      "direction": "publish",
+      "name": "Status query",
+      "payload_format": {
+        "encoding": "binary"
+      },
+      "qos": 0,
+      "topic": "/device/maker/{station_sn}/query"
+    },
+    {
+      "description": "App-format encrypted command channel. No command beyond the read-only 1027 query is declared by this spec.",
+      "direction": "publish",
+      "name": "Printer command",
+      "payload_format": {
+        "encoding": "binary"
+      },
+      "qos": 0,
+      "topic": "/device/maker/{station_sn}/command"
+    }
+  ],
   "protocol_details": {
     "account_login": {
       "codes": "0 ok; 26006/26108 wrong email or password; 100032 captcha required (+captcha_id, base64 PNG via /passport/generate/captcha); 100033 captcha wrong; 26050/26052 second factor; 26105 inactive; HTTP 401 unauthenticated.",
@@ -666,6 +868,126 @@
       "password_seal": "The password is sealed before it leaves the client: an ephemeral P-256 keypair does ECDH against a FIXED server public key baked into the app (04c5c00c..c076), the shared-secret X coordinate (32 bytes) is the AES key with the IV as its first 16 bytes, and the password is AES-CBC/PKCS7 encrypted and base64-encoded into the body as `password`, with the ephemeral public key as `client_secret_info.public_key`. CONFIRMED live: the server decrypts a password sealed this way (it returns code 26006, account-not-found, not a crypto error). The fixed key is published verbatim in three independent public projects.\n",
       "reply": "data carries auth_token (~30 days, token_expires_at), user_id, domain (the API host for later calls), and fa_info.step when a second factor is required."
     },
+    "api_request_signing": {
+      "body_encryption": "bodyCipher = Base64(randomIV16 || AES-128-CBC(key=hexToBytes(shareKey), iv=randomIV16, plaintext=requestBody, padding=PKCS7)).",
+      "capture_boundary": "Four sessions contain 645 signed fetch requests with 64-hex X-Signature, 32-hex nonce, 32-hex key identifier, 48-character auth token and 32-character Gtoken. One key identifier and auth token were reused across sessions. No browser shareKey was recovered, so these captured signatures were not independently recomputed; the algorithm itself comes from source.\n",
+      "hmac": {
+        "get_message": "request_ts + '+' + request_once; omit bodyCipher even if a GET carries a body. Empty-body requests use the same short message.",
+        "key": "ASCII(shareKey), meaning the 32 lowercase hex characters, NOT the raw 16-byte AES key.",
+        "non_get_message": "request_ts + '+' + request_once + '+' + bodyCipher when the body is non-empty and the method is not GET.",
+        "output": "X-Signature = lowercaseHex(HMAC-SHA256(key, message))."
+      },
+      "other_headers": {
+        "X-Encryption-Info": "algo_ecdh",
+        "X-Replay-Info": "replay",
+        "identity": "X-Auth-Token and Gtoken identify the account/session and are separate from the HMAC key."
+      },
+      "response_decryption": "Base64-decode response data and AES-CBC-decrypt with the raw 16-byte shareKey before parsing JSON.",
+      "response_validation": "The inspected desktop fetch and worker paths parse the decrypted response without an application-level response-signature comparison. The inspected worker is only a fetch/JSON wrapper. A native path may differ. This is a source-level boundary, not a demonstrated TLS or account bypass.\n",
+      "share_key": "The 32-character lowercase shareKey text from session_key_exchange; hexToBytes(shareKey) supplies the 16-byte AES key.",
+      "synthetic_vectors": {
+        "body_cipher": "AAECAwQFBgcICQoLDA0ODxA=",
+        "get_expected_hmac_sha256": "d0d92a8beb4dffc8b0ad9e5c1011e5433368ec364849eea061cefcd7c7ec543c",
+        "post_expected_hmac_sha256": "c219189467a064b03f72bbd26e0b39900be1e99c41cec751b5b3df077b11606e",
+        "provenance": "Invented key, timestamp, nonce and ciphertext-shaped Base64 text. POST and GET vectors differ only by the documented GET body omission.",
+        "request_once": "00112233445566778899aabbccddeeff",
+        "request_ts": "1766330000",
+        "share_key_hex": "000102030405060708090a0b0c0d0e0f"
+      },
+      "verification": "reported"
+    },
+    "cloud_mqtt": {
+      "authentication": {
+        "client_id": "pc_macos_AnkerMakeStudio_direct_<user_id>_<12 fresh hex characters>_<milliseconds since Unix epoch>",
+        "password": "Account email after URL decoding.",
+        "secret_key": "Hex-decode the Studio device-list secret_key from 64 hex characters to exactly 32 bytes. This is credential material; never log or commit it.",
+        "source": "Use the current Studio device/account cache for the owning account and selected printer; no credentials are printed here.",
+        "username": "eufy_<user_id>"
+      },
+      "basis": "Public eufy-ink at 8c299880bff356b1e817e5fa7bc0f908ab8a025e and E1 Monitor at 2e124c6b5759826bfc0325e298d9834757aa356c, plus the December Studio sessions.",
+      "brokers": {
+        "ca": "Use the CA certificate matching Studio's broker and region; do not disable verification or select a private-key file.",
+        "keepalive_seconds": 60,
+        "port": 8789,
+        "regions": {
+          "EU_GB_DE_FR": "make-mqtt-eu.ankermake.com",
+          "US_CA_MX": "make-mqtt.ankermake.com"
+        },
+        "transport_security": "tls"
+      },
+      "encryption": {
+        "algorithm": "AES-256-CBC with PKCS7 padding.",
+        "iv_ascii": "3DPrintAnkerMake",
+        "key": "The raw 32-byte device secret_key.",
+        "scope": "This fixed IV is for the cloud-MQTT frame format. Do not apply it to the independent browser API or P2P ECDH sessions."
+      },
+      "framing": {
+        "checksum": "One byte: XOR of every preceding frame byte, including magic, header and ciphertext.",
+        "ciphertext": "Starts at header_bytes (plus two for MB), is a positive multiple of 16 bytes, and ends before the final checksum byte.",
+        "common_fields": {
+          "M3": 5,
+          "M4": 1,
+          "M6": 5,
+          "M7": "0x46 ('F')",
+          "packet_num": "uint16 LE",
+          "packet_type": "0xc0 single frame; 0xc1-0xc3 fragmented"
+        },
+        "magic_and_size": {
+          "MA": "uint16 LE total wire length at offset 2; use when total <= 65535.",
+          "MB": "uint32 LE final wire length at offset 2. A builder switching from the 64-byte app header adds 2 for the wider size field, so the computed value still equals the final frame length. Header lengths grow by two."
+        },
+        "parse_rules": [
+          "Require MA/MB, exact declared total length, a supported header size, at least 16 ciphertext bytes and a multiple-of-16 ciphertext length.",
+          "Reject a checksum mismatch before decryption. Accept only packet_type 0xc0 unless a client implements C1-C3 reassembly; the reviewed E1 Monitor accepts complete single frames only.",
+          "Decrypt with AES-256-CBC and remove PKCS7 padding. Accept a bare JSON object for singleton replies or a list of objects for batched notices; validate every commandType instead of merging arbitrary objects."
+        ],
+        "variants": {
+          "app_command": {
+            "M5": 2,
+            "header_bytes": 64,
+            "layout": "12 common/header bytes, time uint32 LE (0 from the desktop), 37-byte ASCII DeviceGUID C string, then 11 zero bytes. Use a fresh UUID and zero packet_num.",
+            "requirement": "The printer accepts the query in this 64-byte app form; the 24-byte broadcast form is silently ignored for commands."
+          },
+          "m5c_alternative": {
+            "M5": 1,
+            "header_bytes": 24,
+            "scope": "Recognized by the public parser for the related M5C family, not needed for E1 monitoring."
+          },
+          "printer_broadcast": {
+            "M5": 6,
+            "header_bytes": 24,
+            "layout": "12 common/header bytes, then 12 reserved/timestamp bytes; no DeviceGUID."
+          }
+        }
+      },
+      "initial_query": {
+        "behavior": "After subscribing, send one app-format query to request a full status push. Public monitoring clients periodically repeat it; no other write is required for read-only telemetry.",
+        "plaintext_json": "{\"commandType\":1027,\"value\":0}",
+        "topic": "/device/maker/<station_sn>/query"
+      },
+      "synthetic_vector": {
+        "device_guid": "123e4567-e89b-12d3-a456-426614174000",
+        "expected_ciphertext_hex": "4eefff5462a6254d523742cbbfea3a462eb8b99795fc98b2f674b31ad2a1c9a3",
+        "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "plaintext_json": "{\"commandType\":1027,\"value\":0}",
+        "provenance": "Invented 32-byte key and documentation UUID. The expected ciphertext independently exercises the declared key length, fixed IV and PKCS7 padding; it is not captured traffic."
+      },
+      "topics": {
+        "acl": "The broker refuses # and + wildcard subscriptions; subscribe to each concrete topic at QoS 0.",
+        "publish": {
+          "command": "/device/maker/<station_sn>/command",
+          "query": "/device/maker/<station_sn>/query"
+        },
+        "subscribe": [
+          "/phone/maker/<station_sn>/notice",
+          "/phone/maker/<station_sn>/command/reply",
+          "/phone/maker/<station_sn>/query/reply",
+          "/phone/maker/<station_sn>/change_notice",
+          "/phone/user/<user_id>/change_notice"
+        ]
+      },
+      "verification": "reported"
+    },
     "control_messages": {
       "mqtt_client_id": "Client-id format 'dev_fdm_<40-hex>_...'. The specific client-id value and the broker's internal cluster hostname seen in the build are deliberately NOT recorded (a per-client id and an internal/CI name, neither a reusable product fact).\n",
       "shape": "Commands are JSON carrying an integer `commandType` plus the owner's user id and command-specific fields; replies echo the `commandType` and add a `reply` (and often `value`). Asynchronous pushes use the same space. A substantial slice of the vocabulary is now observed live and documented in protocol_details.local_control_observed and in research-notes/eufymake-e1-p2p-control.md; some command meanings and the byte-level crypto specifics remain open.\n"
@@ -673,7 +995,7 @@
     "device_key_dsk": {
       "fetch_endpoint": "/v3/app/equipment/get_dsk_keys (also /v1/app/equipment/get_dsk_keys)",
       "scope": "Per device; the client sends {station_sns, invalid_dsks} and stores the returned list of keys.",
-      "use": "The DSK is the ThroughTek P2P LOGIN key, not the MQTT key: it authenticates the P2P session (the SDK's device-login-with-DSK exchange). The MQTT payload key is the per-device `secret_key` from query_fdm_list, used AES-CBC under the fixed IV `3DPrintAnkerMake` (decrypt-error tell: 'Mqtt Aes Cbc Decrypt Error!'). Exact DSK length/encoding, whether it is the raw key or a KDF seed, and its `expiration` semantics are open questions.\n"
+      "use": "The DSK is the ThroughTek P2P LOGIN key, not the MQTT key: it authenticates the P2P session (the SDK's device-login-with-DSK exchange). The MQTT payload key is the per-device `secret_key` from query_fdm_list, which independent clients hex-decode from 64 characters to 32 raw bytes for AES-256-CBC with the fixed IV declared in cloud_mqtt. Exact DSK length/encoding, whether it is the raw key or a KDF seed, its `expiration` semantics and P2P IV handling remain open questions.\n"
     },
     "local_control_observed": {
       "basis": "Live observation of one owner's own printer; derived facts only. No serials, keys, tokens, user id, LAN addresses or design content recorded.\n",
@@ -683,7 +1005,7 @@
           "1085": "error event push (err_buf[].err_code). 0xFD011000{05..0A} = cartridge slot C..G removed; 0xFD01030012 = print complete"
         },
         "maintenance_motion": {
-          "1064": "built-in / test print {mode:4, value:0} start, value:1 stop; completion push carries image_url",
+          "1064": "calibration/camera/test command. mode:9 = camera bed scan (state 4 step 7); mode:4 = built-in test print, value:0 start / value:1 stop, with completion progress and image_url",
           "1102": "regular clean {value:1, area:[...]}; area = per-channel mask in colorSort order C,M,Y,K,W,G",
           "1116": "~9-minute clean {value:1, area:[...]}",
           "1142": "jog an axis {value:{x|y|z: +/-N}} (accepted but no-ops at a travel limit; units unconfirmed)",
@@ -693,8 +1015,8 @@
           "1207": "45-minute deep clean {value:1}"
         },
         "print_flow": {
-          "1001": "print-progress push (progress in 1/100 %, time = seconds remaining)",
-          "1057": "sent by the client at end of print, after the completion event",
+          "1001": "print-progress push (progress in 1/100 %, time = seconds remaining, totalTime = elapsed seconds)",
+          "1057": "client sends value:0 after the completion event; state then returns to 0",
           "1104": "pre-print checks — check_type [1,0,0] device, [0,1,0] plate",
           "1105": "bed camera snapshot / substrate scan before a print (-> state 8)",
           "1164": "pre-print step (inferred)",
@@ -702,7 +1024,7 @@
           "1187": "white-ink flush check (need_flash, white_consume, white_seconds)",
           "1202": "ICC / firmware pre-print check",
           "1209": "expired-ink waiver. value:1 sets ignoreExpired; value:0 at print start is a status query (expireInk flags + remind)",
-          "15000": "P2P file transfer. mode:1 = autofill/scan tar; mode:0 = print-job upload (starts the print)"
+          "15000": "P2P file transfer. mode:1 = autofill/scan tar; mode:0 = print-job upload (starts the print). Job uploads were observed with enableEncry:1 on channel 4."
         },
         "status_query": {
           "1027,1002,1131,1154,1159": "startup status / feature-flag queries",
@@ -727,7 +1049,36 @@
       "print_job_format": "For the normal flatbed photo path, the job uploaded over the file channel (15000 mode:0) is a TAR containing a camera alignment JPEG (for registration) and an 8-bit RGBA PNG raster at the canvas size (~720 dpi). The printer performs the RIP / colour separation itself for this path — the slicer sends an ordinary RGBA image, NOT pre-separated C/M/Y/K + White + Gloss drop data. Print parameters travel in the 1068 record's print_setting_params: printModel 200 = normal / 124 = relief texture, craft_mode 0 = normal / 6 = relief texture, printQuality 1 = standard / 2 = high, white_offset = white-ink choke in mm. The desktop slicer still contains its own PRN/raster engine, so a separate pre-separated-raster path (offline, or for a texture/2.5D mode) very likely exists; no P2P capture so far has carried PRN. Design content is NOT reproduced here.\n",
       "push_mirroring": "Most async status pushes arrive over BOTH the P2P status channel and the cloud MQTT path in the same JSON shape, so a local-only client sees the full status stream without the cloud.\n",
       "status_model": {
+        "mapping_rule": "Keep unknown state/step pairs as Unknown with the raw pair. The December captures include 2/5 and 2/7 but do not establish labels. One monitor code table calls 2/5 Preparing print while its release notes leave 2/5 unknown, so that label remains unresolved; 2/7 and 8/2 have no established label.",
         "push": "commandType 1000, shaped {state, step, ext}",
+        "remote_activity": "A maintenance state can arrive without a command from the local Studio instance. It may have started on another host; do not infer a local request from a pushed state.",
+        "state_steps": {
+          "0/0": "idle",
+          "10/0": "cartridge check / removal",
+          "13/0": "post-maintenance ink injection required after moisturizing (inferred)",
+          "13/1": "post-maintenance ink injection required before printing",
+          "2/1": "transferring print file",
+          "2/2": "waiting for Start",
+          "2/3": "paused",
+          "2/4": "printing",
+          "2/6": "priming print head",
+          "4/1": "built-in test print",
+          "4/7": "camera bed scan",
+          "5/1": "regular clean",
+          "5/10": "automatic deep cleaning",
+          "5/17": "white-ink recovery",
+          "5/2": "approximately nine-minute clean",
+          "5/23": "enhanced clean (about three minutes)",
+          "5/24": "45-minute deep clean",
+          "5/3": "ink injection",
+          "5/7": "automatic flash clean",
+          "5/9": "automatic moisturizing",
+          "6/1": "firmware update",
+          "7/0": "home axes (inferred)",
+          "7/1": "axis jog",
+          "8/0": "taking snapshot",
+          "9/0": "calibration / self-check"
+        },
         "states": {
           "0": "idle",
           "10": "error (e.g. a cartridge removed)",
@@ -736,7 +1087,238 @@
           "5": "maintenance (step selects the maintenance type)",
           "7": "moving (jog / home)",
           "8": "pre-print check"
-        }
+        },
+        "unmapped_pairs": [
+          "2/5",
+          "2/7",
+          "8/2"
+        ]
+      },
+      "telemetry_fields": {
+        "1001": {
+          "progress": {
+            "notes": "Raw 0-10000. Reaching 100% alone is not completion; require the completion event and return to idle.",
+            "range": [
+              0,
+              100
+            ],
+            "scale": 0.01,
+            "unit": "%"
+          },
+          "time": {
+            "description": "Seconds remaining; reject negative values.",
+            "scale": 1,
+            "unit": "s"
+          },
+          "totalTime": {
+            "description": "Elapsed seconds; reject negative values.",
+            "scale": 1,
+            "unit": "s"
+          }
+        },
+        "1045": {
+          "beep": {
+            "values": {
+              "0": "off",
+              "1": "on"
+            }
+          },
+          "beep_level": {
+            "values": {
+              "0": "low",
+              "1": "medium",
+              "2": "high"
+            }
+          }
+        },
+        "1047": {
+          "download": {
+            "description": "Firmware download progress while state/step is 6/1.",
+            "range": [
+              0,
+              100
+            ],
+            "scale": 1,
+            "unit": "%"
+          },
+          "upgrade": {
+            "description": "Firmware activity progress while state/step is 6/1.",
+            "range": [
+              0,
+              100
+            ],
+            "scale": 1,
+            "unit": "%"
+          }
+        },
+        "1068": {
+          "totalTime": {
+            "description": "Elapsed-time fallback only when fresh 1001 elapsed data is missing.",
+            "scale": 1,
+            "unit": "s"
+          }
+        },
+        "1100": {
+          "accuracy": "Ink values are software estimates, not a precision physical gauge. Do not rely on the two displayed decimal places as measurement accuracy.",
+          "cleaningRemaining": {
+            "description": "Raw cleaning counter; physical unit is unverified.",
+            "scale": 1
+          },
+          "distanceExpiration": {
+            "description": "Countdown days per slot; negative values can represent expired ink.",
+            "scale": 1,
+            "unit": "d"
+          },
+          "expirationTimestamp": {
+            "description": "UTC Unix expiry timestamp per slot, including expired cartridges when supplied.",
+            "scale": 1,
+            "unit": "s"
+          },
+          "expired": {
+            "values": {
+              "0": "not expired",
+              "1": "expired"
+            }
+          },
+          "ignoreExpired": {
+            "notes": "Observed persisting across cartridge replacement and sessions; setting it is outside the read-only profile.",
+            "values": {
+              "0": "expiry waiver off",
+              "1": "expiry waiver on"
+            }
+          },
+          "ink_colorSort": [
+            "C",
+            "M",
+            "Y",
+            "K",
+            "W",
+            "G"
+          ],
+          "leftInk": {
+            "description": "Per-cartridge remaining estimate in colorSort order; raw 10000 = 100%.",
+            "range": [
+              0,
+              100
+            ],
+            "scale": 0.01,
+            "unit": "%"
+          },
+          "status": {
+            "notes": "Keep other codes unknown.",
+            "values": {
+              "0": "cartridge absent",
+              "1": "present"
+            }
+          },
+          "wasteInk_distanceExpiration": {
+            "scale": 1,
+            "unit": "d"
+          },
+          "wasteInk_leftInk": {
+            "description": "Waste capacity remaining, not fullness. Dashboard fullness is 100 - remaining.",
+            "range": [
+              0,
+              100
+            ],
+            "scale": 0.01,
+            "unit": "%"
+          }
+        },
+        "1105": {
+          "height": {
+            "description": "Measured substrate surface height.",
+            "scale": 1,
+            "unit": "mm"
+          },
+          "plate_type": "Fallback bed hint only before any 1118 report; it does not override direct plate/accessory reports.",
+          "progress": {
+            "range": [
+              0,
+              100
+            ],
+            "scale": 1,
+            "unit": "%"
+          }
+        },
+        "1118": {
+          "plateType": {
+            "0": "no bed detected",
+            "1": "Standard Flatbed",
+            "2": "Mini Flatbed",
+            "3": "Rotary"
+          }
+        },
+        "1126": {
+          "print_time": {
+            "description": "Estimated print time.",
+            "scale": 1,
+            "unit": "s"
+          },
+          "pump_time": {
+            "description": "Estimated priming time.",
+            "scale": 1,
+            "unit": "s"
+          },
+          "time": {
+            "description": "Preparation total-time estimate.",
+            "scale": 1,
+            "unit": "s"
+          }
+        },
+        "1133": {
+          "light": {
+            "values": {
+              "0": "off",
+              "1": "on"
+            }
+          },
+          "light_level": "Raw level; observed value 2, but the complete scale is unverified."
+        },
+        "1136": {
+          "progress": {
+            "description": "Ink-injection progress only while state/step is 5/3.",
+            "range": [
+              0,
+              100
+            ],
+            "scale": 1,
+            "unit": "%"
+          }
+        },
+        "1148": {
+          "progress": {
+            "description": "Flash-clean progress only while state/step is 5/7.",
+            "range": [
+              0,
+              100
+            ],
+            "scale": 1,
+            "unit": "%"
+          }
+        },
+        "1153": {
+          "attType": {
+            "0": "no accessory detected",
+            "1": "Mini Flatbed",
+            "2": "Standard Flatbed",
+            "4": "Rotary"
+          }
+        },
+        "1155": {
+          "progress": {
+            "description": "Deep-clean or moisturizing progress only while state/step is 5/10 or 5/9.",
+            "range": [
+              0,
+              100
+            ],
+            "scale": 1,
+            "unit": "%"
+          }
+        },
+        "basis": "December capture records plus E1 Monitor 1.3.3 at 2e124c6b5759826bfc0325e298d9834757aa356c; field meanings not observed directly remain reported.",
+        "freshness": "The independent monitor expires ordinary live fields after 120 seconds without a fresh report or on disconnect. Saved expiration dates persist; stale hardware is not presented as current.",
+        "verification": "reported"
       },
       "transport_crypto": "Per-session ECDH P-256 then AES-CBC per message, applied at the P2P layer (consistent with the AES/CBC tell in the static findings). Exact IV handling is still an open question.\n"
     },
@@ -746,13 +1328,53 @@
       "stack": "ThroughTek PPPP / CS2 (cs2p2p) — the older 'PPPP' family, not TUTK-AV.",
       "symbols": "PPPP_*, cs2p2p_*, LanSearch, ProbeDID, RlyPort (relay port), APILicense, InitString, did:."
     },
+    "password_login": {
+      "capture_boundary": "All four Studio starts used cached account tokens. No fresh password grant or key-exchange request was captured, so password-field encoding is source-verified only.",
+      "endpoints": {
+        "password_variants": [
+          "/v2/passport/login",
+          "/passport/login"
+        ],
+        "registration": "/passport/register",
+        "session_step": "/app/muses/passport/quick_login"
+      },
+      "password_transform": {
+        "client_key": "Persistent client ECDH P-256 key pair; serialize its raw public point as lowercase hex for client_secret_info.public_key.",
+        "encryption": "Derive the AES-CBC key through ECDH P-256. The derived key's first 16 bytes are also the CBC IV. Encrypt password UTF-8 with PKCS7 and Base64 the ciphertext; no random IV prefix is present in this password field.",
+        "outer_envelope": "Encrypt and sign the complete login payload again through api_request_signing.",
+        "server_key": "Use server_secret_info.public_key when available, otherwise the bundled fallback server public key. Static values are omitted.",
+        "type": "Reversible AES-CBC encryption, not an MD5 or one-way password hash.",
+        "variants": "The sibling/live account_login path uses an ephemeral client pair and fixed server key; the current desktop source describes a persistent pair and supplied/fallback key. Key lifetime is version-specific."
+      },
+      "payload": "Lowercased email, transformed password, country/region fields, optional captcha fields and client_secret_info.public_key. The login call waits for the API ECDH key to be ready.",
+      "verification": "reported"
+    },
     "session_key_exchange": {
+      "client_public_key": "Generate a fresh P-256 pair and encode the raw public point as lowercase hex. Encrypt those hex ASCII bytes with AES-CBC under the environment's static local key and a fresh random 16-byte IV. Send Base64(IV || ciphertext) in {\"client_public_key\": \"...\"}.\n",
       "curve": "NIST P-256 (prime256v1 / secp256r1)",
-      "derivation": "ECDH over P-256; the derived shared secret keys the encrypted session. The mobile app uses pointycastle ecdh + ecdh_kdf. The exact request/response JSON field names and the TBS/signature construction are not fully recovered.\n",
+      "desktop_scope": "Desktop JavaScript construction recovered from Studio 5.2.1/current login-page source. Mobile and native AnkerNet/PPCS exchanges are separate and may differ.",
       "endpoints": "/v3/app/oauth/key_exchange (mobile), /v3/pc/oauth/key_exchange (desktop), /openapi/oauth/key/exchange",
-      "fields": "client_public_key, server_public_key, public_key, algo_ecdh, auth_token, gtoken; a key_exchange_tbs (to-be-signed) value.",
+      "fields": "client_public_key, server_public_key, public_key, algo_ecdh, auth_token, gtoken.",
+      "key_exchange_signature": "lowercaseHex(HMAC-SHA256(ASCII(static_local_key), request_ts + \"+\" + request_once + \"+\" + encrypted_client_public_key)). The environment-specific static key value is deliberately not recorded.\n",
+      "request_headers": {
+        "X-Key-Ident": "Fresh UUID for this negotiated key entry.",
+        "X-Request-Once": "Separate fresh UUID nonce.",
+        "X-Request-Ts": "Current Unix seconds."
+      },
+      "response_validation": "The inspected desktop key-exchange path decrypts the server public key without comparing an application-level response signature first. A related Android implementation does verify one; do not transfer that difference to another path without evidence. TLS remains required.\n",
       "scope": "This exchange secures request/response bodies on the makeitreal /v3/pc and /openapi surface (per-app prefab keys, X-Signature/X-Request-Ts headers), and is SEPARATE from the account login. The token-grab calls (query_fdm_list, get_dsk_keys) on the make-app /v1,/v2 surface do not use it — confirmed live, where they answer HTTP 401 without any key-exchange header rather than 463. See setup.methods[].token_flow.\n",
-      "signals": "HTTP 463 => re-run key exchange / re-login; HTTP 401 => token expired, re-login."
+      "server_public_key": "Encrypted under the same static local key; decrypt it before deriving the P-256 shared secret.",
+      "share_key_derivation": "Serialize the ECDH shared secret as 64 lowercase hex characters and keep the first 32 hex characters as shareKey. For request encryption, decode those 32 hex characters to 16 raw bytes. For request HMAC, use the 32 lowercase hex characters themselves as the ASCII HMAC key.\n",
+      "signals": "HTTP 463 => re-run key exchange / re-login; HTTP 401 => token expired, re-login.",
+      "synthetic_vector": {
+        "encrypted_client_public_key": "AAECAwQFBgcICQoLDA0ODxA=",
+        "expected_hmac_sha256": "b6a84397d735726ec06df392eb0622e28006519245b0e9137d4131b4cdae121a",
+        "provenance": "Invented key, timestamp, nonce and ciphertext-shaped Base64 text; no real key exchange or credential.",
+        "request_once": "00112233445566778899aabbccddeeff",
+        "request_ts": "1766330000",
+        "static_local_key": "synthetic-local-key"
+      },
+      "verification": "reported"
     }
   },
   "protocol_handler": "eufymake_p2p_mqtt",
