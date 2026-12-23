@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Two guides for radio owners: custom firmware, and MARS/CAP mods.**
+  `docs/custom-firmware.md` lists firmware people can load themselves, radios
+  first and then the rest of the house, with the exact hardware each build is
+  for, whether there is a way back, and what it does to the transmit limits.
+  `docs/mars-cap-mods.md` covers extended-transmit mods and software unlocks
+  radio by radio, says how far to trust each report, and sets out what a real
+  emergency changes under the US amateur rules. This project has tried none of
+  it on hardware, and both pages say so.
+  `scripts/test_radio_transmit_warnings.py` holds one emergency and MARS/CAP
+  warning to the same words on every page that describes a transmit unlock, and
+  fails if a section of unlock steps has no warning box above it.
+
 - **`token_flow`: a cloud-account login written so a client can execute it.**
   A new optional block on a `cloud_account` setup method (schema P18) turns the
   prose `steps` of an account-token route into an ordered, runnable sequence:
@@ -25,6 +37,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   replies. Documented in the spec-format guide and spec-evolution P18.
 
 ### Fixed
+
+- **Baofeng targets: who may widen a transmit range, and which radios can.**
+  The UV-5R page said a wider range was legal to configure and unlawful only to
+  use. That depends on the radio: a GMRS or FRS radio loses its certification
+  when transmit frequencies are added (47 CFR 95.337), and a Part 90 licensee
+  may not program frequencies they are not authorised for (47 CFR 90.427(b)).
+  It also linked a CHIRP wiki page that no longer exists, and said the maker's
+  software writes the band-limit fields, which is disputed. The UV-17Pro page
+  said no radio in the family has an adjustable range. The K6 has a selector
+  for it, and two other models change range with keys held at switch-on.
 
 - **eufyMake E1: the MQTT key and the DSK are two different keys.** The spec
   (and research note) previously said the per-device **DSK** was the symmetric
