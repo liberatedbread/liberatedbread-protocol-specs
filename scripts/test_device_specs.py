@@ -1850,6 +1850,76 @@ def test_only_readings_and_timestamps_state_a_device_class(specs):
                 )
 
 
+# A device fills a sensor it does not have with 0xFFFF, and the scale turns
+# that into something plausible. `no_reading` says which raw numbers and which
+# flag bits those are. The schema keeps it to integer fields; these tests check
+# that what it names can occur, because an entry that never matches lets the
+# placeholder through and nothing reports it.
+
+
+def _raw_numbers(table: dict | None) -> set[int]:
+    """The integer keys of a raw-number table, written in decimal or in hex."""
+    numbers = set()
+    for key in table or {}:
+        try:
+            numbers.add(key if isinstance(key, int) else int(str(key), 0))
+        except ValueError:
+            continue  # `default`, or a byte string in a table that is not ours
+    return numbers
+
+
+def _raw_range(field: dict) -> range:
+    """Every number an integer field can hold after `mask`, before `scale`."""
+    bits = 8 * field["length"]
+    if field.get("mask"):
+        mask = field["mask"]
+        return range((mask >> ((mask & -mask).bit_length() - 1)) + 1)
+    if field["type"].startswith("int"):
+        return range(-(1 << (bits - 1)), 1 << (bits - 1))
+    return range(1 << bits)
+
+
+def test_no_reading_names_raw_values_the_field_can_hold(specs):
+    """65535 on an `int16` never matches: that field reads it as -1."""
+    for device_id, spec in specs.items():
+        for source, field in _decoded_fields(spec):
+            placeholders = _raw_numbers((field.get("no_reading") or {}).get("values"))
+            impossible = sorted(n for n in placeholders if n not in _raw_range(field))
+            assert not impossible, (
+                f"{device_id}: field {field['name']!r} of {source} has type "
+                f"{field['type']} and can never hold {impossible}, which its "
+                "no_reading.values name. State the number the field decodes to "
+                "before scaling: 0xFFFF is -1 on an int16."
+            )
+
+
+def test_no_reading_bits_are_some_of_the_fields_bits(specs):
+    """A mask outside the field never matches; one covering it matches all."""
+    for device_id, spec in specs.items():
+        for source, field in _decoded_fields(spec):
+            whole = (1 << 8 * field["length"]) - 1
+            for mask in _raw_numbers((field.get("no_reading") or {}).get("bits")):
+                assert 0 < mask < whole, (
+                    f"{device_id}: field {field['name']!r} of {source} has "
+                    f"no_reading.bits {mask:#x}, which is not some of the bits "
+                    f"of its {field['length']} bytes. ANY bit of a mask means no "
+                    "reading, so a placeholder like 0xFFFF belongs in "
+                    "no_reading.values."
+                )
+
+
+def test_a_raw_value_is_a_code_or_a_placeholder_not_both(specs):
+    for device_id, spec in specs.items():
+        for source, field in _decoded_fields(spec):
+            placeholders = _raw_numbers((field.get("no_reading") or {}).get("values"))
+            both = sorted(placeholders & _raw_numbers(field.get("values")))
+            assert not both, (
+                f"{device_id}: field {field['name']!r} of {source} gives {both} "
+                "a meaning in `values` and says in no_reading.values that it "
+                "has none."
+            )
+
+
 def _command_schema_keys() -> set[str]:
     schema = _schema()
     return set(

@@ -45,6 +45,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   entities off `framing` and `key_material`, and require a role on a field named
   for the packet, such as `checksum` or `reserved`.
 
+- **`no_reading`: when a decoded field holds nothing.** An Airthings Wave 2 fills
+  the CO₂ sensor it does not have with 0xFFFF, and a consumer going by the spec
+  showed 65535 ppm. An integer field can now list the raw `values` and the flag
+  `bits` that mean there is no reading, each with a short reason to show instead
+  (schema P20). 15 specs state it where their own notes already said so:
+  acinfinity-uis-controller, airthings-wave-family, aranet4,
+  blueriiot-blue-connect, brother-ptouch-cube, concept2-pm5, echelon-connect,
+  eurotronic-comet-blue, ibbq-meat-thermo, inkbird-ibs-th, openscale-body-scales,
+  oral-b-io-smartbrush, weber-igrill, xiaomi-mi-scale and yunmai-scales. Tests
+  check that what a field lists can occur in it and has no other meaning.
+
 ### Fixed
 
 - **Baofeng targets: who may widen a transmit range, and which radios can.**

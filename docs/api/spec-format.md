@@ -1232,6 +1232,36 @@ that a field named for the packet (`checksum`, `reserved`, `opcode`,
 `unknown_3`) states a role, and that `device_class` stays on readings and
 timestamps.
 
+### Fields with nothing to report: `no_reading`
+
+A device with no number to give usually sends one anyway, and the scale turns
+it into something plausible. An Airthings Wave 2 has no CO₂ sensor and fills
+that field with 0xFFFF, which decodes as 65535 ppm. `no_reading` says which raw
+numbers mean nothing, and why:
+
+```yaml
+- offset: 12
+  length: 2
+  name: "co2"
+  type: "uint16"
+  unit: "ppm"
+  no_reading: {values: {65535: "not fitted"}}
+```
+
+| Key | Lists | Compared with |
+|---|---|---|
+| `values` | Raw numbers that are placeholders | The number after `mask` and before `scale`, signed on a signed type: 0xFFF6 on an `int16` is `-10` |
+| `bits` | Flag bits, for a device that marks a bad reading in a spare bit of the same word, as Aranet4 does with `0x8000` | The integer as it arrives, before `mask`. One set bit of a mask is enough |
+
+A client that finds a match shows the reason instead of a number, and charts,
+averages and forwards nothing. An entity bound to the field has no state.
+
+It is for a missing number, not for a number with a name. A Gocycle's
+`miles_limit` of -1 means there is no limit, which is worth showing, so it is in
+`values`. Two things `no_reading` cannot say, and `notes` still has to: a range
+("anything below -500"), and that another field decides ("only when bit 1 of the
+control byte is set").
+
 ## Controls: `entities`, and `commands` for a device with no GATT
 
 `entities` is the block a client draws from: one entry per control or reading,
