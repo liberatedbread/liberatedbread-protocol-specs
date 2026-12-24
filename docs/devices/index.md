@@ -343,6 +343,9 @@ spec's `device.setup` block; the patterns are explained in
 | [Brother My Stitch Monitor embroidery machines](brother-embroidery-lan.md) | WiFi (SNMPv1 + HTTPS) | Spec Available (untested; read-only monitoring) | On-device Wi-Fi + user-approved TLS pin (medium) | Brother |
 | [Cricut legacy USB cutters](cricut-legacy-usb.md) | USB serial (query-only) | Spec Available (untested) | Manual model/port selection (medium) | Cricut / Provo Craft |
 | [Oclean BLE Smart Toothbrushes](oclean-toothbrushes.md) | BLE | Identify-only (untested) | Dedicated DIS-first model-routed handler required | Oclean |
+| [Lenz Heated Wear Battery Packs](lenz-heat-battery.md) | BLE GATT (ASCII records) | Spec Available (untested) | None needed; 10 s button hold for pairing mode (medium) | Lenz Products |
+| [Gerbing / Gyde Thermogauge](gerbing-thermogauge.md) | BLE | Spec Available (untested) | None needed | Gerbing / Gyde (line discontinued) |
+| [HOTWIRED / ADDHEAT / Venture Heat Heated Gear](hotwired-heated-gear.md) | BLE | Spec Available (untested) | None needed | MEC Addheat / Comoto / Venture Heat |
 | [Laifen Wave and Wave Pro](laifen-wave.md) | BLE GATT (version-scoped AA and 0x5A) | Identify-only (untested) | Exact-dialect, length/XOR-validating handler required; pairing unknown | Laifen |
 | [BlueMaestro Tempo Disc Environmental Sensors](bluemaestro-tempo-disc.md) | BLE (passive) | Identify-only (untested) | Dedicated measurement handler required | Blue Maestro |
 | [HYDRAO Smart Shower Head (First, Aloe)](hydrao-smart-shower.md) | BLE GATT (water-powered; connect while running) | Spec Available (untested) | None needed; run water to wake (medium) | Smart & Blue (HYDRAO) |

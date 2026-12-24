@@ -4421,10 +4421,12 @@ MUST_CARRY_SAFETY_ADVISORY = {
     "blisslights-sky-lite-2": "caution",
     "blisslights-sky-lite-evolve": "caution",
     "ecotech-mobius": "caution",
+    "gerbing-thermogauge": "warning",
     "green-mountain-grills": "warning",
     "hotwired-heated-gear": "warning",
     "laifen-wave-original": "caution",
     "laifen-wave-tb92": "caution",
+    "lenz-heat-battery": "warning",
     "openevse": "warning",
     "quietcool-smart-attic-fan": "warning",
 }
@@ -5117,7 +5119,9 @@ MUST_BE_ADVANCED = {
     ],
     "braun-silk-expert-pro5": ["start_patch_test"],
     "anova-precision-cooker": ["start_cooking"],
+    "gerbing-thermogauge": ["set_heat_1", "set_heat_2"],
     "hotwired-heated-gear": ["set_heat"],
+    "lenz-heat-battery": ["set_heat", "set_heat_interval"],
 }
 
 
