@@ -36,7 +36,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `scripts/test_token_flow.py` drives both flows from the YAML against canned
   replies. Documented in the spec-format guide and spec-evolution P18.
 
+- **`role`: which decoded fields are not readings.** A `format` lays out a whole
+  frame, so opcodes, checksums and session nonces are decoded beside the
+  temperature, and a consumer that forwards what it decodes had only the name to
+  go by. A field can now say that it is `framing`, `key_material`, `identity` or
+  `timestamp` (schema P19). One that says nothing is a reading, as before. 84
+  specs state it, on 526 of the catalogue's 1,674 decoded fields. Tests keep
+  entities off `framing` and `key_material`, and require a role on a field named
+  for the packet, such as `checksum` or `reserved`.
+
+- **`no_reading`: when a decoded field holds nothing.** An Airthings Wave 2 fills
+  the CO₂ sensor it does not have with 0xFFFF, and a consumer going by the spec
+  showed 65535 ppm. An integer field can now list the raw `values` and the flag
+  `bits` that mean there is no reading, each with a short reason to show instead
+  (schema P20). 15 specs state it where their own notes already said so:
+  acinfinity-uis-controller, airthings-wave-family, aranet4,
+  blueriiot-blue-connect, brother-ptouch-cube, concept2-pm5, echelon-connect,
+  eurotronic-comet-blue, ibbq-meat-thermo, inkbird-ibs-th, openscale-body-scales,
+  oral-b-io-smartbrush, weber-igrill, xiaomi-mi-scale and yunmai-scales. Tests
+  check that what a field lists can occur in it and has no other meaning.
+
+- **Switches say whether they are the device's own power.** A consumer that
+  turns off a group could not tell a receiver's Power from its Mute. `key: power`
+  is now documented for any device's own on/off, not only a remote's, and eleven
+  more switches carry it: denon-avr-s720w, ember-mug (its heating, which has an
+  off and no on), frontier-silicon-fsapi, iledcolor-led-panel,
+  ipixel-color-led-panel, led-helmet-display, meural-canvas, rabbit-air-purifier,
+  smarter-ikettle, wemo-devices (the slow cooker) and yogasleep-dohm-connect.
+  Eighteen that feed something else gained `device_class: outlet`:
+  acinfinity-uis-controller (eight outlets), bluetti-power-station (AC and DC),
+  govee-h5080-plug, homewizard-energy-socket, ikea-tradfri-gateway,
+  meross-wifi-appliances, sonoff-ewelink-lan (three) and tplink-tapo-klap. A test
+  holds switches named for power, an outlet, an output, a plug or a relay to one
+  mark or the other.
+
 ### Fixed
+
+- **Aranet4: the current readings state their scale and unit.** Two fields of
+  f0cd3001 had their scale only in their names, `temperature_c_x20` and
+  `pressure_hpa_x10`, so a consumer showed 470 for 23.5 °C, and no field had a
+  `unit`. Now each reading has its unit and class, and those two their `scale`.
+  The scales would have made a calibrating sensor read 819 °C or more, which is
+  what `no_reading` on the CO₂, temperature and pressure is for. Found by
+  liberatedbread-mobile's December 2026 audit of what it forwards to Home
+  Assistant and what its groups switch, like `role`, `no_reading` and the switch
+  marks under Added.
 
 - **Baofeng targets: who may widen a transmit range, and which radios can.**
   The UV-5R page said a wider range was legal to configure and unlawful only to
