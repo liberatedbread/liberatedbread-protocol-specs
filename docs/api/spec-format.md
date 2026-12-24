@@ -1304,7 +1304,7 @@ two of these and leaves the third alone:
 
 | What the switch turns on and off | Mark | Example |
 |---|---|---|
-| The device itself | `key: power` | a TV, a receiver, an air purifier, a light panel, a kettle |
+| The device itself | `key: power` | a TV, a receiver, an air purifier, a light panel, a kettle, a mug's heating |
 | Something the device feeds | `device_class: outlet` | a plug's socket, a strip's outlet, a relay's load, a power station's output |
 | Anything else | neither | a mute, a child lock, one feature of several, a setting that only permits it to run |
 

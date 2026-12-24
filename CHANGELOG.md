@@ -58,16 +58,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Switches say whether they are the device's own power.** A consumer that
   turns off a group could not tell a receiver's Power from its Mute. `key: power`
-  is now documented for any device's own on/off, not only a remote's, and ten
-  more switches carry it: denon-avr-s720w, frontier-silicon-fsapi,
-  iledcolor-led-panel, ipixel-color-led-panel, led-helmet-display, meural-canvas,
-  rabbit-air-purifier, smarter-ikettle, wemo-devices (the slow cooker) and
-  yogasleep-dohm-connect. Eighteen that feed something else gained
-  `device_class: outlet`: acinfinity-uis-controller (eight outlets),
-  bluetti-power-station (AC and DC), govee-h5080-plug, homewizard-energy-socket,
-  ikea-tradfri-gateway, meross-wifi-appliances, sonoff-ewelink-lan (three) and
-  tplink-tapo-klap. A test holds switches named for power, an outlet, an output,
-  a plug or a relay to one mark or the other.
+  is now documented for any device's own on/off, not only a remote's, and eleven
+  more switches carry it: denon-avr-s720w, ember-mug (its heating, which has an
+  off and no on), frontier-silicon-fsapi, iledcolor-led-panel,
+  ipixel-color-led-panel, led-helmet-display, meural-canvas, rabbit-air-purifier,
+  smarter-ikettle, wemo-devices (the slow cooker) and yogasleep-dohm-connect.
+  Eighteen that feed something else gained `device_class: outlet`:
+  acinfinity-uis-controller (eight outlets), bluetti-power-station (AC and DC),
+  govee-h5080-plug, homewizard-energy-socket, ikea-tradfri-gateway,
+  meross-wifi-appliances, sonoff-ewelink-lan (three) and tplink-tapo-klap. A test
+  holds switches named for power, an outlet, an output, a plug or a relay to one
+  mark or the other.
 
 ### Fixed
 
