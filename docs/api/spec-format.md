@@ -1201,6 +1201,37 @@ Worked examples: `ember-mug.yaml` (fixed wire unit, display-unit select,
 `gerbing-thermogauge.yaml` (`value = raw × 0.5 + 85` — the `value_offset`
 case), `wemo-devices.yaml` (mW / mW·min `payload_formats` columns).
 
+### Fields that are not readings: `role`
+
+A `format` lays out the whole frame, so an opcode and a checksum are decoded
+beside the temperature. A field with no `role` is a reading: something the
+device measured, counted or is set to. Any other field says what it is:
+
+| `role` | What the field is | What a client does with it |
+|---|---|---|
+| `framing` | The packet's own: an opcode, length, counter, checksum, padding, record index or session handle, a flag that only tells you how to read the rest, or a byte nobody has identified | Decodes the frame with it; shows and forwards nothing |
+| `key_material` | A nonce, seed, salt, key or signature | Never shows, logs or forwards it |
+| `identity` | Which device this is: a serial number, address, name, model code or version | Device information, often private, and never a measurement |
+| `timestamp` | The device's clock, or when a record was taken | Dates the readings beside it |
+
+It is for reading what `auto` on a command parameter is for writing. A client
+that meets a role it does not know treats the field as not a reading.
+
+Where the line falls, when you write one:
+
+- A byte that decides how the rest of the frame is read is `framing`, even when
+  it is a version, a count of valid slots, or the unit one sample is in.
+- Part of a reading is still a reading: a sign, a "stable" flag, which person a
+  weight belongs to. So is a setting, and so is a command's result code.
+- The device's name is `identity`, and so is another device's address in the
+  frame.
+- If you know what a field is but not which side it falls on, leave `role` out.
+
+The test suite checks that no entity binds a `framing` or `key_material` field,
+that a field named for the packet (`checksum`, `reserved`, `opcode`,
+`unknown_3`) states a role, and that `device_class` stays on readings and
+timestamps.
+
 ## Controls: `entities`, and `commands` for a device with no GATT
 
 `entities` is the block a client draws from: one entry per control or reading,

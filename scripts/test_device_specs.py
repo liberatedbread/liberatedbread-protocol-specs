@@ -1739,6 +1739,117 @@ def test_format_field_device_class_matches_the_bound_entity(specs):
     print(f"format-field device classes in use: {sorted(used) or 'none'}")
 
 
+# ---------------------------------------------------------------------------
+# What a decoded field is for
+# ---------------------------------------------------------------------------
+#
+# A `format` lays out a whole frame, so an opcode and a checksum are decoded
+# beside the temperature. `role` says which fields are not readings. A
+# consumer that logs readings or forwards them to Home Assistant depends on it
+# to leave the rest out, a session nonce above all.
+
+
+def _decoded_fields(spec: dict):
+    """Yield (source, field) for every decoded field of a spec.
+
+    The source is what an entity names to read it: a characteristic's UUID,
+    or on a serial device the command or unprompted frame that carries it.
+    """
+    for characteristic in _characteristics(spec):
+        for field in characteristic.get("format") or []:
+            yield characteristic["uuid"].lower(), field
+    for name, command in (spec.get("commands") or {}).items():
+        for field in ((command or {}).get("response") or {}).get("format") or []:
+            yield name, field
+    serial = (spec.get("bluetooth_classic") or {}).get("serial") or {}
+    for message in serial.get("unsolicited") or []:
+        for field in message.get("format") or []:
+            yield message["name"], field
+
+
+def _strings(node):
+    """Yield every string value inside a nested mapping or list."""
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for child in node.values():
+            yield from _strings(child)
+    elif isinstance(node, list):
+        for child in node:
+            yield from _strings(child)
+
+
+def _entity_field_bindings(entity: dict) -> set[tuple[str, str]]:
+    """The (source, field name) pairs an entity may read its state from."""
+    bindings = set()
+    for key in ("state_characteristic", "fallback_state_characteristic"):
+        if entity.get(key):
+            for name in _strings(entity.get("state_mapping")):
+                bindings.add((entity[key].lower(), name))
+    source, dot, name = str(entity.get("state_field") or "").rpartition(".")
+    if dot:
+        bindings.add((source, name))
+    return bindings
+
+
+def test_no_entity_shows_framing_or_a_key(specs):
+    """An entity is drawn, logged and forwarded; these two roles must not be.
+
+    `identity` and `timestamp` fields may be bound: a firmware version and
+    the time of the last weighing are worth a line on screen.
+    """
+    for device_id, spec in specs.items():
+        hidden = {
+            (source, field["name"]): field["role"]
+            for source, field in _decoded_fields(spec)
+            if field.get("role") in ("framing", "key_material")
+        }
+        for entity in spec.get("entities") or []:
+            shown = {b: hidden[b] for b in _entity_field_bindings(entity) if b in hidden}
+            assert not shown, (
+                f"{device_id}: entity {entity['name']!r} reads {shown}. Bind a "
+                "reading, or drop the role if the field really is one."
+            )
+
+
+# Words that name a part of the packet wherever they stand in a field's name.
+# Short on purpose: `flags`, `type` or `index` can each name a reading.
+PACKET_WORD = re.compile(
+    r"(?:^|_)(?:checksum|crc|filler|header|magic|nonce|opcode|padding|preamble|"
+    r"reserved|rfu|terminator|trailing|unknown|unused)\d*(?:_|$)"
+)
+
+
+def test_fields_named_for_the_packet_state_a_role(specs):
+    """`checksum` and `reserved` cannot be left to look like readings.
+
+    With no `role` a field IS a reading, so a consumer publishes it. These
+    names say it is not, and forgetting the key is the easy mistake.
+    """
+    for device_id, spec in specs.items():
+        for source, field in _decoded_fields(spec):
+            if PACKET_WORD.search(field["name"].lower()):
+                assert field.get("role"), (
+                    f"{device_id}: field {field['name']!r} of {source} is named "
+                    "for a part of the packet but states no `role`, so a "
+                    "consumer takes it for a reading. Say what it is: framing, "
+                    "key_material, identity or timestamp. If it is a reading, "
+                    "give it a name that says so."
+                )
+
+
+def test_only_readings_and_timestamps_state_a_device_class(specs):
+    """`device_class` names a kind of reading, so it contradicts these roles."""
+    for device_id, spec in specs.items():
+        for source, field in _decoded_fields(spec):
+            if field.get("role") in ("framing", "key_material", "identity"):
+                assert "device_class" not in field, (
+                    f"{device_id}: field {field['name']!r} of {source} has role "
+                    f"{field['role']!r} and device_class "
+                    f"{field['device_class']!r}; it is one or the other."
+                )
+
+
 def _command_schema_keys() -> set[str]:
     schema = _schema()
     return set(

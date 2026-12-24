@@ -269,7 +269,7 @@ devices: [`docs/protocols/device-setup.md`](../docs/protocols/device-setup.md).
 | `name` | Yes | Human-readable name |
 | `properties` | Yes | Array of: `read`, `write`, `write_without_response`, `notify`, `indicate` |
 | `commands` | No | Named commands for writable characteristics |
-| `format` | No | Binary format for readable/notifiable characteristics |
+| `format` | No | Binary format for readable/notifiable characteristics. A field that is not a reading (an opcode, a key, a serial number, a clock) says so with [`role`](../docs/api/spec-format.md#fields-that-are-not-readings-role) |
 
 ### Number semantics — what a numeric value *means*
 

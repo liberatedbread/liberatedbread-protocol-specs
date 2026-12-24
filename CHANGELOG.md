@@ -36,6 +36,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `scripts/test_token_flow.py` drives both flows from the YAML against canned
   replies. Documented in the spec-format guide and spec-evolution P18.
 
+- **`role`: which decoded fields are not readings.** A `format` lays out a whole
+  frame, so opcodes, checksums and session nonces are decoded beside the
+  temperature, and a consumer that forwards what it decodes had only the name to
+  go by. A field can now say that it is `framing`, `key_material`, `identity` or
+  `timestamp` (schema P19). One that says nothing is a reading, as before. 84
+  specs state it, on 526 of the catalogue's 1,674 decoded fields. Tests keep
+  entities off `framing` and `key_material`, and require a role on a field named
+  for the packet, such as `checksum` or `reserved`.
+
 ### Fixed
 
 - **Baofeng targets: who may widen a transmit range, and which radios can.**

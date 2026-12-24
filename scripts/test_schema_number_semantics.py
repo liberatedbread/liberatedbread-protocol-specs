@@ -12,6 +12,9 @@ these tests pin the two things that must NOT drift silently:
   `unit_source: device_setting` without a `unit_reference` is rejected —
   "the unit depends on a setting" is useless without saying where the
   setting lives.
+
+A `format` field adds keys of its own, pinned here too: `role`, for a field
+that is not a reading.
 """
 
 from __future__ import annotations
@@ -139,6 +142,17 @@ def test_fixed_unit_source_needs_no_reference(validator):
 def test_unknown_unit_source_is_rejected(validator):
     doc = format_field_spec(unit_source="whatever_the_app_says")
     assert errors(validator, doc), "unit_source outside fixed/device_setting should fail"
+
+
+@pytest.mark.parametrize("role", ["framing", "key_material", "identity", "timestamp"])
+def test_format_field_accepts_each_role(validator, role):
+    assert errors(validator, format_field_spec(role=role)) == []
+
+
+@pytest.mark.parametrize("role", ["reading", "Framing", "checksum", ""])
+def test_unknown_role_is_rejected(validator, role):
+    """A misspelt role hides a reading, and a reading takes no role at all."""
+    assert errors(validator, format_field_spec(role=role))
 
 
 def test_number_entity_min_max_step(validator):
