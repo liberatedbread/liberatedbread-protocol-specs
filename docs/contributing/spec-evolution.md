@@ -1021,9 +1021,10 @@ placeholder and passed it on.
 131070 Pa for an Airthings Wave 2, 65535 seconds of brushing left on an Oral-B
 iO, and 2550 minutes for every unused period of a Comet Blue's schedule. The
 mobile app has one rule of its own, for one device: raw -10 on an iBBQ probe.
-Six specs had each made up a key for it, in blocks no consumer reads:
-`sentinels`, `sentinel_min_raw`, `setpoint_sentinel`, `absent_sentinel`,
-`energy_unavailable` and `runtime_unavailable`.
+Eight specs had made up keys of their own for it under `protocol_details`, which
+a generic decoder does not read: `sentinels`, `sentinel_min_raw`,
+`setpoint_sentinel`, `absent_sentinel`, `energy_unavailable` and
+`runtime_unavailable` among them.
 
 **Proposal, as landed.** `no_reading`, with `values` (raw number to reason),
 `bits` (mask to reason), or both. `bits` exists because an Aranet4 marks a bad
