@@ -71,6 +71,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Aranet4: the current readings state their scale and unit.** Two fields of
+  f0cd3001 had their scale only in their names, `temperature_c_x20` and
+  `pressure_hpa_x10`, so a consumer showed 470 for 23.5 °C, and no field had a
+  `unit`. Now each reading has its unit and class, and those two their `scale`.
+  The scales would have made a calibrating sensor read 819 °C or more, which is
+  what `no_reading` on the CO₂, temperature and pressure is for. Found by
+  liberatedbread-mobile's December 2026 audit of what it forwards to Home
+  Assistant and what its groups switch, like `role`, `no_reading` and the switch
+  marks under Added.
+
 - **Baofeng targets: who may widen a transmit range, and which radios can.**
   The UV-5R page said a wider range was legal to configure and unlawful only to
   use. That depends on the radio: a GMRS or FRS radio loses its certification
