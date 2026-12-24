@@ -1313,7 +1313,8 @@ def test_entity_names_are_unique_per_variant(specs):
 # spec first uses it.
 ENTITY_KEY_VOCABULARY = frozenset(
     {
-        # Remote-shaped surfaces (TVs, streaming boxes).
+        # Remote-shaped surfaces (TVs, streaming boxes). `power` is wider than
+        # that: any device's own on/off switch, a remote's or not.
         "power", "power_on", "power_off",
         "back", "home", "up", "down", "left", "right", "ok",
         "replay", "options", "exit", "menu", "info",
@@ -1338,6 +1339,32 @@ ENTITY_KEY_VOCABULARY = frozenset(
         "start", "pause", "stop", "speed",
     }
 )
+
+
+# A switch by one of these names turns the device, or something it feeds, on
+# and off. The names do not cover every such switch (a kettle's is "Kettle").
+POWER_SWITCH_NAME = re.compile(r"\b(?:power|outlets?|output|plug|relay)\b", re.IGNORECASE)
+
+
+def test_power_switches_say_what_they_switch(specs):
+    """`key: power` for the device itself, `device_class: outlet` for a load.
+
+    A consumer that turns a group off has only these to go by. Without them it
+    presses every switch it finds, and Mute and Child Lock are switches too.
+    """
+    for device_id, spec in specs.items():
+        for entity in spec.get("entities") or []:
+            if entity.get("platform") != "switch":
+                continue
+            if POWER_SWITCH_NAME.search(entity["name"]):
+                assert (
+                    entity.get("key") == "power"
+                    or entity.get("device_class") == "outlet"
+                ), (
+                    f"{device_id}: switch {entity['name']!r} says neither "
+                    "`key: power` (it is the device's own on/off) nor "
+                    "`device_class: outlet` (it feeds something else)."
+                )
 
 
 def _ble_name_matchers(spec):

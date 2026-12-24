@@ -1298,6 +1298,19 @@ have read the state. An entity that resolves *no* roles a consumer knows must
 be hidden, not rendered as a dead control. The reasoning is worked through in
 [Spec Evolution P13](../contributing/spec-evolution.md#p13).
 
+**A switch that turns the device on and off says so**, because Mute and Child
+Lock are switches too. A client that turns off a whole group presses the first
+two of these and leaves the third alone:
+
+| What the switch turns on and off | Mark | Example |
+|---|---|---|
+| The device itself | `key: power` | a TV, a receiver, an air purifier, a light panel, a kettle |
+| Something the device feeds | `device_class: outlet` | a plug's socket, a strip's outlet, a relay's load, a power station's output |
+| Anything else | neither | a mute, a child lock, one feature of several, a setting that only permits it to run |
+
+`power` is not only for remotes, then. The marks say what a control is, not that
+pressing it unattended is wise: on a kettle or a slow cooker, on means heating.
+
 ```yaml
 commands:
   set_cook_mode:
