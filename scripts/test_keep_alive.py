@@ -50,12 +50,15 @@ def test_the_trigger_can_arrive(spec, entry):
 
 def test_jlx_answers_every_captured_request_and_nothing_else():
     spec = SPECS["jlx-laser-distance-meter"]
-    (entry,) = spec["keep_alive"]
-    prefix = bytes(entry["on_notify"]["starts_with"])
+    answers = {
+        bytes(e["on_notify"]["starts_with"]).decode(): e["command"] for e in spec["keep_alive"]
+    }
+    assert answers == {"Ztest01": "init", "Ztest02": "link_keepalive"}
     captured = spec["protocol_details"]["test_vectors"]["notifications"]
-    answered = [v for v in captured if bytes.fromhex(v["hex"]).startswith(prefix)]
-    assert answered == [v for v in captured if v.get("control") == "Ztest02"]
-    assert len(answered) == 6
+    for prefix in answers:
+        answered = [v for v in captured if bytes.fromhex(v["hex"]).startswith(prefix.encode())]
+        assert answered == [v for v in captured if v.get("control") == prefix]
+    assert sum(v.get("control") == "Ztest02" for v in captured) == 6
 
 
 def test_an_entry_has_exactly_one_trigger():
