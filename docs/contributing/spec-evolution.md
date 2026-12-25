@@ -1113,7 +1113,7 @@ did before.
 ### P23 — A name and a service together { #p23 }
 
 **Status: landed (schema).** `require_name_and_service` on `identification` and
-on a `ble_scan` method's `ble` block, used by the Inkbird BBQ and iLEDColor specs.
+on a `ble_scan` method's `ble` block, used by 13 specs.
 
 **Problem.** A name and a service UUID were always alternatives. For a UUID that
 unrelated devices share, that made any of them a strong match: a Quin A170 pill
@@ -1124,6 +1124,11 @@ thermometer once connected, both ahead of its own name match.
 in the advertisement. After connecting, advertised UUIDs may be gone, so the name
 plus a service the spec declares is enough. Other `ble_scan` methods, and
 manufacturer data, stay alternatives.
+
+**When to set it.** The device's name cannot be changed, every name it ships
+under is listed, and there is evidence that its advertisement carries both. If
+any of those is missing, real devices stop being found: some SPOTLED and
+SmartDawn units leave their UUID out, and a Dohm may send no name.
 
 **Compatibility.** Additive, but a client that ignores it keeps the old
 either/or behaviour, false matches included.

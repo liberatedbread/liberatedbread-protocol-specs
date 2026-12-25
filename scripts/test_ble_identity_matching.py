@@ -65,6 +65,33 @@ def test_shared_services_need_a_name_too():
     )
 
 
+def test_require_name_and_service_is_stated_consistently():
+    flagged = set()
+    for stem, spec in specs().items():
+        device = spec["device"]
+        identity = device.get("identification") or {}
+        scans = [
+            m["ble"]
+            for m in device.get("discovery", {}).get("methods") or []
+            if m.get("type") == "ble_scan" and m.get("ble")
+        ]
+        by_service = [b for b in scans if b.get("service_uuids")]
+        if not identity.get("require_name_and_service"):
+            assert not any(b.get("require_name_and_service") for b in scans), stem
+            continue
+        flagged.add(stem)
+        # A method that still accepted either would undo the rule.
+        assert all(b.get("require_name_and_service") for b in by_service), stem
+        assert not any(
+            b.get("local_name") and not b.get("require_name_and_service") for b in scans
+        ), stem
+        for ble in by_service:
+            assert set(ble["service_uuids"]) <= set(identity["service_uuids"]), stem
+        names = {"local_name_prefix", "local_name_prefixes", "local_names"} & set(identity)
+        assert names or any(b.get("local_name") for b in scans), stem
+    assert {"iledcolor-led-panel", "inkbird-bbq-thermometer", "artiphon-orba-2"} <= flagged
+
+
 def name_matches(kind, value, name):
     folded, wanted = name.casefold(), value.casefold()
     if kind == "regex":
@@ -182,6 +209,16 @@ def test_inkbird_generations_are_told_apart_by_name_and_service():
         prefixes = spec["device"]["identification"]["local_name_prefixes"]
         assert name.startswith(tuple(prefixes))
     assert not matches(spec, "", [FF00])
+
+
+def test_every_documented_cat_printer_still_matches():
+    spec = specs()["cat-printer"]
+    for variant in spec["device"]["variants"]:
+        name = (variant.get("identification") or {}).get("local_name_prefix")
+        assert name, variant["model"]
+        assert matches(spec, name, ["0000ae30-0000-1000-8000-00805f9b34fb"]), name
+        assert matches(spec, name, [AF30]), name
+    assert not matches(spec, "A170", [AF30])
 
 
 def test_loypro_keeps_fff0_as_gatt_not_identity():

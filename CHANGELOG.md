@@ -117,7 +117,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Quin A170 matched both on a service UUID they share (`ff00`, `af30`), which
   outranked its own name. The new `require_name_and_service` (P23) says a name
   and a UUID are both needed, and both specs now set it. iLEDColor panels also
-  match on their manufacturer payload.
+  match on their manufacturer payload. So do 11 more specs whose name is fixed and
+  whose advertisement carries both: Orba 2, Beurer Series 800, the F7 oximeter,
+  both cat printers, Concept2 PM5, the JLX meter, Lippert OneControl, Pix,
+  Rabbit Air and SmartRow. The cat printer spec now lists every model's name.
 
 - **JLX laser meter: rechecked against the vendor-app capture.** The spec said
   the meter lacks Appearance (0x2a01) and that by-type reads work. It has
