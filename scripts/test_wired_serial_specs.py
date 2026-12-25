@@ -86,3 +86,34 @@ def test_vesc_chosen_value_requests():
     for name, payload in payloads.items():
         frame = bytes([2, len(payload)]) + payload + crc16(payload).to_bytes(2, "big") + b"\x03"
         assert frame.hex() == details[name]
+
+
+def test_radtel_session_and_scrambling():
+    found = messages("radtel-rt-950-pro")
+    sent = {name: bytes.fromhex(message["request"]) for name, message in found.items()}
+    assert sent["start_session"] == b"PROGRAMBT9000U"
+    assert bytes.fromhex(found["read_model"]["response"]) == b"RT-950".ljust(12)
+    assert len(sent["choose_key"]) == 25 and sent["choose_key"][:4] == b"SEND"
+    # Nothing in this spec may write: 57 and 58 are the radio's write commands.
+    assert not any(frame[0] in (0x57, 0x58) for frame in sent.values())
+
+    details = load("radtel-rt-950-pro")["protocol_details"]
+    key = bytes.fromhex(details["scrambling"]["key_for_choose_key_frame"])
+    assert key == b"CO 7"
+
+    def scramble(data):
+        out = bytearray(data)
+        for i, value in enumerate(data):
+            k = key[i % 4]
+            if k != 0x20 and value not in (0x00, 0xFF, k, k ^ 0xFF):
+                out[i] = value ^ k
+        return bytes(out)
+
+    example = details["scrambling"]["example"]
+    plain = bytes.fromhex(example["plain"])
+    assert scramble(plain).hex() == example["scrambled"]
+    assert scramble(scramble(plain)) == plain
+    assert int(plain[::-1].hex()) * 10 == 146_520_000
+
+    channels = details["memory"]["regions"][0]
+    assert channels["length"] == 990 * details["channel_record"]["size"]
