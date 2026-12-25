@@ -843,6 +843,7 @@ IDENTIFICATION_NEAR_MISSES = {
     "ssdp_search_target": "ssdp_search_targets",
     "service_uuid": "service_uuids",
     "mac_prefix": "mac_prefixes",
+    "dhcp_hostname": "dhcp_hostnames",
     "mdns_service_types": "mdns_service_type",
     # Two of the three R-221 spellings. The block is closed now, so these
     # fail the schema too; the table is what turns "additional properties are

@@ -1155,6 +1155,33 @@ platform. Letting service data find a device by itself is a later step.
 
 **Compatibility.** Additive. A client that ignores both ranks as it did before.
 
+### P25 — The name in a router's lease list { #p25 }
+
+**Status: landed.** `identification.dhcp_hostnames` is in `schema.json`, eight
+specs state it, and `scripts/router_setup.py` reads it.
+
+**Problem.** Every discovery method asks a device a question, and a device that
+is asleep does not answer. A docked Roomba powers its radio down between jobs, so
+a scan misses exactly the device its owner wants to block. The router still knows
+it, by the name it gave when it asked for an address, and no field held that
+name.
+
+**Evidence.** Home Assistant finds these devices from DHCP by name, in each
+integration's `manifest.json`: `irobot-*` and `roomba-*`, `roborock-*`,
+`yeelink-*`, `wiz_*`, `twinkly-*`, `rachio-*`, `reolink*` and `zengge_*`. A MAC
+prefix is no substitute. Three of the prefixes it lists for Roombas belong to
+AzureWave, which makes the radio, and laptops carry them too.
+
+**Proposal, as landed.** A list of names in lower case, with `*` for the part
+that varies, compared without regard to case. A match counts as much as a reply
+to a probe, so the [spec-format guide](../api/spec-format.md) asks for names that
+point at one product, and for a comment saying where each one comes from.
+
+**Compatibility.** Additive. The mobile app can't see a router's lease list and
+does not read the key.
+
+**Effort.** Schema, eight specs, script, tests and docs: done.
+
 ## Strategic / optional
 
 ### P7 — A normalized capability vocabulary { #p7 }
@@ -1269,6 +1296,7 @@ this page classifiable.
 | [P22](#p22) | Keeping a BLE link open | High | Low | **Landed (schema)** — needs the mobile consumer |
 | [P23](#p23) | A name and a service together | High | Low | **Landed (schema)** — needs the mobile consumer |
 | [P24](#p24) | Breaking ties between matches | Medium | Low | **Landed (schema)** — needs the mobile consumer |
+| [P25](#p25) | The name in a router's lease list | Medium | Very low | **Landed** |
 | [P7](#p7) | Normalized capability vocabulary | High | Medium | Needs a design pass |
 | [P8](#p8) | Rename `command_class` → `adapter_class` | Low | Low | Governance |
 | [P9](#p9) | SemVer the schema | Medium | Low | Governance — enables the rest |

@@ -282,6 +282,7 @@ device:
         confidence: "medium"            # low (default) | medium | high
         notes: "Philips Lighting's own block, but it covers their whole catalogue."
       - "C4:7C:8D"                      # bare string == confidence: low
+    dhcp_hostnames: ["roomba-*"]            # WiFi, the name in the router's lease list
     mdns_service_type: "_hue._tcp.local."   # WiFi
     ssid_prefix: "..."                      # WiFi, AP mode
     default_port: 80                        # WiFi
@@ -303,8 +304,8 @@ never fires — three specs kept their advertised names under
 `advertisement_names`, `local_name` and `local_name_contains` and validated
 while matching nothing. Exact names are `local_names`; several prefixes are
 `local_name_prefixes`; a substring or regex test has no identification form
-and belongs in `discovery.methods[].ble.local_name`; a hostname pattern or a
-cloud endpoint is `notes` or `protocol_details`. The convention test names the
+and belongs in `discovery.methods[].ble.local_name`; an mDNS hostname pattern or
+a cloud endpoint is `notes` or `protocol_details`. The convention test names the
 key you probably meant.
 
 #### One probe, a whole product line: `platform_prefixes` and `managed_by`
@@ -360,6 +361,28 @@ these two blocks and holds no vendor list of its own. `spec` must resolve and
 every prefix must be a row of that spec's table; `scripts/test_device_specs.py`
 checks both. This is distinct from `camera.feed_host_source` (where a stream is
 served from) and from `instances` (the controller's own view of its children).
+
+#### `dhcp_hostnames`: the name a router remembers
+
+Every probe has the same blind spot: a device that is asleep does not answer. A
+docked Roomba powers its radio down between jobs, so nothing on the network can
+find it, but the router still lists its lease under the name it asked with.
+
+```yaml
+identification:
+  dhcp_hostnames:               # lower case, `*` for the part that varies
+    - "roomba-*"
+    - "irobot-*"
+```
+
+A name matches without regard to case, and matching one is as good as a reply to
+a probe, so list only names that point at this product. `tizen*` is an operating
+system and `hub*` is a word: both would claim other people's devices. Say in a
+comment where each name comes from. Owners and routers can rename a device, so
+the absence of a match means nothing.
+
+The [router setup script](../router-setup.md) reads this to recognise devices in
+a lease list. The mobile app has no access to one, and does not use it.
 
 #### A service type is often a platform, not a product
 
