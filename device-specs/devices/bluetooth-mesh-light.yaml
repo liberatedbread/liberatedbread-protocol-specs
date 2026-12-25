@@ -288,6 +288,8 @@ protocol_details:
       - {name: "Application key add", opcode: "00", parameters: "3 bytes, little-endian: network key index | application key index << 12; key[16]", reply: "8003: status[1], indexes[3]"}
       - {name: "Model application bind", opcode: "803d", parameters: "element address[2], application key index[2], model ID[2]", reply: "803e: status[1], then the same fields"}
       - {name: "Node reset", opcode: "8049", parameters: "none", reply: "804a", caution: "Removes the light from the mesh and wipes its keys."}
+      - {name: "Group add", opcode: "801b", parameters: "element address[2], group address[2], model ID[2]", reply: "801f: status[1], then the same fields"}
+      - {name: "Group remove", opcode: "801c", parameters: "same as group add", reply: "801f: status[1], then the same fields"}
     order: "Read composition data, add the application key, then bind it to each light model listed. Status 0 is success."
   models:
     - {id: "1000", name: "Generic OnOff Server", controls: "on and off"}
@@ -329,6 +331,51 @@ protocol_details:
       hue: "0 to 65535 for 0 to 360 degrees."
       saturation: "0 to 65535."
       colour_lightness: "In a colour message 32768 is the full, pure colour and 65535 is white."
+  groups:
+    addresses: "c000 to feff. ffff is every light."
+    notes: >
+      Add the group address to each light model you want it to control: on/off,
+      brightness, colour temperature and colour are separate models. Then send a light message
+      to the group address as if it were one light. Use the unacknowledged form, or
+      every light replies.
+  scenes:
+    models: {server: "1203", setup: "1204"}
+    messages:
+      - {name: "Save", opcode: "8246", unacknowledged: "8247", parameters: "scene[2]", reply: "8245: status[1], current scene[2], saved scenes[2 each]"}
+      - {name: "Recall", opcode: "8242", unacknowledged: "8243", parameters: "scene[2], count[1]", reply: "5e: status[1], current scene[2]"}
+      - {name: "Delete", opcode: "829e", unacknowledged: "829f", parameters: "scene[2]", reply: "8245: same as save"}
+    notes: "A scene is a number from 1 to 65535. Save stores how each light looks now. Recall may add a fade."
+  schedules:
+    models: {time: "1200", time_setup: "1201", scheduler: "1206", scheduler_setup: "1207"}
+    needs: >
+      A light runs schedules only if it knows the time. If it has no time model, its
+      schedules may never run. Set the time after setup and after any power cut.
+    messages:
+      - {name: "Set time", opcode: "5c", parameters: "seconds[5], fraction[1], uncertainty[1], authority and leap seconds[2], zone[1]", reply: "5d: same fields"}
+      - {name: "Set schedule", opcode: "60", unacknowledged: "61", parameters: "entry[10]", reply: "5f: entry[10]"}
+    time_fields:
+      seconds: "Since 2000-01-01 00:00:00 TAI. That is UTC plus the leap seconds, 37 as of 2017."
+      authority_and_leap_seconds: "Bit 0 is 1 for a trusted clock. The other 15 bits are leap seconds + 255."
+      zone: "64 + the offset from UTC in quarter hours. Send it again when the clocks change."
+    entry_bits:
+      order: "Packed from the lowest bit up, low byte first."
+      fields:
+        - {name: "slot", bits: 4}
+        - {name: "year", bits: 7, notes: "Last two digits. 100 is every year."}
+        - {name: "months", bits: 12, notes: "Bit 0 is January."}
+        - {name: "day", bits: 5, notes: "0 is every day."}
+        - {name: "hour", bits: 5, notes: "24 is every hour."}
+        - {name: "minute", bits: 6, notes: "60 is every minute."}
+        - {name: "second", bits: 6, notes: "60 is every second."}
+        - {name: "weekdays", bits: 7, notes: "Bit 0 is Monday."}
+        - {name: "action", bits: 4, notes: "0 off, 1 on, 2 recall a scene, 15 nothing."}
+        - {name: "fade", bits: 8}
+        - {name: "scene", bits: 16}
+      example:
+        access_message: "6040fe7f703ce013000000"
+        values: {slot: 0, year: 100, months: 0xfff, day: 0, hour: 7, minute: 30, second: 0, weekdays: 0x1f, action: 1, fade: 0, scene: 0}
+        meaning: "Slot 0: on at 07:30, Monday to Friday. Worked out from the rules, not captured."
+    clear: "Write the slot again with action 15."
   standard_samples:
     notes: "Sample keys and messages printed in the Bluetooth Mesh specification. Public test values, not anybody's keys."
     keys:
@@ -421,8 +468,9 @@ local_access:
   covers:
     - "On and off, brightness, colour temperature and colour, on lights that list those models"
     - "Every light on the mesh through one connected light"
+    - "Groups, and scenes and schedules on lights that list those models"
   not_covered:
-    - "Groups, scenes, timers, key changes and firmware updates"
+    - "Key changes and firmware updates"
     - "Makers' own messages, such as effects"
     - "The stronger setup scheme added in Mesh 1.1"
 

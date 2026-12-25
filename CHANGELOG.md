@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **RaceChrono DIY GPS and CAN devices** (`racechrono-ble-diy`): home-built boxes that
+  follow RaceChrono's public Bluetooth API. Covers position, speed, altitude, raw CAN
+  messages and the CAN filter. Not tried on hardware.
+
+- **Groups, scenes and schedules** for Bluetooth Mesh lights (`bluetooth-mesh-light`).
+
 - **A170 pill box, now tried on hardware** (`quin-pillcalendar`): a one-step daily
   alarm command, which weekday each repeat bit means, factory resets for the A170 and
   A1310, how an alarm ends at the box, a machine-readable guide to building an alarm
