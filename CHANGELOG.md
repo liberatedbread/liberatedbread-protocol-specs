@@ -32,7 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Groups, scenes and schedules** for Bluetooth Mesh lights (`bluetooth-mesh-light`).
 
-- **A170 pill box, now tried on hardware** (`quin-pillcalendar`): a one-step daily
+- **A170 pill box, now tried on hardware** (`quin-pillcalendar`): setting the clock is
+  confirmed. Also a one-step daily
   alarm command, which weekday each repeat bit means, factory resets for the A170 and
   A1310, how an alarm ends at the box, a machine-readable guide to building an alarm
   editor, and the services the A170 lists over BLE.

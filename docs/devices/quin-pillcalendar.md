@@ -28,8 +28,8 @@ for a client, with test bytes, is `protocol_details.client_session` in the spec.
 
 Everything here comes from static analysis of the vendor Android app
 (PillCalendar 3.10.1, read 2026-09-27). An A170 was tried on real hardware on
-2026-12-25 and worked, but which commands were used was not written down and no
-traffic was kept, so every byte is still `reported`. One HCI snoop session would
+2026-12-25: setting the time works, so `set_clock` is confirmed. No traffic was
+kept, so every other command is still `reported`. One HCI snoop session would
 change that; see
 [Why an A170 might misbehave](#why-an-a170-might-misbehave).
 
@@ -220,7 +220,7 @@ reply formats and units there.
 | `query_ring` | `23 47 05 00` | `26 47 05 type vol` | A170 | type 1-3; vol 0 = off, 1 = on |
 | `set_ring` / `set_ring_volume` | `23 53 05 <type 1-3> <vol 0-3>` | none parsed | A170 | one frame, two controls; send the other byte back unchanged |
 | `set_time_format` | `23 53 02 00` | none parsed | both | the app always sends `00`; meaning unknown (12/24 h?) |
-| `set_clock` | `23 53 01 YY MM DD hh mm ss` | none parsed | both | YY = year − 2000; plain binary, not BCD |
+| `set_clock` | `23 53 01 YY MM DD hh mm ss` | none parsed | both | **confirmed on an A170**; YY = year − 2000; plain binary, not BCD |
 | `set_alarm_slot` | `23 53 03 slot en rep YY MM DD hh mm 00` | none parsed | both | see below |
 | `set_daily_alarm` | `23 53 03 <slot> 01 01 YY MM DD hh mm 00` | none parsed | both | **advanced**; every day at one time, dated today |
 | `clear_alarm_slot` | `23 53 03 <slot> 00 00 01 01 01 01 01 00` | none parsed | both | **advanced**; the disabled form of `set_alarm_slot`, bound to one button per slot |
