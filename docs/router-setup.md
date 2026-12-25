@@ -27,26 +27,71 @@ For UniFi, OPNsense and other routers, follow the steps at
 
 !!! warning "Finish adding the device first"
     Some devices need their vendor's cloud once, to get a key or a password. Add
-    the device in Liberated Bread before you block it. For a Roomba, that means
+    the device in Liberated Bread before you block it, and check that you can
+    control it from there. For a Roomba, that means
     [getting its password](devices/irobot-roomba.md#getting-the-password).
+
+    **Don't block a Roomba 104, 105, 205, 405 or 505.** Those can only be
+    controlled [through iRobot's cloud](devices/irobot-roomba-v4.md).
+
+## Look around first
+
+Run this from a computer on the same network as your devices. It changes nothing
+and needs no login.
+
+```bash
+pip install -r requirements.txt
+
+python scripts/router_setup.py scan
+```
+
+```text
+Looking around 192.168.1.0/24 for 6 seconds...
+
+Devices found: 3, recognised: 2
+
+  1  192.168.1.50     Roomba-3192000000000000       iRobot Roomba (Wi-Fi models), recognised by its name, asleep or off
+  2  192.168.1.51     tv                            LG webOS TV Second Screen Protocol, recognised by its SSDP reply
+  3  192.168.1.1      OpenWrt                       the router, left alone
+```
+
+It asks every device what it is, in all the ways the specs know, and it asks your
+router's DNS for names. Many routers answer with the name each device gave when
+it joined, so even a sleeping one can turn up.
+
+The router's own list of devices (its DHCP leases) has all of them, asleep or not.
+Reading that takes a login:
+
+```bash
+python scripts/router_setup.py scan openwrt root@192.168.1.1
+python scripts/router_setup.py scan routeros admin@192.168.88.1   # MikroTik
+python scripts/router_setup.py scan dnsmasq pi@192.168.1.53       # Pi-hole
+python scripts/router_setup.py scan --leases dhcp.leases          # a copy of the list
+```
+
+If a device is missing:
+
+- **It may be asleep.** A Roomba on its dock answers nothing. Press its button and
+  scan again, or read the lease list.
+- **This computer may be on another network.** A guest network, a VLAN, a virtual
+  machine and WSL all keep the two apart, and so do some VPNs.
+- **On a Mac, run it from Terminal.** Any other terminal app has to be allowed
+  under System Settings, Privacy & Security, Local Network.
 
 ## Set it up
 
-Run it from a computer on the same network as your devices, with SSH access to
-the router:
+This needs SSH access to the router:
 
 ```bash
-pip install -r requirements.txt zeroconf
-
 python scripts/router_setup.py setup openwrt root@192.168.1.1
 python scripts/router_setup.py setup routeros admin@192.168.88.1   # MikroTik
 ```
 
-It reads the router's lease list, listens for a few seconds, and asks about each
-device it recognises:
+It reads the lease list, looks around as above, and asks about each device it
+recognises:
 
 ```text
-iRobot Roomba (Wi-Fi models)   192.168.1.50   Roomba-3192000000000000   recognised by its DHCP name
+iRobot Roomba (Wi-Fi models)   192.168.1.50   Roomba-3192000000000000   recognised by its name
   i  block its internet access
   a  filter its ads and tracking, through DNS
   d  give it a DNS server you choose, such as your Pi-hole

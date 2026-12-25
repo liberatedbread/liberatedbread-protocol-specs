@@ -10,6 +10,7 @@ tests below hold on to something that only showed up there.
 
 from __future__ import annotations
 
+import ipaddress
 import itertools
 import re
 import shutil
@@ -30,6 +31,7 @@ ROKU = rs.Choice("aa:bb:cc:00:00:03", "192.168.1.52", "Roku", "roku-ecp", ("ads"
 LAMP = rs.Choice("aa:bb:cc:00:00:04", "192.168.1.53", "Lamp", None, (), ("192.168.1.9",))
 PLUG = rs.Choice("aa:bb:cc:00:00:05", "192.168.1.54", "Plug")
 ALL = [ROBOT, LG, ROKU, LAMP, PLUG]
+HOME = lan.Network("192.168.1.20", ipaddress.ip_network("192.168.1.0/24"), "192.168.1.1")
 
 
 @pytest.fixture(scope="module")
@@ -596,6 +598,59 @@ def test_the_order_of_password_and_block_is_said_before_the_choice(specs, capsys
     assert "Finish adding it in Liberated Bread before you block it" in capsys.readouterr().out
 
 
+def test_a_device_without_a_mac_is_named_but_not_offered(specs, capsys):
+    """The router's DNS knew its name, but nothing answered at its address."""
+    asleep = _found("", ROBOT.ip, "irobot-roomba", "Roomba-3192")
+    assert rs.about(asleep).endswith(", asleep or off")
+    setup, prompts = _ask(specs, [asleep], [])
+    assert setup.devices == [] and prompts == []
+    assert "Roomba-3192 doesn't answer" in capsys.readouterr().out
+
+
+# ----------------------------------------------------------- finding the devices
+
+
+def _find(monkeypatch, specs, seen, names=None, leases=None):
+    """What a scan makes of an ARP table and the router's names, without a network."""
+    monkeypatch.setattr(lan, "home_network", lambda _routers: HOME)
+    monkeypatch.setattr(lan, "probe", lambda *_a: ([], names or {}))
+    monkeypatch.setattr(lan, "neighbours", lambda: list(seen))
+    return rs.find_devices(rs.Setup("openwrt"), SimpleNamespace(leases=leases, seconds=0), specs)
+
+
+def test_a_scan_that_finds_nobody_says_what_keeps_them_apart(monkeypatch, specs):
+    devices, hint = _find(monkeypatch, specs, [lan.Device(PLUG.mac, HOME.router)])
+    assert [d.protected for d in devices] == ["the router"]
+    assert "on the same network" in hint and "VPN" in hint
+
+
+def test_a_scan_without_the_lease_list_says_who_may_be_missing(monkeypatch, specs, tmp_path):
+    seen = [lan.Device(PLUG.mac, HOME.router), lan.Device(LAMP.mac, LAMP.ip), lan.Device(LG.mac, "10.8.0.1")]
+    devices, hint = _find(monkeypatch, specs, seen, {LAMP.ip: "lamp"})
+    assert [(d.ip, d.hostname) for d in devices] == [(HOME.router, ""), (LAMP.ip, "lamp")]
+    assert "a docked Roomba sleeps" in hint and "scan openwrt root@192.168.1.1" in hint
+    leases = tmp_path / "leases"
+    leases.write_text(f"1 {ROBOT.mac} {ROBOT.ip} Roomba-3192 *\n", encoding="utf-8")
+    devices, hint = _find(monkeypatch, specs, seen, leases=leases)
+    assert devices[0].mac == ROBOT.mac and hint == ""
+
+
+def test_without_a_known_router_nobody_is_taken_for_it(monkeypatch, specs, tmp_path):
+    """MikroTik lists a reserved address nobody has used yet without one."""
+    monkeypatch.setattr(sys.modules[__name__], "HOME", rs.replace(HOME, router=""))
+    leases = tmp_path / "leases"
+    leases.write_text(f"0 address= mac-address={PLUG.mac} server=x last-seen=never\n", encoding="utf-8")
+    ((plug,), _hint) = _find(monkeypatch, specs, [], leases=leases)
+    assert (plug.mac, plug.ip, plug.protected) == (PLUG.mac, "", "")
+
+
+def test_a_router_that_answers_for_others_is_listed_as_itself(monkeypatch, specs):
+    """With proxy ARP every address it speaks for has the router's MAC."""
+    seen = [lan.Device(PLUG.mac, "192.168.1.9"), lan.Device(PLUG.mac, HOME.router)]
+    ((router,), _hint) = _find(monkeypatch, specs, seen)
+    assert (router.ip, router.protected) == (HOME.router, "the router")
+
+
 # --------------------------------------------------------- talking to the router
 
 
@@ -659,10 +714,18 @@ def test_an_empty_lease_list_is_pointed_out(tmp_path, monkeypatch, specs, capsys
     """Another box gives out the addresses, so DNS set in this router's leases goes nowhere."""
     _tool(tmp_path, "ssh", "exit 0")
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
-    monkeypatch.setattr(lan, "probe", lambda *_a: [])
+    monkeypatch.setattr(lan, "home_network", lambda _routers: HOME)
+    monkeypatch.setattr(lan, "probe", lambda *_a: ([], {}))
     args = SimpleNamespace(leases=None, seconds=0)
     rs.find_devices(rs.Setup("openwrt", "root@192.168.1.1"), args, specs)
     assert "only 'i' will work" in capsys.readouterr().out
+
+
+def test_no_command_at_all_shows_what_there_is(capsys):
+    with pytest.raises(SystemExit) as stopped:
+        rs.main([])
+    assert stopped.value.code == 0
+    assert "list the devices on your network" in capsys.readouterr().out
 
 
 def test_a_host_that_looks_like_an_option_is_refused():

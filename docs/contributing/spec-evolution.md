@@ -1161,10 +1161,9 @@ platform. Letting service data find a device by itself is a later step.
 specs state it, and `scripts/router_setup.py` reads it.
 
 **Problem.** Every discovery method asks a device a question, and a device that
-is asleep does not answer. A docked Roomba powers its radio down between jobs, so
-a scan misses exactly the device its owner wants to block. The router still knows
-it, by the name it gave when it asked for an address, and no field held that
-name.
+is asleep does not answer. A docked Roomba goes silent between jobs, so a scan
+misses exactly the device its owner wants to block. The router still knows it,
+by the name it gave when it asked for an address, and no field held that name.
 
 **Evidence.** Home Assistant finds these devices from DHCP by name, in each
 integration's `manifest.json`: `irobot-*` and `roomba-*`, `roborock-*`,
@@ -1177,8 +1176,8 @@ that varies, compared without regard to case. A match counts as much as a reply
 to a probe, so the [spec-format guide](../api/spec-format.md) asks for names that
 point at one product, and for a comment saying where each one comes from.
 
-**Compatibility.** Additive. The mobile app can't see a router's lease list and
-does not read the key.
+**Compatibility.** Additive. The mobile app does not read the key. It can't see a
+router's lease list, but the same names turn up in mDNS, so it could.
 
 **Effort.** Schema, eight specs, script, tests and docs: done.
 

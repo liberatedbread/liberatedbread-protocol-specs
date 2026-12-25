@@ -365,8 +365,8 @@ served from) and from `instances` (the controller's own view of its children).
 #### `dhcp_hostnames`: the name a router remembers
 
 Every probe has the same blind spot: a device that is asleep does not answer. A
-docked Roomba powers its radio down between jobs, so nothing on the network can
-find it, but the router still lists its lease under the name it asked with.
+docked Roomba goes silent between jobs, so nothing on the network can find it,
+but the router still lists its lease under the name it asked with.
 
 ```yaml
 identification:
@@ -382,7 +382,8 @@ comment where each name comes from. Owners and routers can rename a device, so
 the absence of a match means nothing.
 
 The [router setup script](../router-setup.md) reads this to recognise devices in
-a lease list. The mobile app has no access to one, and does not use it.
+a lease list, and by the names a router's DNS or their own mDNS announcement
+gives them. The mobile app does not use it.
 
 #### A service type is often a platform, not a product
 

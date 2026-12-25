@@ -9,15 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **`router_setup.py`: decide what each device on your network can reach.** It
-  finds your devices from the router's lease list and the specs' own discovery
-  methods, then asks about each one: block its internet access, block only its
-  updates, filter its ads, give it another DNS server, only fix its address, or
-  leave it alone. It writes the static leases, firewall rules and DNS settings
-  for OpenWrt and MikroTik, applies them over SSH after a yes, and takes them out
-  again with `undo`. For a Pi-hole or another dnsmasq box it writes a file to
-  install by hand. Rules go by MAC address, so they cover IPv6. Tested on
-  OpenWrt 22.03, 24.10 and 25.12 and RouterOS 7.25 in virtual machines, not on
-  real hardware. Guide: `docs/router-setup.md`.
+  finds your devices with the specs' own discovery methods and the names your
+  router's DNS gives out, and with a login, from the router's lease list. Then it
+  asks about each one: block its internet access, block only its updates, filter
+  its ads, give it another DNS server, only fix its address, or leave it alone.
+  It writes the static leases, firewall rules and DNS settings for OpenWrt and
+  MikroTik, applies them over SSH after a yes, and takes them out again with
+  `undo`. For a Pi-hole or another dnsmasq box it writes a file to install by
+  hand. Rules go by MAC address, so they cover IPv6. Tested on OpenWrt 22.03,
+  24.10 and 25.12 and RouterOS 7.25 in virtual machines, not on real hardware.
+  Guide: `docs/router-setup.md`.
 
 - **`dhcp_hostnames`: recognise a device that is asleep.** The name a device
   gives when it asks for an address (schema P25). A docked Roomba answers no
@@ -176,6 +177,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   commands that do something other than they say. 24 specs also stop asking for an
   "I understand" before showing their controls; the warning stays as a banner. The
   policy is in `docs/CLEANROOM_RULES.md`.
+
+- **How to find a Roomba.** Its spec now says which mDNS type a robot announces
+  (`_amzn-alexa._tcp`, shared, so go by the name in front of it), to ask a known
+  address directly as well as by broadcast, and that iRobot's app reaches a
+  docked robot through the cloud. A 2025 model can answer the discovery and still
+  have no local control.
 
 ### Fixed
 

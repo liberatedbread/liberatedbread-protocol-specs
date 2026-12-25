@@ -3,37 +3,45 @@
 # SPDX-License-Identifier: Apache-2.0
 """What is on this network, and which of it do the specs recognise?
 
-The scanning half of ``router_setup.py``. It joins two views, because each one
-misses what the other sees:
+The scanning half of ``router_setup.py``. It joins several views, because each
+one misses what another sees:
 
 * the DHCP server's lease list has every device's MAC, address and the name it
-  asked under, including devices that are asleep. A docked Roomba powers its
-  radio down and answers no probe at all, but its lease is still there;
+  asked under, including devices that are asleep. A docked Roomba can answer
+  nothing at all, but its lease is still there. Reading it takes a login;
+* the router's DNS often gives out the same names to anyone who asks;
+* this computer's ARP table has the MAC of every device that is awake;
 * live probes say what a device IS: mDNS, SSDP, and the discovery datagram each
   spec records in ``discovery.methods``.
 
 Everything a device is matched on comes from its spec (``device.identification``
 and ``device.discovery``), so a new spec is recognised without touching this
-file. Nothing here contacts a vendor, and the only packets sent are the
-discovery requests the device's own app would send.
+file. Nothing here contacts a vendor. What it sends is the discovery requests a
+device's own app would send, name lookups, and an empty datagram to each address
+on this network, which is how the ARP table gets filled.
 """
 
 from __future__ import annotations
 
 import fnmatch
 import http.client
-import importlib.util
+import ipaddress
 import json
+import os
+import random
 import re
 import shutil
 import socket
 import subprocess
 import time
 from bisect import bisect_left
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import urlsplit
+
+import _lan_dns as dns
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REGISTRIES = REPO_ROOT / "registries"
@@ -64,7 +72,7 @@ BY_NAME, BY_PROBE, BY_SERVICE, BY_SHARED_SERVICE, SURE, HINT = 5, 5, 4, 3, 3, 1
 
 @dataclass
 class Device:
-    mac: str
+    mac: str  # "" for one that doesn't answer, and is known only by the name the router gives it
     ip: str = ""
     hostname: str = ""
     vendor: str = ""
@@ -83,7 +91,7 @@ class Device:
     @property
     def private_mac(self) -> bool:
         """A made-up address, as phones use. A rule keyed on it may not last."""
-        return bool(int(self.mac[:2], 16) & 2)
+        return bool(self.mac) and bool(int(self.mac[:2], 16) & 2)
 
 
 @dataclass(frozen=True)
@@ -201,24 +209,79 @@ def neighbours() -> list[Device]:
     return parse_neighbours(_ask_system("neigh", other=("arp", "-a")))
 
 
-def parse_gateway(text: str) -> str:
-    """The default route's router, from ``ip route`` or ``netstat -rn``, or ""."""
-    hit = re.search(r"^\s*(?:default(?: via)?|0\.0\.0\.0\s+0\.0\.0\.0)\s+(\d+(?:\.\d+){3})\b", text, re.M)
-    return hit.group(1) if hit else ""
+def parse_gateways(text: str) -> list[str]:
+    """The default routes' routers, from ``ip route`` or ``netstat -rn``, preferred one first."""
+    return re.findall(r"^\s*(?:default(?: via)?|0\.0\.0\.0\s+0\.0\.0\.0)\s+(\d+(?:\.\d+){3})\b", text, re.M)
 
 
-def gateway() -> str:
-    return parse_gateway(_ask_system("route", other=("netstat", "-rn")))
+@dataclass(frozen=True)
+class Network:
+    """A network this computer is on: its own address there, the range, and the router."""
+
+    me: str
+    net: ipaddress.IPv4Network
+    router: str = ""
+
+    def __contains__(self, ip: str) -> bool:
+        return ipaddress.IPv4Address(ip) in self.net
+
+    def everyone(self) -> list[str]:
+        """The addresses to look up. Of a very large network, only those around us and the router."""
+        near = {ipaddress.ip_network(f"{ip}/24", strict=False) for ip in (self.me, self.router or self.me)}
+        parts = near if self.net.num_addresses > 512 else {self.net}
+        return [str(ip) for part in sorted(parts) for ip in part.hosts() if str(ip) != self.me]
 
 
-def own_address() -> str:
-    """This computer's LAN address. Connecting a UDP socket sends nothing."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+def parse_networks(text: str) -> list[Network]:
+    """The networks this computer is on, from ``ip addr``, ``ifconfig`` or Windows' ``ipconfig``.
+
+    Leaves out VPNs, which the system calls a link to one other point.
+    """
+    pair = r"\b((?:\d+\.){3}\d+)(?:/| +netmask +|[^\n\d]*\n[^\n:]*: )(255(?:\.\d+){3}|0x[0-9a-f]{8}|\d+)\b"
+    out = []
+    for interface in re.split(r"\n(?=\S)", text):
+        if "POINTOPOINT" in interface or "LOOPBACK" in interface:
+            continue
+        for ip, mask in re.findall(pair, interface):
+            if mask.startswith("0x"):
+                mask = str(ipaddress.IPv4Address(int(mask, 16)))
+            out.append(Network(ip, ipaddress.ip_network(f"{ip}/{mask}", strict=False)))
+    return out
+
+
+def home_network(routers: Iterable[str] = ()) -> Network | None:
+    """The network to scan: the one that has a router of ours on it.
+
+    Not the one that leads to the internet, because with a VPN on, that is the VPN.
+    """
+    mine = parse_networks(_ask_system("addr", other=("ipconfig",) if os.name == "nt" else ("ifconfig",)))
+    for router in [*routers, *parse_gateways(_ask_system("route", other=("netstat", "-rn")))]:
+        for net in mine:
+            if router in net:
+                return replace(net, router=router)
+    return mine[0] if mine else None
+
+
+def resolvers(here: Network) -> list[str]:
+    """The DNS servers this computer uses that are on this network, such as a Pi-hole."""
+    found: list[str] = []
+    for path in ("/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"):
         try:
-            s.connect(("192.0.2.1", 9))
-            return s.getsockname()[0]
+            found += re.findall(r"^nameserver\s+(\d+(?:\.\d+){3})\s*$", Path(path).read_text(), re.M)
         except OSError:
-            return ""
+            pass
+    return [ip for ip in found if ip in here]
+
+
+def knock(ips: Iterable[str]) -> None:
+    """Look each address up, which puts whoever is there in this computer's ARP table.
+
+    An empty datagram to the discard port makes the system do the lookup.
+    """
+    for ip in ips:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:  # one each, or they fill its buffer
+            dns.send(s, b"", (ip, 9))
+        time.sleep(0.002)  # an access point drops broadcasts that come too fast
 
 
 # ------------------------------------------------------------- what the specs ask
@@ -257,10 +320,10 @@ def holds(rule: dict, value: str | None) -> bool:
 
 
 def by_name(hostname: str, specs: dict[str, dict]) -> list[Match]:
-    """Specs whose ``dhcp_hostnames`` cover the name a device asked for a lease under."""
+    """Specs whose ``dhcp_hostnames`` cover the name a device goes by."""
     name = hostname.lower()
     return [
-        Match(stem, "its DHCP name", BY_NAME)
+        Match(stem, "its name", BY_NAME)
         for stem, spec in specs.items()
         if name and any(fnmatch.fnmatchcase(name, p) for p in _ident(spec).get("dhcp_hostnames", []))
     ]
@@ -281,17 +344,22 @@ def by_mac(mac: str, specs: dict[str, dict]) -> list[Match]:
 # ------------------------------------------------------------------- live probes
 
 
-def mdns_answers(specs: dict[str, dict], seconds: float) -> list[Answer]:
-    """Ask for every service type a spec claims. Needs the zeroconf package."""
-    from _lan_discovery import browse_mdns
-
+def mdns_answers(
+    specs: dict[str, dict], seconds: float, here: Network, direct: set[str], names: dict[str, str]
+) -> list[Answer]:
+    """What the mDNS announcements say about each device. Fills in *names* by address."""
     claims: dict[str, list[tuple[str, list[dict]]]] = {}
     for stem, spec in specs.items():
         if kind := _ident(spec).get("mdns_service_type"):
-            claims.setdefault(kind, []).append((stem, _ident(spec).get("mdns_txt_match", [])))
+            claims.setdefault(kind.lower(), []).append((stem, _ident(spec).get("mdns_txt_match", [])))
     shared = shared_types()
+    platforms = (t for t in shared if t.startswith("_"))  # for the names of what announces them
     out = []
-    for rec in browse_mdns([*claims, HOME_ASSISTANT], seconds):
+    for rec in dns.browse([*claims, *platforms, HOME_ASSISTANT], seconds, here.me, direct):
+        if name := rec.hostname.split(".")[0]:
+            out += [Answer(rec.address, m.spec, m.how, m.rank) for m in by_name(name, specs)]
+            if rec.address in here:
+                names[rec.address] = name
         if rec.service_type == HOME_ASSISTANT:
             out.append(Answer(rec.address, HOME_ASSISTANT, "", BY_SERVICE))
         # The spec whose conditions all hold wins, and more conditions beat fewer.
@@ -300,11 +368,18 @@ def mdns_answers(specs: dict[str, dict], seconds: float) -> list[Answer]:
             (len(rules), stem)
             for stem, rules in claims.get(rec.service_type, [])
             if (rules or rec.service_type not in shared)
-            and all(holds(r, rec.txt.get(r["key"])) for r in rules)
+            and all(holds(r, rec.txt.get(r["key"].lower())) for r in rules)
         ]
         most = max((n for n, _ in fits), default=0)
         rank = BY_SHARED_SERVICE if rec.service_type in shared else BY_SERVICE
         out += [Answer(rec.address, s, "its mDNS announcement", rank) for n, s in fits if n == most]
+    return out
+
+
+def _shuffled(questions: Iterable) -> list:
+    """A small device has room for a few questions at a time. In another order, it misses other ones."""
+    out = list(questions)
+    random.shuffle(out)
     return out
 
 
@@ -316,10 +391,10 @@ def _headers(data: bytes) -> dict[str, str]:
 
 def _description(location: str, ip: str) -> dict[str, str]:
     """The UPnP description's fields, read only from the device that replied."""
-    url = urlsplit(location)
-    if url.scheme != "http" or url.hostname != ip:
-        return {}
     try:
+        url = urlsplit(location)
+        if url.scheme != "http" or url.hostname != ip:
+            return {}
         conn = http.client.HTTPConnection(ip, url.port or 80, timeout=2)
         conn.request("GET", url.path or "/")
         body = conn.getresponse().read(65536).decode("utf-8", "replace")
@@ -329,7 +404,7 @@ def _description(location: str, ip: str) -> dict[str, str]:
 
 
 def ssdp_answers(
-    specs: dict[str, dict], seconds: float, to: tuple[str, int] = SSDP
+    specs: dict[str, dict], seconds: float, here: Network, direct: set[str]
 ) -> list[Answer]:
     """Search for each spec's own targets; read the description where one is shared."""
     shared = shared_types()
@@ -341,48 +416,34 @@ def ssdp_answers(
                 claims.setdefault(target, []).append((stem, rules))
     out, seen = [], set()
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(here.me))
         s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
-        for target in claims:
-            _send(
-                s,
-                f"M-SEARCH * HTTP/1.1\r\nHOST: {SSDP[0]}:{SSDP[1]}\r\n"
-                f'MAN: "ssdp:discover"\r\nMX: 1\r\nST: {target}\r\n\r\n'.encode(),
-                to,
-            )
-        for data, ip in _replies(s, seconds):
-            head = _headers(data)
-            target = head.get("st", "")
-            if target not in claims or (ip, target) in seen:
-                continue
-            seen.add((ip, target))
-            about = None
-            for stem, rules in claims[target]:
-                if rules and about is None:
-                    about = _description(head.get("location", ""), ip)
-                if all(holds(r, about.get(r["field"])) for r in rules):
-                    rank = BY_SHARED_SERVICE if target in shared else BY_SERVICE
-                    out.append(Answer(ip, stem, "its SSDP reply", rank))
+
+        def ask() -> None:
+            for target in _shuffled(claims):
+                for ip in (SSDP[0], *sorted(direct)):
+                    search = (
+                        f"M-SEARCH * HTTP/1.1\r\nHOST: {ip}:{SSDP[1]}\r\n"
+                        f'MAN: "ssdp:discover"\r\nMX: 1\r\nST: {target}\r\n\r\n'
+                    )
+                    dns.send(s, search.encode(), (ip, SSDP[1]))
+                time.sleep(0.01)
+
+        heard = list(dns.replies([s], seconds, ask))
+    for data, ip in heard:
+        head = _headers(data)
+        target = head.get("st", "")
+        if target not in claims or (ip, target) in seen:
+            continue
+        seen.add((ip, target))
+        about = None
+        for stem, rules in claims[target]:
+            if rules and about is None:
+                about = _description(head.get("location", ""), ip)
+            if all(holds(r, about.get(r["field"])) for r in rules):
+                rank = BY_SHARED_SERVICE if target in shared else BY_SERVICE
+                out.append(Answer(ip, stem, "its SSDP reply", rank))
     return out
-
-
-def _send(s: socket.socket, data: bytes, to: tuple[str, int]) -> None:
-    try:
-        s.sendto(data, to)
-    except OSError:
-        pass  # no route for broadcast or multicast here; the other probes still run
-
-
-def _replies(s: socket.socket, seconds: float):
-    end = time.monotonic() + seconds
-    while (left := end - time.monotonic()) > 0:
-        s.settimeout(left)
-        try:
-            data, (ip, _) = s.recvfrom(65535)
-        except TimeoutError:
-            return
-        except OSError:
-            continue  # an ICMP error for some other probe
-        yield data, ip
 
 
 def _kasa_plain(data: bytes) -> bytes:
@@ -458,25 +519,37 @@ def _question(udp: dict, me: str, port: int) -> bytes:
 
 
 def udp_answers(
-    port: int, asks: list[tuple[str, dict]], seconds: float, me: str, to: str | None = None
+    port: int, asks: list[tuple[str, dict]], seconds: float, here: Network, direct: set[str]
 ) -> list[Answer]:
     """Send the probes that share a port, and sort the replies between their specs."""
     out = []
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(here.me))
         try:
             s.bind(("", port))
         except OSError:
             s.bind(("", 0))  # taken or privileged: replies to the sender still arrive
-        for _ in range(2):  # UDP: one lost datagram should not hide a device
-            for _stem, udp in asks:
-                if question := _question(udp, me, s.getsockname()[1]):
-                    where = to or udp.get("multicast_group") or udp.get("broadcast_address")
-                    _send(s, question, (where or "255.255.255.255", udp["port"]))
-        for data, ip in _replies(s, seconds):
-            if ip == me:
-                continue
+        mine = s.getsockname()[1]
+        # Both kinds of broadcast: with a VPN on, only the network's own address goes to the network.
+        everybody = ("255.255.255.255", str(here.net.broadcast_address))
+        questions = {
+            (question, udp["port"]): (udp["multicast_group"],) if udp.get("multicast_group") else everybody
+            for _stem, udp in asks
+            if (question := _question(udp, here.me, mine))
+        }
+
+        def ask() -> None:
+            for question, to in _shuffled(questions):
+                for ip in (*questions[question, to], *sorted(direct)):
+                    dns.send(s, question, (ip, to))
+                time.sleep(0.01)
+
+        ours = {question for question, _to in questions}
+        for data, ip in dns.replies([s], seconds, ask):
+            if data in ours:
+                continue  # a broadcast comes back to whoever sent it
             fits = [(stem, reply_fits(udp, data)) for stem, udp in asks]
             sure = [stem for stem, ok in fits if ok]
             maybe = [] if sure else [stem for stem, ok in fits if ok is None]
@@ -485,24 +558,50 @@ def udp_answers(
     return out
 
 
-def probe(specs: dict[str, dict], seconds: float, say=print) -> list[Answer]:
-    """Run every probe at once. A probe that cannot run is reported, not fatal."""
-    me = own_address()
-    jobs = {"SSDP": lambda: ssdp_answers(specs, seconds)}
-    if importlib.util.find_spec("zeroconf"):
-        jobs["mDNS"] = lambda: mdns_answers(specs, seconds)
-    else:
-        say("mDNS skipped. To recognise more devices: pip install zeroconf")
+def probe(
+    specs: dict[str, dict], seconds: float, here: Network, known: Iterable[str] = (), say=print
+) -> tuple[list[Answer], dict[str, str]]:
+    """Ask everybody all that the specs know how to ask. Returns the answers, and names by address.
+
+    Everything is asked of everybody at once and, again and again, of each device
+    by itself: those in *known* from the start, and the others once they turn up.
+    A probe that can't run is reported, not fatal.
+    """
+    direct = set(known)
+    own_names: dict[str, str] = {}
+    names: dict[str, str] = {}
+
+    def ask_router() -> list[Answer]:
+        servers = {here.router, *resolvers(here)} - {""}
+        for ip, name in dns.reverse(servers, here.everyone(), seconds):
+            names.setdefault(ip, name)
+            direct.add(ip)  # it may be asleep, and a question or two may wake it
+        return []
+
+    jobs = {
+        "SSDP": lambda: ssdp_answers(specs, seconds, here, direct),
+        "mDNS": lambda: mdns_answers(specs, seconds, here, direct, own_names),
+        "Router DNS": ask_router,
+    }
     for port, asks in udp_probes(specs).items():
-        jobs[f"UDP {port}"] = lambda p=port, a=asks: udp_answers(p, a, seconds, me)
+        jobs[f"UDP {port}"] = lambda p=port, a=asks: udp_answers(p, a, seconds, here, direct)
     out: list[Answer] = []
+    end = time.monotonic() + seconds
     with ThreadPoolExecutor(len(jobs)) as pool:
-        for name, job in {n: pool.submit(j) for n, j in jobs.items()}.items():
+        running = {name: pool.submit(job) for name, job in jobs.items()}
+        while (left := end - time.monotonic()) > 0:
+            knock(ip for ip in here.everyone() if ip not in direct)
+            time.sleep(min(left, dns.AGAIN / 2))
+            direct.update(d.ip for d in neighbours() if d.ip in here)
+        for name, job in running.items():
             try:
                 out += job.result()
             except OSError as exc:
                 say(f"{name} probe failed: {exc}")
-    return out
+    if late := {a.ip for a in out} - direct:
+        knock(late)
+        time.sleep(0.3)
+    return out, own_names | names
 
 
 # --------------------------------------------------------------------- inventory
@@ -514,17 +613,26 @@ def inventory(
     answers: list[Answer],
     specs: dict[str, dict],
     protect: dict[str, str] | None = None,
+    names: dict[str, str] | None = None,
 ) -> list[Device]:
-    """One row per MAC, best evidence attached. *protect* maps address to reason."""
+    """One row per MAC, best evidence attached. *protect* maps address to reason.
+
+    A device that only the router's DNS knows about gets a row without a MAC, if
+    its name says what it is.
+    """
+    names = names or {}
     found: dict[str, Device] = {}
     for dev in [*leases, *seen]:
         have = found.setdefault(dev.mac, dev)
         have.ip = have.ip or dev.ip
-        have.hostname = have.hostname or dev.hostname
+        have.hostname = have.hostname or dev.hostname or names.get(have.ip, "")
+    there = {dev.ip for dev in found.values()}
+    asleep = [Device("", ip, name) for ip, name in names.items() if ip not in there and by_name(name, specs)]
+    rows = [*found.values(), *asleep]
     tables = load_vendors()
     guard = dict(protect or {})
     guard |= {a.ip: "Home Assistant" for a in answers if a.spec == HOME_ASSISTANT}
-    for dev in found.values():
+    for dev in rows:
         dev.vendor = vendor(dev.mac, tables)
         dev.protected = guard.get(dev.ip, "")
         live = {Match(a.spec, a.how, a.rank) for a in answers if a.ip == dev.ip and a.spec in specs}
@@ -532,7 +640,7 @@ def inventory(
             [*by_name(dev.hostname, specs), *live, *by_mac(dev.mac, specs)],
             key=lambda m: (-m.rank, m.spec),
         )
-    return sorted(found.values(), key=lambda d: (d.spec is None, _ip_key(d.ip), d.mac))
+    return sorted(rows, key=lambda d: (d.spec is None, _ip_key(d.ip), d.mac))
 
 
 def _ip_key(ip: str) -> tuple[int, ...]:

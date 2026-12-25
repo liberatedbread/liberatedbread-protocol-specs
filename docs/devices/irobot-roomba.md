@@ -39,6 +39,12 @@ Covered generations: **690, 890, 960, 980, e5/e6, i3–i8, j7/j9, s9**, plus the
     locally, buy a 2024-or-earlier model. For V4's separate cloud
     custom-authorizer protocol, see [iRobot Roomba V4](irobot-roomba-v4.md).
 
+    **An answer to the discovery below doesn't prove local control.** A 104
+    Combo [answered it](https://community.home-assistant.io/t/1017110) and had
+    no open port. Its reply says `"ver":"4"`, but that doesn't single these
+    models out: a j7+ with a working local broker
+    [says so too](https://github.com/home-assistant/core/issues/112544).
+
 !!! warning "One local client at a time"
     The robot accepts a single local MQTT connection, and a new one evicts the
     old. A client that holds the socket open locks the owner out of their own
@@ -57,12 +63,16 @@ lossy, and a dropped probe is a robot never found.
 
 !!! warning "A docked, idle robot answers nothing"
 
-    A robot that has been docked and idle powers its radio down and goes silent
-    on the LAN — it will not answer this probe, an mDNS query, or a TCP
-    connection to 8883. Wake it first (press a button, or hold CLEAN for ~20
-    seconds to reboot it) and probe within the wake window. This is the single
-    most common reason a scan of a segment that provably has robots on it comes
-    back empty.
+    A robot that has been docked and idle goes silent on the LAN — it will not
+    answer this probe, an mDNS query, or a TCP connection to 8883. Wake it first
+    (press a button, or hold CLEAN for ~20 seconds to reboot it) and probe
+    within the wake window. This is the single most common reason a scan of a
+    segment that provably has robots on it comes back empty.
+
+    iRobot's app can still start such a robot, because it doesn't go through the
+    LAN. The robot keeps a connection to iRobot's cloud, and the command comes
+    down that. We know of no documented way to wake one from the LAN. Its name
+    and address stay in your router's DHCP lease list all the while.
 
 The reply:
 
@@ -86,7 +96,10 @@ is the MQTT username. A datagram whose hostname starts with neither prefix is
 not a robot; the probe reaches every host on the segment, so filter on it.
 
 Send the probe more than once. UDP is lossy, and a dropped datagram is a robot
-never found. Robots answer the probe but do not beacon on their own, so a
+never found. If you know the robot's address, send the probe there as well: Home
+Assistant does, up to seven times, six seconds apart. Broadcasts get lost on
+Wi-Fi, and a firewall on your computer lets an answer in only from an address it
+saw you ask. Robots answer the probe but do not beacon on their own, so a
 consumer that only listens finds nothing — the spec's discovery method records
 that as `passive_ok: false`.
 
@@ -99,14 +112,14 @@ that as `passive_ok: false`.
     one of the two prefixes above. A parser that assumes everything arriving on
     5678 is its own protocol will report somebody's router as a robot.
 
-!!! note "There is no mDNS entry here on purpose"
-    Robots are reported to be visible on 5353, but nothing this page draws on
-    names the service type they advertise — so the spec declares no `mdns`
-    discovery method. An earlier revision guessed `_amzn-wplay._tcp`, which is
-    Amazon's Whisperplay (Fire TV) and not iRobot at all. A wrong service type
-    is worse than a missing one: it sends a client hunting on somebody else's
-    protocol and reports their hardware as robots. The UDP broadcast is the
-    documented path; if someone captures the real mDNS type, it can be added.
+!!! note "On mDNS, go by the name and not the type"
+    Home Assistant
+    [finds robots](https://github.com/home-assistant/core/blob/dev/homeassistant/components/roomba/manifest.json)
+    under `_amzn-alexa._tcp`, by a name that starts with `iRobot-` or `Roomba-`.
+    The type is named after Amazon's Alexa, not after iRobot, so it proves
+    nothing by itself, and the spec declares no `mdns` discovery method for it.
+    An earlier revision guessed `_amzn-wplay._tcp`, which is Amazon's
+    Whisperplay (Fire TV).
 
 Discovery needs broadcast to reach the robot, so a client-isolated guest SSID
 or a VLAN that does not forward broadcast will find nothing even though the

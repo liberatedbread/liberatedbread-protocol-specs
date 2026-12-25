@@ -23,7 +23,8 @@ Three kinds of router:
 
 Usage::
 
-    python scripts/router_setup.py scan
+    python scripts/router_setup.py scan                # look around, no login needed
+    python scripts/router_setup.py scan openwrt root@192.168.1.1    # with the lease list
     python scripts/router_setup.py setup openwrt root@192.168.1.1
     python scripts/router_setup.py setup routeros admin@192.168.88.1
     python scripts/router_setup.py setup dnsmasq --leases dhcp.leases
@@ -803,7 +804,7 @@ def title(dev: lan.Device, specs: dict[str, dict]) -> str:
 
 def about(dev: lan.Device) -> str:
     if dev.spec and dev.best:
-        return f"recognised by {dev.best.how}"
+        return f"recognised by {dev.best.how}" + (", asleep or off" if not dev.mac else "")
     if dev.private_mac:
         return "private MAC address, so often a phone or laptop"
     maybe = sorted({m.spec for m in dev.matches})
@@ -813,9 +814,9 @@ def about(dev: lan.Device) -> str:
 
 def show(devices: list[lan.Device], specs: dict[str, dict], first: int = 1) -> None:
     for n, dev in enumerate(devices, first):
-        name = lan.clean(dev.hostname) or "-"
-        line = f"{n:3}  {dev.ip or '?':15}  {name[:28]:28}  {title(dev, specs)}, {about(dev)}"
-        print(line + (f"  [{dev.protected}, left alone]" if dev.protected else ""))
+        what = [title(dev, specs), about(dev)] if dev.spec or not dev.protected else []
+        what += [f"{dev.protected}, left alone"] if dev.protected else []
+        print(f"{n:3}  {dev.ip or '?':15}  {(lan.clean(dev.hostname) or '-')[:28]:28}  {', '.join(what)}")
 
 
 def suggest(dev: lan.Device, specs: dict[str, dict], updates: dict[str, int]) -> str:
@@ -842,8 +843,9 @@ def warnings(stem: str, spec: dict) -> list[str]:
         out.append("Its spec knows no way to control it without the vendor's cloud. Blocked, it may do nothing.")
     elif any(m.get("cloud") for m in (spec["device"].get("setup") or {}).get("methods") or []):
         out.append(
-            "Finish adding it in Liberated Bread before you block it: some of its setup goes "
-            f"through the vendor's cloud. See device-specs/devices/{stem}.yaml."
+            "Finish adding it in Liberated Bread before you block it, and check that you can control it "
+            "from there: some of its setup goes through the vendor's cloud, and some models can't do "
+            f"without it. See device-specs/devices/{stem}.yaml."
         )
     return out
 
@@ -916,7 +918,11 @@ class Asker:
     def all(self, devices: list[lan.Device]) -> None:
         """Every recognised device in turn, then any others you pick by number."""
         saved = {c.mac: c for c in self.setup.devices}
-        open_ = [d for d in devices if d.ip and not d.protected]
+        for dev in devices:
+            if not dev.mac:
+                print(f"\n{lan.clean(dev.hostname)} doesn't answer, so its MAC address isn't known yet.")
+                print("Wake it up and run setup again.")
+        open_ = [d for d in devices if d.ip and d.mac and not d.protected]
         first = [d for d in open_ if d.spec or d.mac in saved]
         rest = [d for d in open_ if d not in first]
         for dev in first:
@@ -970,7 +976,10 @@ def summary(plan: Plan) -> list[str]:
 # ------------------------------------------------------------------------ commands
 
 
-def find_devices(setup: Setup, args: argparse.Namespace, specs: dict[str, dict]) -> list[lan.Device]:
+def find_devices(
+    setup: Setup, args: argparse.Namespace, specs: dict[str, dict]
+) -> tuple[list[lan.Device], str]:
+    """What is on the network, and a hint about what may be missing from it."""
     leases: list[lan.Device] = []
     if args.leases:
         leases = lan.parse_leases(Path(args.leases).read_text(encoding="utf-8", errors="replace"))
@@ -982,26 +991,45 @@ def find_devices(setup: Setup, args: argparse.Namespace, specs: dict[str, dict])
             print("  It is empty. Is this the box that gives out your addresses?")
         elif not leases:
             print("  It is empty, so something else gives out your addresses. From here, only 'i' will work.")
-    print(f"Listening for devices for {args.seconds:g} seconds...")
-    answers = lan.probe(specs, args.seconds)
-    me = lan.own_address()
-    near = [d for d in lan.neighbours() if d.ip.rsplit(".", 1)[0] == me.rsplit(".", 1)[0]]
-    protect = {lan.gateway(): "the router", me: "this computer"}
+    routers = []
     if setup.host:
         address = setup.host.removeprefix("ssh://").rsplit("@", 1)[-1].split(":")[0]
         try:
-            protect[socket.gethostbyname(address)] = "the router"
+            routers.append(socket.gethostbyname(address))
         except OSError:
             pass  # an ssh alias; the router is not one of its own DHCP clients anyway
-    return lan.inventory(leases, near, answers, specs, protect)
+    here = lan.home_network(routers)
+    if not here:
+        raise SystemExit("This computer isn't on a network, so there is nothing to look at.")
+    print(f"Looking around {here.net} for {args.seconds:g} seconds...")
+    known = [d.ip for d in leases if re.fullmatch(r"\d+(\.\d+){3}", d.ip)]
+    answers, names = lan.probe(specs, args.seconds, here, known)
+    near = sorted((d for d in lan.neighbours() if d.ip in here), key=lambda d: d.ip != here.router)
+    protect = {ip: "the router" for ip in [*routers, here.router] if ip} | {here.me: "this computer"}
+    devices = lan.inventory(leases, near, answers, specs, protect, names)
+    if all(d.protected for d in devices):
+        return devices, (
+            "Nothing else answered. Is this computer on the same network as your devices?\n"
+            "A guest network, a VPN, a virtual machine or WSL keeps it apart from them."
+        )
+    if not leases:
+        return devices, (
+            "Something missing? A device that is asleep doesn't answer, and a docked Roomba sleeps.\n"
+            "Press its button and scan again. Or read the list your router keeps, which has them all.\n"
+            "For OpenWrt (docs/router-setup.md has MikroTik and Pi-hole):\n"
+            f"  python scripts/router_setup.py scan openwrt root@{here.router or '192.168.1.1'}"
+        )
+    return devices, ""
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
     specs = load_specs()
-    devices = find_devices(Setup(args.router or "openwrt", args.host or ""), args, specs)
+    devices, hint = find_devices(Setup(args.router or "openwrt", args.host or ""), args, specs)
     known = sum(d.spec is not None for d in devices)
     print(f"\nDevices found: {len(devices)}, recognised: {known}\n")
     show(devices, specs)
+    if hint:
+        print(f"\n{hint}")
     return 0
 
 
@@ -1010,12 +1038,13 @@ def cmd_setup(args: argparse.Namespace) -> int:
     setup = load(path) if path.exists() else Setup(args.router)
     setup.router, setup.host = args.router, args.host or ""
     specs = load_specs()
-    devices = find_devices(setup, args, specs)
-    if not devices:
-        print("Found nothing. Is this computer on the same network as your devices?")
-        return 1
+    devices, hint = find_devices(setup, args, specs)
     print(f"\nDevices found: {len(devices)}\n")
     show(devices, specs)
+    if hint:
+        print(f"\n{hint}")
+    if all(d.protected for d in devices):
+        return 1
     Asker(setup, specs).all(devices)
     save(setup, path)
     print(f"\nSaved your choices in {path}")
@@ -1100,20 +1129,26 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Decide which devices on your network reach the internet.")
-    sub = parser.add_subparsers(dest="command", required=True)
-    for name, run in (("scan", cmd_scan), ("setup", cmd_setup)):
-        p = sub.add_parser(name)
+    sub = parser.add_subparsers(dest="command", required=True, metavar="command")
+    for name, run, what in (
+        ("scan", cmd_scan, "list the devices on your network"),
+        ("setup", cmd_setup, "choose what each device may reach, and set up your router"),
+    ):
+        p = sub.add_parser(name, help=what)
         p.set_defaults(run=run, dry_run=False)
         p.add_argument("router", choices=SUFFIX, nargs="?" if name == "scan" else None)
         p.add_argument("host", nargs="?", help="how ssh reaches it, for example root@192.168.1.1")
         p.add_argument("--leases", help="read a saved lease list instead of logging in")
-        p.add_argument("--seconds", type=float, default=5, help="how long to listen (default 5)")
-    for name, run in (("apply", cmd_apply), ("undo", cmd_undo)):
-        p = sub.add_parser(name)
+        p.add_argument("--seconds", type=float, default=6, help="how long to look (default 6)")
+    for name, run, what in (
+        ("apply", cmd_apply, "send the choices you saved to the router again"),
+        ("undo", cmd_undo, "take everything out of the router again"),
+    ):
+        p = sub.add_parser(name, help=what)
         p.set_defaults(run=run)
         p.add_argument("--dry-run", action="store_true", help="print the script, change nothing")
-    sub.add_parser("check").set_defaults(run=cmd_check)
-    args = parser.parse_args(argv)
+    sub.add_parser("check", help="ask the router whether it is blocking anything").set_defaults(run=cmd_check)
+    args = parser.parse_args((sys.argv[1:] if argv is None else argv) or ["--help"])
     try:
         return args.run(args)
     except (KeyboardInterrupt, EOFError):
