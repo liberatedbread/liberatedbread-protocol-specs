@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Specs can say what keeps a BLE link open.** Top-level `keep_alive` (P22)
+  names a command to send on a timer, or in answer to a notification. The JLX
+  laser meter, which hangs up after about 44 s if its keep-alives go unanswered,
+  is the first user, with Acaia scales, Even G1, MYVU, SmartRow, four Govee
+  lights, Chemion, Furby Connect, LEGO SMART Play, the Kano wand, Marstek
+  batteries and SmartDawn lights. SOMA V2, QuietCool and the Wyze Lock Bolt now
+  say how soon they drop an idle link.
+
 - **A command can say its body is plain JSON.** `body_encoding: "json"` means the
   body is one JSON document and the whole datagram or MQTT payload. Every Sengled
   and WiZ command says so now. Before, a client had to work it out from the spec
@@ -101,8 +109,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   variant; the first two writes may go in either order; LDM130 claims are marked
   as assumed. The captured frames are now test vectors. The spec also gains the
   connect steps, the reading's layout, bound Distance and Display Unit entities
-  and a Measure button, so a client can run the meter from the YAML; answering
-  the meter's keep-alive still needs client code.
+  and a Measure button, so a client can run the meter from the YAML.
 - **Facts that were wrong.** Magic Home controllers do not advertise over mDNS,
   and answer discovery with `ip,mac,module`. LOY SPACE's `power_toggle` sets the
   power and does not flip it. iPixel's panel-size table had one size wrong and

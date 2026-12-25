@@ -1083,6 +1083,33 @@ that characteristic's commands unsendable, which is what they were.
 **Effort.** Schema, catalogue, tests and docs: done. Consumer: small per key, and
 each one replaces a special case.
 
+### P22 — Keeping a BLE link open { #p22 }
+
+**Status: landed.** Top-level `keep_alive` is in `schema.json` and used by the
+JLX laser meter, Acaia, Even G1, MYVU, SmartRow, Chemion, Furby Connect, LEGO
+SMART Play, Kano wand, Marstek, SmartDawn and four Govee specs. The mobile app
+does not read it yet.
+
+**Problem.** `initialization` ends once the link is up. That a device then hangs
+up on a silent client was only in prose, so a spec-driven client lost the JLX
+meter after about 44 s with nothing in the YAML to say why.
+
+**As landed.** An entry names a command and either `every_ms` or `on_notify`.
+It refers to the command by name, so its bytes, counter and framing are stated
+once. SmartDawn's keep-alive skips its characteristic's framing, so an entry may
+carry a literal `value` instead.
+
+**Left out on purpose.** Heartbeats that depend on state (a Joule stream handle,
+Exway outside its dashboard, Lippert's table id), that carry the time (SOMA V2),
+or that differ by firmware (QuietCool, Remootio); any whose interval is unknown
+(Insta360 over BLE); and polling that clients do for data, not for the link
+(Echelon bikes, Niimbot, ALLPOWERS, InMotion). Every writable BLE spec was
+checked against its research notes, vendor app or open clients where we have
+them.
+
+**Compatibility.** Additive. A client that ignores it loses the link when it
+did before.
+
 ## Strategic / optional
 
 ### P7 — A normalized capability vocabulary { #p7 }
@@ -1194,6 +1221,7 @@ this page classifiable.
 | [P19](#p19) | What a decoded field is for | High | Very low | **Landed (schema)** — needs the mobile consumer |
 | [P20](#p20) | When a field holds no reading | High | Very low | **Landed (schema)** — needs the mobile consumer |
 | [P21](#p21) | Facts a consumer had to work out from prose | High | Low | **Landed (schema)** — needs the mobile consumer |
+| [P22](#p22) | Keeping a BLE link open | High | Low | **Landed (schema)** — needs the mobile consumer |
 | [P7](#p7) | Normalized capability vocabulary | High | Medium | Needs a design pass |
 | [P8](#p8) | Rename `command_class` → `adapter_class` | Low | Low | Governance |
 | [P9](#p9) | SemVer the schema | Medium | Low | Governance — enables the rest |
