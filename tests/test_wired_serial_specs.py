@@ -119,20 +119,63 @@ def test_radtel_session_and_scrambling():
     assert channels["length"] == 990 * details["channel_record"]["size"]
 
 
-def test_cansmart_packets_only_read():
+def xor(data):
+    total = 0
+    for byte in data:
+        total ^= byte
+    return total
+
+
+def test_cansmart_packets():
     found = messages("denali-cansmart")
     details = load("denali-cansmart")["protocol_details"]
     refused = {int(code, 16) for code in details["never_send"]["commands"]}
-    commands = set()
+    reads, writes = set(), set()
     for name, message in found.items():
         packet = bytes.fromhex(message["request"])
-        assert packet[0] == 0x53 and packet[1] == len(packet), name
-        checksum = 0
-        for byte in packet[:-1]:
-            checksum ^= byte
-        assert packet[-1] == checksum, name
-        assert packet[2] not in refused and message["writes"] is False, name
-        commands.add(packet[2])
-    assert commands == {0x04, 0x14, 0x15, 0x1A, 0x12, 0x1E, 0xA4, 0xA6, 0xA5, 0xA8, 0x0F}
+        assert packet[0] == 0x53 and packet[2] not in refused, name
+        (writes if message["writes"] else reads).add(packet[2])
+        if name == "write_roles":
+            # The role bytes come from the unit, so only the start is given.
+            assert packet == bytes([0x53, 32 + 4, 0x0D])
+            continue
+        assert packet[1] == len(packet) and packet[-1] == xor(packet[:-1]), name
+    assert reads == {0x04, 0x14, 0x15, 0x1A, 0x12, 0x1E, 0xA4, 0xA6, 0xA5, 0xA8, 0x0F, 0x0E, 0x4B}
+    assert writes == {0x0D, 0xAF, 0xA0, 0xA1, 0xA2, 0xA3, 0x4C, 0x4D, 0x4E, 0x4F}
     ids = [number for product in details["products"] for number in product["ids"]]
     assert len(ids) == len(set(ids)) == 51
+
+
+def test_cansmart_fuse_steps_agree_on_the_limit():
+    found = messages("denali-cansmart")
+    steps = [bytes.fromhex(found[f"set_fuse_limit_{n}"]["request"])[4:-1] for n in (1, 2, 3)]
+    amps = steps[1][0]
+    assert steps[0][0] == amps * 5
+    assert int.from_bytes(steps[2], "little") == amps * 800000
+    assert all(found[f"set_fuse_limit_{n}"]["advanced"] for n in (1, 2, 3))
+
+
+def test_cansmart_rule_numbers():
+    spec = load("denali-cansmart")
+    details, found = spec["protocol_details"], messages("denali-cansmart")
+    seen = set()
+    for bike in details["rule_numbers"]["bikes"]:
+        assert not seen & set(bike["ids"])
+        seen |= set(bike["ids"])
+        previous = None
+        for line in bike["versions"]:
+            first, last = line["data"]
+            assert first <= last and (previous is None or first == previous + 1)
+            previous = last
+            for role in ("accessory", "horn", "brake_light", "lights", "lights_1", "lights_2"):
+                assert line[role] and len(set(line[role])) == len(line[role])
+                assert all(0 <= rule < 128 for rule in line[role])
+            if "brightness" in line:
+                low_1, high_1, low_2, high_2 = line["brightness"]
+                assert {low_1, high_1} <= set(line["lights_1"])
+                assert {low_2, high_2} <= set(line["lights_2"])
+        assert previous == 113
+    # The example packets name the rules of product 0 at data version 113.
+    line = details["rule_numbers"]["bikes"][0]["versions"][-1]
+    assert bytes.fromhex(found["set_light_brightness"]["request"])[4] == line["brightness"][0]
+    assert bytes.fromhex(found["set_accessory_off_delay"]["request"])[4] == line["accessory_off_delay"]

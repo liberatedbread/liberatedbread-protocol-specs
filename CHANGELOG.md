@@ -8,6 +8,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A170 pill box, now tried on hardware** (`quin-pillcalendar`): a one-step daily
+  alarm command, which weekday each repeat bit means, factory resets for the A170 and
+  A1310, how an alarm ends at the box, a machine-readable guide to building an alarm
+  editor, and the services the A170 lists over BLE.
+
+- **Quin / Daviky A-1281 pill dispenser** (`quin-a1281`): clock, ring, volume and all six
+  alarms. Read from the vendor app, not tried on a dispenser.
+
+- **DENALI CANsmart / HEX ezCAN** (`denali-cansmart`): reading voltages, currents,
+  temperature and identity from these motorcycle controllers over USB. Also switching
+  circuits by hand, electronic fuse limits, what each circuit does and light
+  brightness, with rule numbers for each bike. No write has been tried on hardware.
+
+- **Radtel RT-950 Pro** (`radtel-rt-950-pro`): reading channels and settings over the
+  programming cable. Writing is left out, because it can reach calibration data on
+  older units.
+
+- **Three devices reached by cable**: the WaterRower S4/S5 monitor's USB port
+  (`waterrower-s4-s5`), the original Peloton Bike's sensor cable
+  (`peloton-bike-pl01`) and the Sensel Morph (`sensel-morph`).
+
+- **AdMore's USB console** for older light bars, and **VESC requests for chosen
+  values** instead of the whole telemetry block.
+
 - **`router_setup.py`: decide what each device on your network can reach.** It
   finds your devices with the specs' own discovery methods and the names your
   router's DNS gives out, and with a login, from the router's lease list. Then it
@@ -32,29 +56,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **An `ads` blocklist profile.** The published lists gain one for the
   `advertising` and `telemetry` names a device's firmware contacts. Only LG's
   webOS spec records any so far, so only its list and the combined one exist.
-
-- **A170 pill box, now tried on hardware** (`quin-pillcalendar`): a one-step daily
-  alarm command, which weekday each repeat bit means, factory resets for the A170 and
-  A1310, how an alarm ends at the box, a machine-readable guide to building an alarm
-  editor, and the services the A170 lists over BLE.
-
-- **Quin / Daviky A-1281 pill dispenser** (`quin-a1281`): clock, ring, volume and all six
-  alarms. Read from the vendor app, not tried on a dispenser.
-
-- **DENALI CANsmart / HEX ezCAN** (`denali-cansmart`): reading voltages, currents,
-  temperature and identity from these motorcycle controllers over USB. Commands that
-  switch outputs or change the setup are listed only so a client can refuse them.
-
-- **Radtel RT-950 Pro** (`radtel-rt-950-pro`): reading channels and settings over the
-  programming cable. Writing is left out, because it can reach calibration data on
-  older units.
-
-- **Three devices reached by cable**: the WaterRower S4/S5 monitor's USB port
-  (`waterrower-s4-s5`), the original Peloton Bike's sensor cable
-  (`peloton-bike-pl01`) and the Sensel Morph (`sensel-morph`).
-
-- **AdMore's USB console** for older light bars, and **VESC requests for chosen
-  values** instead of the whole telemetry block.
 
 - **Bluetooth Mesh lights, any brand** (`bluetooth-mesh-light`): one spec for every
   light on the Bluetooth SIG Mesh standard, covering setup, encryption, on/off,
