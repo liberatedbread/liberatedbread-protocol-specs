@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Radtel RT-950 Pro** (`radtel-rt-950-pro`): reading channels and settings over the
+  programming cable. Writing is left out, because it can reach calibration data on
+  older units.
+
 - **Three devices reached by cable**: the WaterRower S4/S5 monitor's USB port
   (`waterrower-s4-s5`), the original Peloton Bike's sensor cable
   (`peloton-bike-pl01`) and the Sensel Morph (`sensel-morph`).

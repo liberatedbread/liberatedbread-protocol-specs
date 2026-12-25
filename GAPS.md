@@ -98,7 +98,7 @@ network-action, DELETE and named-cover-state handlers. All four are
 questions and hardware verification gaps remain in the specs rather than being
 flattened into this file.
 
-## Validation: 392/392 passing (391 device specs + 1 example)
+## Validation: 393/393 passing (392 device specs + 1 example)
 
 Pinned by `test_gaps_md_states_the_real_spec_count` in
 `scripts/test_device_specs.py`: this line said 92/92 for a fortnight after
