@@ -2058,6 +2058,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#what-the-yaml-drives-and-what-it-cannot" class="md-nav__link">
+    <span class="md-ellipsis">
+      What the YAML drives, and what it cannot
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#notifications-device-app-f154-10-byte-ascii-nul-padded" class="md-nav__link">
     <span class="md-ellipsis">
       Notifications (device → app, f154, 10-byte ASCII, NUL-padded)
@@ -9490,6 +9499,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#what-the-yaml-drives-and-what-it-cannot" class="md-nav__link">
+    <span class="md-ellipsis">
+      What the YAML drives, and what it cannot
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#notifications-device-app-f154-10-byte-ascii-nul-padded" class="md-nav__link">
     <span class="md-ellipsis">
       Notifications (device → app, f154, 10-byte ASCII, NUL-padded)
@@ -9611,7 +9629,7 @@ below.</p>
 </tr>
 <tr>
 <td>Radio</td>
-<td>BLE (GATT server), public address and advertised <code>f150</code> service</td>
+<td>BLE (GATT server), AMICCOM silicon (Bluetooth company id <code>0x00C0</code>), public address and advertised <code>f150</code> service</td>
 </tr>
 <tr>
 <td>FCC ID</td>
@@ -9685,6 +9703,10 @@ the vendor quick-start guide), then select the meter from the app's scan list.</
 <td>Secondary vendor service with <code>fff4</code> notify and <code>fff5</code> write/write-without-response; role and payload unknown, do not use</td>
 </tr>
 <tr>
+<td><code>00001800-0000-1000-8000-00805f9b34fb</code></td>
+<td>Generic Access (<code>2a00</code>, <code>2a01</code>, <code>2a04</code>), read</td>
+</tr>
+<tr>
 <td><code>00001802-0000-1000-8000-00805f9b34fb</code></td>
 <td>Immediate Alert (<code>2a06</code>)</td>
 </tr>
@@ -9729,7 +9751,7 @@ product's protocol to <code>fff3</code>.</p>
 <tr>
 <td>0</td>
 <td>6</td>
-<td><code>03 0D 0A 03 0D 0A</code> — sent after subscribing, and in reply to <code>Ztest01</code></td>
+<td><code>03 0D 0A 03 0D 0A</code> — sent when subscribing, and in reply to <code>Ztest01</code>; before or after the CCCD write both worked</td>
 </tr>
 </tbody>
 </table>
@@ -9776,11 +9798,20 @@ product's protocol to <code>fff3</code>.</p>
 <p>Answer to the device's <code>Ztest02</code> notification (write to <code>f151</code>, 13 bytes):
 <code>23 0A 4C 69 6E 6B 00 00 00 00 00 00 BB</code> — <code>'#' LF "Link"</code>, NUL-padded,
 checksum <code>0xBB</code>.</p>
-<p>Note: the Ronix build carries a dead, unreferenced second copy of the BLE
-service class that writes the identical <code>Link</code> payload with checksum <code>0xDB</code>
-instead of <code>0xBB</code>. The live path uses <code>0xBB</code>,
-but the duplicate hints a firmware variant with a different checksum may
-exist — worth testing if a meter rejects the link frame.</p>
+<p>Note: the MeasureMate and Ronix builds carry a dead, unreferenced second copy
+of the BLE service class that writes the same payload with checksum <code>0xDB</code>. Do
+not send it: it is not the sum of the frame, that copy also misspells the
+<code>Ztest02</code> literal, and <code>0xBB</code> held a live session.</p>
+<p><code>Ztest02</code> arrives roughly every 5 s, and up to 8.5 s apart when a measurement
+falls in between. Answer each one: a session that did stayed up for three
+minutes, and one that did not got <code>Zbleoff</code> after 43.7 s.</p>
+<h3 id="what-the-yaml-drives-and-what-it-cannot">What the YAML drives, and what it cannot<a class="headerlink" href="#what-the-yaml-drives-and-what-it-cannot" title="Permanent link">&para;</a></h3>
+<p>A spec-driven client can subscribe to <code>f154</code>, send init, show each reading with
+its display unit, and trigger a measurement from the spec alone. The schema has
+no way to say "when this notification arrives, write that", so answering
+<code>Ztest02</code> needs client code. Without it, expect the meter to close the session
+after about 44 s. The spec picks out readings by the decimal point at byte 3;
+a reading of 100 m or more may not have it there, and has not been captured.</p>
 <h3 id="notifications-device-app-f154-10-byte-ascii-nul-padded">Notifications (device → app, <code>f154</code>, 10-byte ASCII, NUL-padded)<a class="headerlink" href="#notifications-device-app-f154-10-byte-ascii-nul-padded" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -9825,12 +9856,12 @@ exist — worth testing if a meter rejects the link frame.</p>
 <tr>
 <td>0</td>
 <td>1</td>
-<td>Type/prefix character; the vendor app discards it (meaning unknown)</td>
+<td>Prefix character; the vendor app discards it (meaning unknown; <code>A</code>, <code>B</code> and <code>C</code> seen on plain readings)</td>
 </tr>
 <tr>
 <td>1</td>
 <td>6</td>
-<td>Fixed-width ASCII decimal value, always <strong>meters</strong> (e.g. <code>12.345</code>)</td>
+<td>Fixed-width ASCII decimal value, always <strong>meters</strong> (e.g. <code>02.509</code>)</td>
 </tr>
 <tr>
 <td>7</td>
@@ -9844,6 +9875,9 @@ exist — worth testing if a meter rejects the link frame.</p>
 </tr>
 </tbody>
 </table>
+<p>A captured example is <code>A02.509b</code>: 2.509 m, with the meter's display in feet.
+The LDM330 manual lists only the units behind codes <code>a</code> to <code>g</code>; <code>h</code>, <code>i</code> and
+<code>j</code> come from the app.</p>
 <p>The value is meters regardless of the unit code; the app converts for display.
 A unit code outside <code>a</code>–<code>j</code> hits the app's <code>default:</code> branch and is surfaced
 to the UI as <code>Zbleoff</code> — treat unknown unit codes as unknown, not as a
@@ -9872,9 +9906,11 @@ string and the battery level read fine), Exchange MTU, and — over a raw ATT
 channel — discovery, writes and notifications. Android and iOS are unaffected.</p>
 <p>Narrower than it first looked. In the vendor-app HCI capture the meter answered
 every Read By Type it received (29 by-type and 9 by-group-type requests, 38
-responses, no silences), including correct <code>Attribute Not Found</code> (<code>0x0a</code>) errors
-for by-type reads of UUIDs it does not carry. The handler is not broken in
-general; what that capture never contains is a read of <code>0x2b3a</code>. Android skips
+responses, no silences), but nearly all of those asked for GATT declarations.
+The one by-type read of a value, Appearance (<code>0x2a01</code>), got <code>Attribute Not
+Found</code> (<code>0x0a</code>) although the meter lists it at handle <code>0x0005</code>. So by-type
+discovery works and by-type value reads do not; read values by handle. That
+capture never contains a read of <code>0x2b3a</code>. Android skips
 it for a peer like this one, which reports LL version <code>0x01</code> and no LE features.</p>
 <p><strong>No <code>bluetoothd</code> setting fixes it.</strong> <code>Cache = no</code> under <code>[GATT]</code> in
 <code>/etc/bluetooth/main.conf</code> suppresses only the cached hash read, and no key
