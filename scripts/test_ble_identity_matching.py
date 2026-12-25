@@ -559,3 +559,15 @@ def test_advisory_names_exist_and_are_never_required():
             (m.get("ble") or {}).get("local_name") for m in methods
         ), stem
     assert {"anova-precision-cooker", "petronics-mousr", "marshall-bluetooth"} <= advisory
+
+
+def test_atc_thermometer_is_known_by_the_address_in_its_own_payload():
+    uuid = "0000181a-0000-1000-8000-00805f9b34fb"
+    spec = specs()["xiaomi-lywsd03mmc"]
+    # Made-up units: only the A4:C1:38 prefix is real.
+    atc1441 = bytes.fromhex("a4c138000001" + "00d7" + "2d" + "50" + "0b80" + "01")
+    pvvx = bytes.fromhex("01000038c1a4" + "6608" + "9411" + "800b" + "50" + "01" + "00")
+    other = bytes.fromhex("0102030405060708090a")
+    assert service_data_evidence(spec, {uuid: atc1441}) == 2
+    assert service_data_evidence(spec, {uuid: pvvx}) == 2
+    assert service_data_evidence(spec, {uuid: other}) == 1

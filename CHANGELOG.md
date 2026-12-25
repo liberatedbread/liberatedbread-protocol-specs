@@ -11,7 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Specs can say what breaks a tie between two matches** (P24). `service_data`
   names a service-data UUID, with or without the bytes to expect: Xiaomi product
   IDs, Withings models and Crownstone frames are strict; BTHome, SwitchBot,
-  Qingping and others are loose. `local_name_advisory` marks nine devices whose
+  Qingping and others are loose. ATC-flashed thermometers are known by the
+  address prefix in their own broadcasts. `local_name_advisory` marks ten whose
   owner can rename them, so a different name no longer counts against them.
 
 - **Specs can say what keeps a BLE link open.** Top-level `keep_alive` (P22)

@@ -1136,7 +1136,7 @@ either/or behaviour, false matches included.
 ### P24 — Breaking ties between matches { #p24 }
 
 **Status: landed (schema).** `identification.service_data` (10 specs) and
-`identification.local_name_advisory` (9 specs).
+`identification.local_name_advisory` (10 specs).
 
 **Problem.** Two specs can match one device equally well, and the evidence that
 would separate them had nowhere to go. Xiaomi products share the `fe95` UUID but
