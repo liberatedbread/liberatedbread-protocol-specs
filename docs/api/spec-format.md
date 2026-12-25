@@ -445,6 +445,18 @@ rather than described in prose:
   which `ssdp` now also accepts. Yeelight's cube lists `set_segment_rgb` in
   the reply's `support` header, and `yeelight-wifi` is the fallback for
   every other Yeelight.
+
+    A reply that is one line of text with separators is
+    `response_format: "delimited"`, with the `delimiter` and, where the line is
+    wrapped, the `enclosure`. A source then counts fields from 0: `csv:1` or
+    `field:1` is the second. Escaping is not described here; a name that
+    contains the separator is the device's problem and the spec's `notes`.
+
+    A probe that has to carry the sender's own address is a `probe_template`
+    in place of `probe_hex`, with `{local_ip}` and `{listen_port}` filled from
+    the socket it goes out on (Aqara's `whois`). Every `udp_broadcast` spec
+    states a `lan_protocols` token, or is listed with its reason in
+    `scripts/test_consumer_stated_facts.py`.
 - **`ws_discovery`** — the OASIS WS-Discovery Probe ONVIF cameras answer, a
   SOAP-over-UDP multicast to `239.255.255.250:3702` with `probe_types`
   (`dn:NetworkVideoTransmitter`), whose ProbeMatch carries a `urn:uuid`
@@ -791,6 +803,11 @@ looks like:
 someone has to hold a button — so a client rendering these as a wizard knows
 where to stop and prompt. `expect` is the success signal: an LED pattern, a
 response value, a state transition.
+
+An argument that carries what the person typed says which half it is:
+`role: "ssid"` or `role: "passphrase"`. Field names do not (`CS`, `PW0`,
+`wifi_ssid_hex`), and the value still goes in the form the argument's own
+`description` gives, hex or encrypted included.
 
 #### `token_flow` — making a `cloud_account` flow executable
 
@@ -1447,6 +1464,25 @@ paths resolve *inside that child's object*, `label_path` names it for the
 human, and the id fills the `instance:` placeholder of every command the
 entity binds. `device-specs/devices/hue-bridge.yaml` is the worked example.
 
+#### Bodies and replies that are not JSON objects
+
+Four keys cover the sockets that do not speak JSON objects both ways:
+
+- **`body_encoding: "hex"`** on a command says `body` is bytes written in hex,
+  `"71 23 0F A3"` being four of them. Without it a body is text, and the
+  letters are what goes out. A `{name}` between the spaces is that parameter's
+  raw bytes, not its digits.
+- **`response.format`** on such a command lays the reply out by offset, in the
+  shape a characteristic's `format` has. `state_mapping` then names its fields
+  (`red: "red"`).
+- **`returns_from`** is for a reply that is a bare array in the order asked:
+  it gives the path of the array, `returns` lists the entries in order, and
+  `state_mapping` names those. Yeelight's `get_prop` is the case.
+- **`is_on_any`** lists several paths and means "on when any of them equals
+  `on_value`", for a lamp that reports each colour channel and no power. A
+  role may also be `{command, path}`, when a value is the answer to a
+  question of its own.
+
 #### A role that binds a command *and* an argument
 
 A role's value is normally the command's name. It may instead be an object
@@ -1573,6 +1609,19 @@ features:
   instead of it: it says the device's control surface is the byte stream and
   resolves no entities, so a consumer keeps the printer rather than dropping
   it as empty. The five raster printers in the catalogue declare both.
+- **`last_page_value`** and **`margin_origin`** in `print_geometry` are for the
+  printers where the ordinary answer is wrong or unknown: the value the page
+  field takes on a job's last page, and which end of the raster line the
+  margins count from (`unknown` is an answer).
+
+A characteristic's `framing.scheme` names an envelope the consumer has to
+build round each command, and `schema.json` spells every one out:
+`popled_frame`, `coolledx_frame`, `spotled_record` and `casambi_operation`
+among them. The last two are conversations and not single writes, so a
+consumer without the exchange must not offer the commands. Two more keys
+belong to a write: `encryption.padding` (`zero` or `filler`) says what fills
+the last cipher block, and `retry` on a command says how many times to send it,
+how long to wait for the reply and how long to pause.
 
 Three smaller keys belong to the same wave. A characteristic may carry
 **`role: command | bulk | stream | notify`** so a consumer picks the upload

@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Facts the mobile app had to work out from prose are now data.** New schema
+  keys (P21): `body_encoding`, `returns_from`, `is_on_any`, `probe_template`,
+  `delimited` probe replies, Wi-Fi setup `role`s, `encryption.padding`, `retry`,
+  two `print_geometry` keys and four `framing.scheme` names. With them, Magic
+  Home and SP108E state is laid out byte by byte, LOY SPACE panels have separate
+  on and off commands, and iPixel, SPOTLED, Even G1, P-touch Cube, Wyze Mesh and
+  both Casambi specs name the handler they need. Casambi networks can be told
+  apart in a scan. `scripts/test_consumer_stated_facts.py` builds the packets and
+  reads the replies from the YAML alone.
+
 - **Lenz heated-wear battery packs (`lenz-heat-battery`).** Socks, gloves,
   vests and insoles powered by rcB 1200, 1400, 1800 and 2000 packs: a
   nine-field ASCII control record, a polled status string, the older
@@ -88,6 +98,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   connect steps, the reading's layout, bound Distance and Display Unit entities
   and a Measure button, so a client can run the meter from the YAML; answering
   the meter's keep-alive still needs client code.
+- **Facts that were wrong.** Magic Home controllers do not advertise over mDNS,
+  and answer discovery with `ip,mac,module`. LOY SPACE's `power_toggle` sets the
+  power and does not flip it. iPixel's panel-size table had one size wrong and
+  lacked five. Synology's spec claimed reply fields under names no source gives a
+  type for. WLED's Wi-Fi form empties whatever is left out of it, the setup
+  network's password included, and the spec now says so.
+
 - **Gerbing Thermogauge no longer claims a Snooz.** The spec matched on service
   UUIDs that were never seen in a Gerbing advertisement, one of which the Snooz
   sound machine does advertise. It now matches by name only. It also gains a

@@ -1045,6 +1045,42 @@ placeholder, as it did before.
 app can already show a status in place of a number, and its rule for the iBBQ
 becomes the spec's.
 
+### P21 — Facts a consumer had to work out from prose { #p21 }
+
+**Status: landed.** The keys below are in `schema.json`, each used by the specs
+named. The mobile app has code of its own for most of these devices and does not
+read the keys yet.
+
+**Problem.** The mobile app kept a list of what it could not take from a spec and
+had to transcribe by hand from `notes`: that a body is hex and not text, what
+order an array comes back in, which envelope goes round a command.
+
+**As landed.**
+
+| Key | Where | First user |
+|---|---|---|
+| `body_encoding` | top-level command | Magic Home, SP108E, Cozmo, iKettle, VEVOR, miIO |
+| `returns_from` | top-level command | Yeelight |
+| `is_on_any`, `{command, path}` | `state_mapping` | Sengled |
+| `probe_template` | `udp_broadcast` | Aqara |
+| `response_format: delimited`, `delimiter`, `enclosure` | `udp_broadcast` | Magic Home, Mi-Light, SenseME |
+| `role: ssid` / `passphrase` | setup step argument | seven Wi-Fi setups |
+| `encryption.padding` | characteristic | Shining Mask, Magic Display, iDeal LED |
+| `retry` | characteristic command | Even G1 |
+| `last_page_value`, `margin_origin` | `print_geometry` | PT-P910BT |
+| four `framing.scheme` names | characteristic | LOY SPACE, CoolLEDX, SPOTLED, Casambi |
+
+**Left out on purpose.** Sengled bulbs got no `protocol_handler`: their commands
+are plain JSON datagrams with nothing wrapped round them, and having no handler
+is how a spec says that. Synology's reply fields got no TLV types, because no
+public source gives them.
+
+**Compatibility.** Additive. A `framing.scheme` a consumer does not know makes
+that characteristic's commands unsendable, which is what they were.
+
+**Effort.** Schema, catalogue, tests and docs: done. Consumer: small per key, and
+each one replaces a special case.
+
 ## Strategic / optional
 
 ### P7 — A normalized capability vocabulary { #p7 }
@@ -1155,6 +1191,7 @@ this page classifiable.
 | [P18](#p18) | An executable account-token flow | High | Low | **Landed (schema)** — mobile consumer in flight |
 | [P19](#p19) | What a decoded field is for | High | Very low | **Landed (schema)** — needs the mobile consumer |
 | [P20](#p20) | When a field holds no reading | High | Very low | **Landed (schema)** — needs the mobile consumer |
+| [P21](#p21) | Facts a consumer had to work out from prose | High | Low | **Landed (schema)** — needs the mobile consumer |
 | [P7](#p7) | Normalized capability vocabulary | High | Medium | Needs a design pass |
 | [P8](#p8) | Rename `command_class` → `adapter_class` | Low | Low | Governance |
 | [P9](#p9) | SemVer the schema | Medium | Low | Governance — enables the rest |
