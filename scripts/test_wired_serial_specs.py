@@ -117,3 +117,22 @@ def test_radtel_session_and_scrambling():
 
     channels = details["memory"]["regions"][0]
     assert channels["length"] == 990 * details["channel_record"]["size"]
+
+
+def test_cansmart_packets_only_read():
+    found = messages("denali-cansmart")
+    details = load("denali-cansmart")["protocol_details"]
+    refused = {int(code, 16) for code in details["never_send"]["commands"]}
+    commands = set()
+    for name, message in found.items():
+        packet = bytes.fromhex(message["request"])
+        assert packet[0] == 0x53 and packet[1] == len(packet), name
+        checksum = 0
+        for byte in packet[:-1]:
+            checksum ^= byte
+        assert packet[-1] == checksum, name
+        assert packet[2] not in refused and message["writes"] is False, name
+        commands.add(packet[2])
+    assert commands == {0x04, 0x14, 0x15, 0x1A, 0x12, 0x1E, 0xA4, 0xA6, 0xA5, 0xA8, 0x0F}
+    ids = [number for product in details["products"] for number in product["ids"]]
+    assert len(ids) == len(set(ids)) == 51
