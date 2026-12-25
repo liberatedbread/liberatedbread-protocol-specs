@@ -395,9 +395,22 @@ def _kasa_plain(data: bytes) -> bytes:
 
 
 def _dig(obj: object, path: str) -> object:
-    for part in path.split("."):
+    """``system.model`` or ``[0].model`` in a JSON reply, or None if it isn't there."""
+    for part in re.findall(r"[^.\[\]]+", path):
+        if isinstance(obj, list):
+            obj = {str(i): item for i, item in enumerate(obj)}
         obj = obj.get(part) if isinstance(obj, dict) else None
     return obj
+
+
+def _cells(method: dict, data: bytes) -> dict[str, str]:
+    """A ``delimited`` reply's fields by number. None at all if it isn't enclosed as it should be."""
+    text = data.decode("utf-8", "replace").strip()
+    if pair := method.get("enclosure"):
+        if not (text.startswith(pair[0]) and text.endswith(pair[1])):
+            return {}
+        text = text[1:-1]
+    return {str(i): cell for i, cell in enumerate(text.split(method["delimiter"]))}
 
 
 def reply_fits(method: dict, data: bytes) -> bool | None:
@@ -421,6 +434,9 @@ def reply_fits(method: dict, data: bytes) -> bool | None:
     if kind == "http":
         head = _headers(data)
         return bool(head) and all(holds(r, head.get(r["source"][7:].lower())) for r in rules)
+    if kind == "delimited" and rules:
+        cells = _cells(method, data)
+        return all(holds(r, cells.get(r["source"].split(":")[1])) for r in rules)
     return None
 
 
@@ -430,9 +446,15 @@ def udp_probes(specs: dict[str, dict]) -> dict[int, list[tuple[str, dict]]]:
     for stem, spec in specs.items():
         for m in (_device(spec).get("discovery") or {}).get("methods") or []:
             udp = m.get("udp_broadcast") or {}
-            if m.get("type") == "udp_broadcast" and (udp.get("probe_hex") or udp.get("passive_ok")):
+            if any(udp.get(key) for key in ("probe_hex", "probe_template", "passive_ok")):
                 out.setdefault(udp.get("listen_port", udp["port"]), []).append((stem, udp))
     return out
+
+
+def _question(udp: dict, me: str, port: int) -> bytes:
+    """The probe to send, if there is one. A template tells the device where to answer."""
+    text = udp.get("probe_template", "").replace("{local_ip}", me)
+    return bytes.fromhex(udp.get("probe_hex", "")) or text.replace("{listen_port}", str(port)).encode()
 
 
 def udp_answers(
@@ -449,10 +471,9 @@ def udp_answers(
             s.bind(("", 0))  # taken or privileged: replies to the sender still arrive
         for _ in range(2):  # UDP: one lost datagram should not hide a device
             for _stem, udp in asks:
-                if udp.get("probe_hex"):
+                if question := _question(udp, me, s.getsockname()[1]):
                     where = to or udp.get("multicast_group") or udp.get("broadcast_address")
-                    dest = (where or "255.255.255.255", udp["port"])
-                    _send(s, bytes.fromhex(udp["probe_hex"]), dest)
+                    _send(s, question, (where or "255.255.255.255", udp["port"]))
         for data, ip in _replies(s, seconds):
             if ip == me:
                 continue

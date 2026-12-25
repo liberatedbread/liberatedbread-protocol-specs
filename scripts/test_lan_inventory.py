@@ -141,6 +141,43 @@ def test_a_roomba_reply_is_told_from_mikrotiks_on_the_same_port(specs):
     assert lan.reply_fits(asks["irobot-roomba"], mndp) is False
 
 
+@pytest.mark.parametrize("port, reply, sure", [
+    (48899, b"192.0.2.40,001122334455,AK001-ZJ2145", {"magic-home-zengge-wifi"}),
+    (48899, b"192.0.2.41,34EAE7AABBCC,HF-LPB130", {"limitlessled-milight-bridge"}),
+    (48899, b"192.0.2.42,34EAE7AABBCC,", set()),  # an old Mi-Light bridge, or some other maker's module
+    (31415, b"(Bedroom;DEVICE;ID;20:F8:5E:AA:BB:CC;FAN,HAIKU,SERIES)", {"big-ass-fans-senseme"}),
+    (31415, b"<ALL;DEVICE;ID;GET>", set()),  # the question, from someone else's phone
+    (31415, b"", set()),
+    (10008, b'[{"command":"iam","address":"192.0.2.43:4321","model":"lumi.gateway"}]', {"aqara-hub"}),
+    (10008, b"[]", set()),
+])  # fmt: skip
+def test_a_reply_is_read_the_way_its_spec_describes_it(specs, port, reply, sure):
+    assert {stem for stem, udp in lan.udp_probes(specs)[port] if lan.reply_fits(udp, reply)} == sure
+
+
+def test_a_probe_can_say_where_to_answer():
+    """An Aqara hub replies to the address and port written inside the question."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as hub:
+        hub.bind(("127.0.0.1", 0))
+
+        def answer() -> None:
+            asked = json.loads(hub.recvfrom(200)[0])
+            hub.sendto(b'[{"command": "iam"}]', (asked["address"], int(asked["port"])))
+
+        thread = threading.Thread(target=answer, daemon=True)
+        thread.start()
+        ask = {
+            "port": hub.getsockname()[1],
+            "probe_template": '{"address":"{local_ip}","port":"{listen_port}"}',
+            "response_format": "json",
+            "response_match": [{"source": "json:[0].command", "match": "exact", "value": "iam"}],
+        }
+        # By name, because a reply from our own address would be our own echo.
+        got = lan.udp_answers(0, [("hub", ask)], 0.3, me="localhost", to="127.0.0.1")
+        thread.join(1)
+    assert [(a.spec, a.rank) for a in got] == [("hub", lan.BY_PROBE)]
+
+
 def test_a_udp_probe_is_sent_and_its_reply_sorted():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as device:
         device.bind(("127.0.0.1", 0))
