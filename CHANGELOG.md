@@ -113,6 +113,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A pill box is no longer an Inkbird thermometer or an iLEDColor panel.** The
+  Quin A170 matched both on a service UUID they share (`ff00`, `af30`), which
+  outranked its own name. The new `require_name_and_service` (P23) says a name
+  and a UUID are both needed, and both specs now set it. iLEDColor panels also
+  match on their manufacturer payload.
+
 - **JLX laser meter: rechecked against the vendor-app capture.** The spec said
   the meter lacks Appearance (0x2a01) and that by-type reads work. It has
   0x2a01 and wrongly denies it, and no by-type read of a value has been seen to

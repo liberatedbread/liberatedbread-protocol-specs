@@ -159,6 +159,7 @@ value in `schema.json`, not as a place to leave the device.
 |-------|----------|-------------|
 | `local_name_prefix` | No | BLE advertisement local name prefix. Omit it rather than setting `""` — an empty prefix matches every device. |
 | `service_uuids` | No | BLE service UUIDs (full 128-bit format) |
+| `require_name_and_service` | No | A name and a UUID are both needed; for a UUID unrelated devices share |
 
 ### `setup` (optional)
 

@@ -7,6 +7,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 FFF0 = "0000fff0-0000-1000-8000-00805f9b34fb"
+FF00 = "0000ff00-0000-1000-8000-00805f9b34fb"
+AF30 = "0000af30-0000-1000-8000-00805f9b34fb"
 
 
 def load(path):
@@ -40,6 +42,38 @@ def test_fff0_is_not_an_identity_signal():
     )
 
 
+SHARED = {FF00, AF30}
+
+
+def test_shared_services_need_a_name_too():
+    offenders = []
+    for stem, spec in specs().items():
+        device = spec["device"]
+        blocks = [device.get("identification") or {}]
+        blocks += [
+            m.get("ble") or {}
+            for m in device.get("discovery", {}).get("methods") or []
+            if m.get("type") == "ble_scan"
+        ]
+        if any(
+            SHARED & set(b.get("service_uuids") or []) and not b.get("require_name_and_service")
+            for b in blocks
+        ):
+            offenders.append(stem)
+    assert not offenders, "FF00 and AF30 are shared; set require_name_and_service: " + ", ".join(
+        offenders
+    )
+
+
+def name_matches(kind, value, name):
+    folded, wanted = name.casefold(), value.casefold()
+    if kind == "regex":
+        return re.search(value, name) is not None
+    if kind == "exact":
+        return folded == wanted
+    return wanted in folded if kind == "contains" else folded.startswith(wanted)
+
+
 def matches(spec, advertised_name, advertised_services, manufacturer_company_id=None,
             manufacturer_payload=None):
     device = spec["device"]
@@ -47,12 +81,12 @@ def matches(spec, advertised_name, advertised_services, manufacturer_company_id=
     prefixes = list(identity.get("local_name_prefixes") or [])
     if identity.get("local_name_prefix"):
         prefixes.append(identity["local_name_prefix"])
-    if any(advertised_name.lower().startswith(p.lower()) for p in prefixes):
-        return True
-    if any(
+    named = any(advertised_name.lower().startswith(p.lower()) for p in prefixes) or any(
         advertised_name.casefold() == value.casefold()
         for value in identity.get("local_names") or []
-    ):
+    )
+    served = bool(set(identity.get("service_uuids") or []) & set(advertised_services))
+    if (named and served) if identity.get("require_name_and_service") else (named or served):
         return True
     company_ids = set()
     manufacturer = identity.get("manufacturer_data") or {}
@@ -66,16 +100,9 @@ def matches(spec, advertised_name, advertised_services, manufacturer_company_id=
         matcher = ble.get("local_name") or {}
         kind = matcher.get("match", "prefix")
         values = matcher.get("values") or ([matcher["value"]] if matcher.get("value") else [])
-        for value in values:
-            if kind == "prefix" and advertised_name.lower().startswith(value.lower()):
-                return True
-            if kind == "exact" and advertised_name.casefold() == value.casefold():
-                return True
-            if kind == "contains" and value.casefold() in advertised_name.casefold():
-                return True
-            if kind == "regex" and re.search(value, advertised_name):
-                return True
-        if set(ble.get("service_uuids") or []) & set(advertised_services):
+        named = any(name_matches(kind, value, advertised_name) for value in values)
+        served = bool(set(ble.get("service_uuids") or []) & set(advertised_services))
+        if (named and served) if ble.get("require_name_and_service") else (named or served):
             return True
         manufacturer = ble.get("manufacturer_data") or {}
         method_ids = set(manufacturer.get("additional_company_ids") or [])
@@ -91,8 +118,6 @@ def matches(spec, advertised_name, advertised_services, manufacturer_company_id=
                 return True
             continue
         company_ids.update(method_ids)
-    if set(identity.get("service_uuids") or []) & set(advertised_services):
-        return True
     return manufacturer_company_id is not None and manufacturer_company_id in company_ids
 
 
@@ -130,6 +155,33 @@ def test_loy_advertisement_selects_only_loypro():
         if matches(spec, "LOY0000000000", [FFF0])
     ]
     assert matched == ["loypro-led-display"]
+
+
+def test_a170_pill_box_is_not_an_inkbird_or_an_iledcolor_panel():
+    matched = [stem for stem, spec in specs().items() if matches(spec, "A170", [AF30, FF00])]
+    assert matched == ["quin-pillcalendar"]
+
+
+def test_iledcolor_panel_needs_name_and_af30_or_its_payload():
+    spec = specs()["iledcolor-led-panel"]
+    captured = bytes.fromhex("424402004000200300000d003d0044000000")
+    assert matches(spec, "iledcolor-EA44", [AF30])
+    assert not matches(spec, "iledcolor-EA44", [])
+    assert not matches(spec, "renamed", [AF30])
+    assert matches(spec, "renamed", [AF30], 0x5401, captured)
+    assert matches(spec, "renamed", [], 0x5401, bytes.fromhex("590001"))
+    assert not matches(spec, "renamed", [AF30], 0x5401, bytes.fromhex("0102"))
+
+
+def test_inkbird_generations_are_told_apart_by_name_and_service():
+    spec = specs()["inkbird-bbq-thermometer"]
+    for name in ("BG-BT1X", "BBQ-4BW", "IBT-6X", "IBT-4WB", "Inkbird@IBT-2X-B"):
+        assert matches(spec, name, [FF00])
+        assert not matches(spec, name, [FFF0])
+        # The short list alone must find every model, not just the full scan rule.
+        prefixes = spec["device"]["identification"]["local_name_prefixes"]
+        assert name.startswith(tuple(prefixes))
+    assert not matches(spec, "", [FF00])
 
 
 def test_loypro_keeps_fff0_as_gatt_not_identity():
