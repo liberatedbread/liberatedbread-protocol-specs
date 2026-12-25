@@ -79,6 +79,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **JLX laser meter: rechecked against the vendor-app capture.** The spec said
+  the meter lacks Appearance (0x2a01) and that by-type reads work. It has
+  0x2a01 and wrongly denies it, and no by-type read of a value has been seen to
+  work. The 0xDB link checksum is a mistake in dead app code, not a firmware
+  variant; the first two writes may go in either order; LDM130 claims are marked
+  as assumed. The captured frames are now test vectors. The spec also gains the
+  connect steps, the reading's layout, bound Distance and Display Unit entities
+  and a Measure button, so a client can run the meter from the YAML; answering
+  the meter's keep-alive still needs client code.
 - **Gerbing Thermogauge no longer claims a Snooz.** The spec matched on service
   UUIDs that were never seen in a Gerbing advertisement, one of which the Snooz
   sound machine does advertise. It now matches by name only. It also gains a
