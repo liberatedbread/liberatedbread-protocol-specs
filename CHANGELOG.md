@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Three devices reached by cable**: the WaterRower S4/S5 monitor's USB port
+  (`waterrower-s4-s5`), the original Peloton Bike's sensor cable
+  (`peloton-bike-pl01`) and the Sensel Morph (`sensel-morph`).
+
+- **AdMore's USB console** for older light bars, and **VESC requests for chosen
+  values** instead of the whole telemetry block.
+
 - **Bluetooth Mesh lights, any brand** (`bluetooth-mesh-light`): one spec for every
   light on the Bluetooth SIG Mesh standard, covering setup, encryption, on/off,
   brightness, colour temperature and colour. Packets are checked against the
@@ -146,6 +153,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   policy is in `docs/CLEANROOM_RULES.md`.
 
 ### Fixed
+
+- **JBD battery replies pass their checksum.** The spec summed one byte too many,
+  so a client following it would have refused every real reply. The vendor's own
+  sample replies are now in the spec and the tests.
 
 - **Fewer devices are taken for something they are not.** AirPods were listed as a
   ProGLOW light controller, because its service number is also a standard

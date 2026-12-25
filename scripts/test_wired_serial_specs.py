@@ -1,0 +1,88 @@
+"""Check every example in the wired serial specs against the rules they state."""
+
+from pathlib import Path
+
+import yaml
+
+DEVICES = Path(__file__).resolve().parents[1] / "device-specs/devices"
+
+
+def load(stem):
+    return yaml.safe_load((DEVICES / f"{stem}.yaml").read_text(encoding="utf-8"))
+
+
+def messages(stem):
+    return {m["name"]: m for m in load(stem)["bus"]["messages"]}
+
+
+def test_peloton_requests_and_replies():
+    expected = {"cadence": 75, "power": 1234, "raw_resistance": 456}
+    found = messages("peloton-bike-pl01")
+    assert set(found) == set(expected)
+    for name, value in expected.items():
+        for field in ("request", "response"):
+            frame = bytes.fromhex(found[name][field])
+            assert frame[-1] == 0xF6
+            assert frame[-2] == sum(frame[:-2]) & 0xFF, (name, field)
+        reply = bytes.fromhex(found[name]["response"])
+        assert reply[1] == bytes.fromhex(found[name]["request"])[1]
+        assert len(reply) == reply[2] + 5
+        assert int(reply[3 : 3 + reply[2]][::-1]) == value
+
+
+def test_waterrower_packets_are_short_text_lines():
+    found = messages("waterrower-s4-s5")
+    texts = {}
+    for name, message in found.items():
+        packet = bytes.fromhex(message["request"])
+        assert packet.endswith(b"\r\n") and len(packet) <= 50
+        texts[name] = packet[:-2].decode("ascii")
+    assert texts == {
+        "open_session": "USB",
+        "get_model": "IV?",
+        "read_distance": "IRD057",
+        "close_session": "EXIT",
+        "reset": "RESET",
+    }
+    assert bytes.fromhex(found["open_session"]["response"]) == b"_WR_\r\n"
+
+
+def test_waterrower_examples():
+    for example in load("waterrower-s4-s5")["protocol_details"]["examples"]:
+        request, reply = example["request"], example["reply"]
+        assert reply[:2] == "ID" and reply[2:6] == request[2:6]
+        assert int(reply[6:], 16) == example["value"]
+
+
+def test_sensel_checksums():
+    reply = bytes.fromhex(messages("sensel-morph")["read_magic"]["response"])
+    size = int.from_bytes(reply[2:4], "little")
+    payload = reply[4 : 4 + size]
+    assert payload == b"S3NS31"
+    assert reply[-1] == sum(payload) & 0xFF
+    details = load("sensel-morph")["protocol_details"]
+    for text in [*details["start_scanning"]["writes"], details["stop_scanning"]]:
+        write = bytes.fromhex(text)
+        assert write[0] == 1 and len(write) == write[2] + 4
+        assert write[-1] == sum(write[3:-1]) & 0xFF
+
+
+def crc16(data):
+    crc = 0
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021 if crc & 0x8000 else crc << 1) & 0xFFFF
+    return crc
+
+
+def test_vesc_chosen_value_requests():
+    details = load("vesc-ble-uart")["protocol_details"]["selective_telemetry"]
+    voltage = next(f for f in details["fields"] if f["name"] == "Input voltage")
+    payloads = {
+        "input_voltage_request": bytes([50]) + (1 << voltage["bit"]).to_bytes(4, "big"),
+        "firmware_version_request": b"\x00",
+    }
+    for name, payload in payloads.items():
+        frame = bytes([2, len(payload)]) + payload + crc16(payload).to_bytes(2, "big") + b"\x03"
+        assert frame.hex() == details[name]
