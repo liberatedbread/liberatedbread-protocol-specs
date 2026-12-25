@@ -1059,7 +1059,7 @@ order an array comes back in, which envelope goes round a command.
 
 | Key | Where | First user |
 |---|---|---|
-| `body_encoding` | top-level command | Magic Home, SP108E, Cozmo, iKettle, VEVOR, miIO |
+| `body_encoding` | top-level command | hex: Magic Home, SP108E, Cozmo, iKettle, VEVOR, miIO; json: Sengled, WiZ |
 | `returns_from` | top-level command | Yeelight |
 | `is_on_any`, `{command, path}` | `state_mapping` | Sengled |
 | `probe_template` | `udp_broadcast` | Aqara |
@@ -1070,9 +1070,11 @@ order an array comes back in, which envelope goes round a command.
 | `last_page_value`, `margin_origin` | `print_geometry` | PT-P910BT |
 | four `framing.scheme` names | characteristic | LOY SPACE, CoolLEDX, SPOTLED, Casambi |
 
-**Left out on purpose.** Sengled bulbs got no `protocol_handler`: their commands
-are plain JSON datagrams with nothing wrapped round them, and having no handler
-is how a spec says that. Synology's reply fields got no TLV types, because no
+**Plain JSON.** Sengled and WiZ bulbs have no `protocol_handler`: their commands
+are JSON documents with nothing wrapped round them, which
+`body_encoding: json` now says outright.
+
+**Left out on purpose.** Synology's reply fields got no TLV types, because no
 public source gives them.
 
 **Compatibility.** Additive. A `framing.scheme` a consumer does not know makes

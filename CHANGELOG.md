@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A command can say its body is plain JSON.** `body_encoding: "json"` means the
+  body is one JSON document and the whole datagram or MQTT payload. Every Sengled
+  and WiZ command says so now. Before, a client had to work it out from the spec
+  naming no handler.
+
 - **Facts the mobile app had to work out from prose are now data.** New schema
   keys (P21): `body_encoding`, `returns_from`, `is_on_any`, `probe_template`,
   `delimited` probe replies, Wi-Fi setup `role`s, `encryption.padding`, `retry`,
