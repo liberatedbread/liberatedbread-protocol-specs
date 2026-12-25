@@ -621,6 +621,18 @@ def test_govee_thermometers_plugs_and_lights_are_kept_apart():
     assert "govee-h5075-thermo" not in matching("GVH6199ABCD")
 
 
+def test_an_h5075_is_known_by_its_beacon_and_other_beacons_are_not():
+    """Its scan response is an iBeacon, under Apple's company ID and no name."""
+    spec = specs()["govee-h5075-thermo"]
+    beacon = bytes.fromhex("0215494e54454c4c495f524f434b535f48575075f2ffc2")
+    assert matches(spec, "", [], 76, beacon)
+    # Another iBeacon, another Govee major, an Apple record, no payload.
+    assert not matches(spec, "", [], 76, bytes.fromhex("0215" + "11" * 16 + "50750001c5"))
+    assert not matches(spec, "", [], 76, beacon.replace(b"\x50\x75", b"\x50\x74"))
+    assert not matches(spec, "", [], 76, bytes.fromhex("1005031c"))
+    assert not matches(spec, "", [], 76)
+
+
 def test_names_that_replaced_a_generic_service_still_match():
     for name, stem in {
         "LEDGlowMoto": "seeblue-motorcycle-led",

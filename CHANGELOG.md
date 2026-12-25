@@ -162,6 +162,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A Govee H5075 is no longer taken for an Apple device.** Its second advertisement is
+  an iBeacon, which carries Apple's company ID whoever makes it. The spec now matches
+  that beacon exactly.
+
 - **ProGLOW controllers**: the spec now lists the four models by their advertised
   type, gives both published pairing-reset counts (15 touches, or 5 in the 2022
   manuals), and corrects the length of the older time-sync frame to 15 bytes.
