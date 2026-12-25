@@ -97,7 +97,7 @@ Current hierarchy domains are:
   `blood_pressure`, `thermometry`, `sleep`, `body_composition`,
   `medication_management`, `metabolic`, or `other`.
 
-The allowed paths are checked by `scripts/test_taxonomy.py`; propose a new
+The allowed paths are checked by `tests/test_taxonomy.py`; propose a new
 kind or subtype in that test and in this section together. `category` and
 `category_hierarchy` must agree: `display` starts with `display`, `light`
 with `light`, and `sensor`, `health`, or `scale` with `measurement`.
@@ -358,7 +358,7 @@ device:
 
 A consumer answers "is this managed elsewhere, and where is elsewhere" from
 these two blocks and holds no vendor list of its own. `spec` must resolve and
-every prefix must be a row of that spec's table; `scripts/test_device_specs.py`
+every prefix must be a row of that spec's table; `tests/test_device_specs.py`
 checks both. This is distinct from `camera.feed_host_source` (where a stream is
 served from) and from `instances` (the controller's own view of its children).
 
@@ -419,7 +419,7 @@ does.
 The full conditions, with their evidence, belong in the matching
 `discovery.methods[].mdns.txt_match`; the identification copy is the cheap one.
 A spec whose discovery method narrows a service type but whose identification
-block does not is over-matching, and `scripts/test_esphome_spec.py` fails on it.
+block does not is over-matching, and `tests/test_esphome_spec.py` fails on it.
 
 The other half of the contract is the catch-all. One spec per platform service
 type may declare `platform_fallback: true` on its discovery method, meaning
@@ -518,7 +518,7 @@ rather than described in prose:
     in place of `probe_hex`, with `{local_ip}` and `{listen_port}` filled from
     the socket it goes out on (Aqara's `whois`). Every `udp_broadcast` spec
     states a `lan_protocols` token, or is listed with its reason in
-    `scripts/test_consumer_stated_facts.py`.
+    `tests/test_consumer_stated_facts.py`.
 - **`ws_discovery`** — the OASIS WS-Discovery Probe ONVIF cameras answer, a
   SOAP-over-UDP multicast to `239.255.255.250:3702` with `probe_types`
   (`dn:NetworkVideoTransmitter`), whose ProbeMatch carries a `urn:uuid`
@@ -841,7 +841,7 @@ list with the device in their hands:
 account beats an account, no extra hardware beats a hub or a second radio, and
 a flow this project has actually replayed beats one nobody has. Which of two
 alternatives is easier is a judgement call; the mechanical parts of the rule
-above are enforced by `scripts/test_device_specs.py`.
+above are enforced by `tests/test_device_specs.py`.
 
 ### Steps
 
@@ -960,7 +960,7 @@ The pieces:
   (the sealed output of a handshake, paired with `seal_input`) and
   `handshake:<name>.public_key` (that handshake's ephemeral public key). A
   `capture:` must be produced *before* the request that uses it;
-  `scripts/test_token_flow.py` enforces that, and runs both real flows against
+  `tests/test_token_flow.py` enforces that, and runs both real flows against
   canned replies.
 - **`path`** may carry `{name}` placeholders filled from inputs and captures,
   and may be absolute (`https://accounts.{datacenter}/accounts.login`) or a bare
@@ -1092,7 +1092,7 @@ test_vectors:
 Vectors use a documentation-range MAC and an invented serial, so they identify
 no real device.
 
-`scripts/test_wemo_spec.py` is how the claim is kept honest: it transcribes the
+`tests/test_wemo_spec.py` is how the claim is kept honest: it transcribes the
 published algorithm using nothing but `hashlib`, `base64` and `openssl` —
 importing none of our own code — and asserts the transcription reproduces the
 spec's own vectors. If that cannot be written, the spec is underspecified and
@@ -1484,7 +1484,7 @@ declared command unsendable:
   `{"KEYLIST":[{...}]}` and Sony's JSON-RPC envelope are not one, so those
   commands declare the document itself as a `body` template. Where the
   template has no blanks, `example_body` must be the same document —
-  `scripts/test_device_specs.py` diffs every http/websocket command's pair —
+  `tests/test_device_specs.py` diffs every http/websocket command's pair —
   so a worked example belongs only on a command with parameters to fill.
 - **`auto` on a parameter**, with `checksum_start`/`checksum_xor` — the same
   encoder-filled roles a BLE parameter may carry (`checksum`, `xor_checksum`,

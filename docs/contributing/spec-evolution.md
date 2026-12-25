@@ -14,7 +14,7 @@ library — solves the same problems from the opposite direction.
 ## First, the thing not to lose
 
 The design decision that makes this registry worth having is **implementable from
-the file**. The bytes are in the YAML; `scripts/test_wemo_spec.py` proves a spec
+the file**. The bytes are in the YAML; `tests/test_wemo_spec.py` proves a spec
 can be transcribed into a working client using only the standard library. That is
 the bar, and every proposal below is judged against it: does it make specs *more*
 reproducible from the file alone, or does it push knowledge back out into code?
@@ -677,7 +677,7 @@ P12, the schema change is not the interesting part.
 **Status: landed.** `$defs/mdns_txt_match`, `identification.mdns_txt_match` and
 `discovery.methods[].mdns.{txt_match,platform_fallback}` are in `schema.json`;
 `ratgdo` and the new `esphome-device` are the two halves of the worked example,
-and `scripts/test_esphome_spec.py` holds the family to it. Kept here as the
+and `tests/test_esphome_spec.py` holds the family to it. Kept here as the
 worked reasoning; the rest of this section is written as it was proposed.
 
 **Problem.** `identification.mdns_service_type` is a single string, matched by
@@ -914,7 +914,7 @@ in the mobile app, which is the second half of this change.
 ### P18 — An executable account-token flow { #p18 }
 
 **Status: landed.** `token_flow` is in `schema.json` on `setup_method`, the
-iRobot Roomba and eufyMake E1 specs carry one, and `scripts/test_token_flow.py`
+iRobot Roomba and eufyMake E1 specs carry one, and `tests/test_token_flow.py`
 drives both from the YAML. The rest of this section is written as it was
 proposed.
 

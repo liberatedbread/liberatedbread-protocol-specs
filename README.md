@@ -39,7 +39,7 @@ gates, and anything on wheels.
 
 Every health spec, and a growing number of the others, carries a
 `device.safety_advisory` so a client shows the
-warning before the controls; `scripts/test_device_specs.py` fails a
+warning before the controls; `tests/test_device_specs.py` fails a
 `category: health` spec without one. The block is a reminder of this section,
 not a certification of anything around it. The scope rule is in
 [docs/CLEANROOM_RULES.md](docs/CLEANROOM_RULES.md#scope-limitations).
@@ -59,7 +59,7 @@ Then open http://localhost:8000
 
 **The specs are the product.** `device-specs/devices/*.yaml` is written to be
 implementable on its own — discovery, control and provisioning alike — and
-`scripts/test_wemo_spec.py` proves it by transcribing the published protocol
+`tests/test_wemo_spec.py` proves it by transcribing the published protocol
 from the YAML using nothing but the standard library, and checking the
 transcription reproduces the spec's own examples and test vectors.
 

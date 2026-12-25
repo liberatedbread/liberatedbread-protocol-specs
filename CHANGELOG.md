@@ -199,6 +199,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   docked robot through the cloud. A 2025 model can answer the discovery and still
   have no local control.
 
+- **The tests moved from `scripts/` to `tests/`**, with their fixtures. `pytest`
+  finds them as before. Entries from before the move give the old path.
+
 ### Fixed
 
 - **A Govee H5075 is no longer taken for an Apple device.** Its second advertisement is

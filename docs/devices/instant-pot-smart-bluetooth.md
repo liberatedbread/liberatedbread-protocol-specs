@@ -65,7 +65,7 @@ Every command frame's last byte makes all 20 bytes sum to 0 mod 256. Telemetry
 is assumed to follow the same rule, but OpenPot never checks it, so check it
 and log mismatches rather than dropping frames. Cancel is
 `aa555a010e000000000000000000000000000098`; Manual high pressure for 30 minutes
-is `aa555a010c20300000001e00000000000000002c`. `scripts/test_instant_pot_spec.py`
+is `aa555a010c20300000001e00000000000000002c`. `tests/test_instant_pot_spec.py`
 checks these against the rule.
 
 See `device-specs/devices/instant-pot-smart-bluetooth.yaml` for the full spec.
