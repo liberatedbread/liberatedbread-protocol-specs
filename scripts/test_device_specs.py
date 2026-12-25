@@ -3893,7 +3893,7 @@ PRODUCT_FIXED_LAN_ADDRESSES = {
     "192.168.4.1": frozenset({
         "banlanx-sp6xxe", "govee-rgbic-light", "led-shop-sp108e", "led-space",
         "autobaba-led-backpack", "flowtoys-props", "esphome-device",
-        "govee-home-apk-v7.5.30", "docs/AUTODETECTION.md",
+        "govee-home-apk-v7.5.30", "docs/AUTODETECTION.md", "neurio-w1-hem",
     }),
     # Frigidaire/Electrolux NIU setup endpoint.
     "192.168.6.1": frozenset({
