@@ -154,6 +154,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **ProGLOW controllers**: the spec now lists the four models by their advertised
+  type, gives both published pairing-reset counts (15 touches, or 5 in the 2022
+  manuals), and corrects the length of the older time-sync frame to 15 bytes.
+
 - **JBD battery replies pass their checksum.** The spec summed one byte too many,
   so a client following it would have refused every real reply. The vendor's own
   sample replies are now in the spec and the tests.
