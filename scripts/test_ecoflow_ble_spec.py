@@ -894,14 +894,13 @@ def test_auth_declares_user_id_and_serial_inputs_for_every_variant():
         assert "serial" in parameters["auth_token"]["description"]
 
 
-def test_outlet_switching_is_ordinary_and_power_off_is_advanced():
+def test_power_switching_names_the_front_panel():
     names = [name for name in COMMANDS if "_ac_" in name or name == "v3_power_off"]
     assert len(names) == 13
     for name in names:
         cmd = COMMANDS[name]
-        assert bool(cmd.get("advanced")) is (name == "v3_power_off"), name
-        text = cmd["advanced_reason"] if cmd.get("advanced") else cmd["notes"]
-        assert "front panel" in text.lower(), name
+        assert not cmd.get("advanced"), name
+        assert "front panel" in cmd["notes"].lower(), name
 
 
 def test_every_wire_command_is_reported():

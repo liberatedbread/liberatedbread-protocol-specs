@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Specs can say what breaks a tie between two matches** (P24). `service_data`
+  names a service-data UUID, with or without the bytes to expect: Xiaomi product
+  IDs, Withings models and Crownstone frames are strict; BTHome, SwitchBot,
+  Qingping and others are loose. `local_name_advisory` marks nine devices whose
+  owner can rename them, so a different name no longer counts against them.
+
 - **Specs can say what keeps a BLE link open.** Top-level `keep_alive` (P22)
   names a command to send on a timer, or in answer to a notification. The JLX
   laser meter, which hangs up after about 44 s if its keep-alives go unanswered,
@@ -102,16 +108,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **`advanced` is for real hazards again.** About 90 ordinary commands lose the
-  flag: setting a temperature, starting a sous-vide cook, heated clothing, plugs
-  and power-station outlets, sprinklers, reboots, and driving a toy robot. Their
-  warnings move to `notes`, now a declared key on BLE commands. Clients put no
-  advanced command behind a control, so these can have their sliders and
-  switches back. Firmware writes, factory resets, current limits, lighting a
-  grill, pressure cooking, garage doors and locks keep the flag. The policy is
-  in `docs/CLEANROOM_RULES.md`.
+- **`advanced` now means the result would surprise you.** About 190 commands lose
+  the flag, because what they do is clear from the name: setting a temperature,
+  heated clothing, plugs, sprinklers, reboots, lighting a grill, opening a garage
+  door or a lock, starting a mower. Their warnings move to `notes`, now a declared
+  key on BLE commands. Clients put no advanced command behind a control, so these
+  can have their sliders and switches back. It stays on firmware writes, resets,
+  permanent erasure, limits nobody can see (house wiring, motor current), and
+  commands that do something other than they say. 24 specs also stop asking for an
+  "I understand" before showing their controls; the warning stays as a banner. The
+  policy is in `docs/CLEANROOM_RULES.md`.
 
 ### Fixed
+
+- **A pill box is no longer an Inkbird thermometer or an iLEDColor panel.** The
+  Quin A170 matched both on a service UUID they share (`ff00`, `af30`), which
+  outranked its own name. The new `require_name_and_service` (P23) says a name
+  and a UUID are both needed, and both specs now set it. iLEDColor panels also
+  match on their manufacturer payload. So do 11 more specs whose name is fixed and
+  whose advertisement carries both: Orba 2, Beurer Series 800, the F7 oximeter,
+  both cat printers, Concept2 PM5, the JLX meter, Lippert OneControl, Pix,
+  Rabbit Air and SmartRow. The cat printer spec now lists every model's name.
 
 - **JLX laser meter: rechecked against the vendor-app capture.** The spec said
   the meter lacks Appearance (0x2a01) and that by-type reads work. It has

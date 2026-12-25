@@ -170,7 +170,7 @@ def test_config_key_is_owner_selected_reprovision_not_recovery():
     assert "not universal recovery" in SPEC["device"]["setup"]["notes"]
 
 
-def test_togglex_and_garage_payloads_are_exact_and_only_the_door_is_advanced():
+def test_togglex_and_garage_payloads_are_exact():
     assert json.loads(SPEC["commands"]["togglex_on"]["body"]) == {"togglex": {"channel": 0, "onoff": 1}}
     assert json.loads(SPEC["commands"]["togglex_off"]["body"]) == {"togglex": {"channel": 0, "onoff": 0}}
     assert json.loads(SPEC["commands"]["get_garage_state"]["body"]) == {"state": {"channel": 0}}
@@ -179,8 +179,8 @@ def test_togglex_and_garage_payloads_are_exact_and_only_the_door_is_advanced():
         body = json.loads(render_template(command["body"], {"device_uuid": "20000000-0000-4000-8000-020000000001"}))
         assert body == {"state": {"channel": 0, "open": opened, "uuid": "20000000-0000-4000-8000-020000000001"}}
         assert command["namespace"] == "Appliance.GarageDoor.State"
-        assert command["advanced"] is True
-        assert command["advanced_reason"]
+        assert not command.get("advanced")
+        assert command["notes"]
     for name in ("togglex_on", "togglex_off"):
         assert not SPEC["commands"][name].get("advanced")
 
@@ -189,7 +189,7 @@ def test_safety_lifecycle_and_reported_status():
     assert SPEC["device"]["integration"] == "identify_only"
     assert SPEC["device"]["testing"]["status"] == "untested"
     advisory = SPEC["device"]["safety_advisory"]
-    assert advisory["acknowledge_required"] is True
+    assert advisory["acknowledge_required"] is False
     assert "not a safety interlock" in advisory["summary"]
     setup = SPEC["device"]["setup"]
     assert setup["factory_reset"]["applicable"] == "unknown"

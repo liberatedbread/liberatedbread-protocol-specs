@@ -452,7 +452,7 @@ def test_command_acceptance_is_not_transport_success():
     assert refused["Comment"] == "command 41 not supported"
 
 
-def test_switching_the_charger_is_ordinary_and_its_current_limit_is_not():
+def test_charger_controls_are_ordinary():
     from pathlib import Path
 
     import yaml
@@ -461,5 +461,6 @@ def test_switching_the_charger_is_ordinary_and_its_current_limit_is_not():
     commands = yaml.safe_load(path.read_text(encoding="utf-8"))["commands"]
     assert not commands["set_charger_enabled"].get("advanced")
     assert "current" in commands["set_charger_enabled"]["notes"]
-    assert commands["set_dynamic_charger_current"]["advanced"] is True
+    assert not commands["set_dynamic_charger_current"].get("advanced")
+    assert "installation limit" in commands["set_dynamic_charger_current"]["notes"]
     assert not commands["set_charger_disabled"].get("advanced")
