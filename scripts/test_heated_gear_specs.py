@@ -62,6 +62,17 @@ def test_lenz_templates_emit_the_documented_text():
     assert interval.decode("ascii") == lenz_record(0, 4, 0, 1, 5, 2)
 
 
+def test_lenz_heat_entity_values_encode_to_ascii_digits():
+    """The slider's 0-9 must reach the wire as text, by declared fields alone."""
+    entity = next(e for e in LENZ["entities"] if e["platform"] == "number")
+    command = commands(LENZ)[entity["commands"]["set_value"]]
+    level = command["parameters"]["level"]
+    for value in range(entity["min"], entity["max"] + 1, entity["step"]):
+        raw = round((value - level.get("value_offset", 0)) / level.get("scale", 1))
+        assert level["min"] <= raw <= level["max"]
+        assert fill(command, level=raw).decode("ascii") == lenz_record(0, value, 0, 0, 1, 1)
+
+
 def test_lenz_status_example_decodes():
     status = LENZ["payload_formats"]["PackStatus"]
     values = status["example"].split(status["delimiter"])
