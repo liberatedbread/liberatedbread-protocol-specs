@@ -27,7 +27,7 @@ and the per-frame AES. The commands in the spec are written as inner packets
 !!! warning "Mains power"
     These units drive real AC inverter outputs. Switching AC off over BLE cuts
     whatever is plugged in. Switching it on energises sockets someone may be
-    handling. Powering the unit off is marked `advanced` in the spec.
+    handling. Once powered off, the unit only comes back from its front panel.
     Watch the unit when you use them, and treat the front panel as the
     authority. This is an unofficial client of an undocumented protocol and is
     not affiliated with EcoFlow.
@@ -275,7 +275,7 @@ serial, especially for mains outputs:
 | DELTA 2 family + DELTA 3 1500 (V2); DELTA 3 / DELTA Pro 3 (V3) | USB on/off | V2 dst `0x02`, set `0x20`, id `0x22`, `[en]`; V3 field 19 |
 | V2 / V3 except DELTA Pro Ultra | Max charge SOC | V2 dst `0x03`, set `0x20`, id `0x31`, `[percent]`; V3 field 33 |
 | V2 / V3 except DELTA Pro Ultra | Min discharge SOC | V2 dst `0x03`, set `0x20`, id `0x33`, `[percent]`; V3 field 34 |
-| V3 RIVER 3 / DELTA 3 | Power off **(advanced)** | Field 3 (bool) |
+| V3 RIVER 3 / DELTA 3 | Power off | Field 3 (bool) |
 
 DELTA Pro Ultra (Y711) uses its own messages: none of the generic V3 rows
 apply to it.
