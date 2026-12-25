@@ -6,7 +6,7 @@ may do, and sets up your router to match. For each device you choose:
 | Letter | What it does | Good for |
 |---|---|---|
 | `i` | Blocks its internet access. It still works on your own network. | Anything with local control, such as a Roomba |
-| `u` | Blocks only its updates: the update servers named in its spec stop resolving. | Keeping a local protocol without losing the vendor's app |
+| `u` | Blocks only its updates: the update servers named in its spec stop resolving, for every device that uses the router's DNS. | Keeping a local protocol without losing the vendor's app |
 | `a` | Filters its ads and tracking, by giving it a DNS server that doesn't answer for ad hosts. | TVs |
 | `d` | Gives it a DNS server you choose, such as your Pi-hole. | Anything you want in your own query log |
 | `f` | Only fixes its address. | Adding it in the app by IP |
