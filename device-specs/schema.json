@@ -2312,6 +2312,7 @@
         "identification": {
           "type": "object",
           "description": "How to identify this device during scanning. This is the canonical machine-readable summary of the signals a scanner can see BEFORE connecting: local name, advertised service UUIDs, manufacturer-data company ID and MAC OUI. `device.discovery` carries the full evidence and the payload-level matching rules; anything here should also be derivable from there. Kept separate because a scanner needs a cheap answer to \"is this thing worth showing the user?\" on every advertisement, and the signals differ sharply in strength -- see `mac_prefixes`.",
+          "allOf": [{"if": {"properties": {"require_name_and_service": {"const": true}}, "required": ["require_name_and_service"]}, "then": {"required": ["service_uuids"], "properties": {"local_name_advisory": {"const": false}}}}],
           "properties": {
             "local_name_prefix": {
               "type": "string",
@@ -2342,6 +2343,9 @@
               },
               "description": "BLE service UUIDs advertised by the device. BLE-advertised services only; a Classic device's SDP service-class UUIDs go in a `bt_classic_inquiry` method's `service_uuids`."
             },
+            "require_name_and_service": {"type": "boolean", "default": false, "description": "When true, a name match and a `service_uuids` match are BOTH needed; either alone is no match at all. For a UUID that unrelated devices also use, such as ff00 or af30. Ties only those two: manufacturer data and MAC prefixes keep their own weight. State it here and on the matching `ble_scan` method. The name may be one only that method can express, such as a regex. Before connecting, the UUID must be in the advertisement. Once connected, advertised UUIDs may be gone, so the name plus any service listed in `service_uuids` or declared under the spec's top-level `services` is enough."},
+            "service_data": {"type": "array", "minItems": 1, "description": "Service data this device advertises (AD types 0x16, 0x20 and 0x21): a UUID followed by bytes. TIE-BREAKER ONLY: it orders specs that already match on another signal, and never adds or rules out a spec by itself. An entry with no `pattern` is loose: it holds when the UUID is present in service data at all. An entry with a `pattern` is strict: the bytes must fit. A strict entry that holds outranks a loose one. Entries are alternatives. This is not the advertised service UUID list; a UUID may be in either or both.", "items": {"type": "object", "additionalProperties": false, "required": ["uuid"], "properties": {"uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "128-bit lowercase form."}, "pattern": {"type": "string", "pattern": "^([0-9a-fA-F]{2})+$", "description": "Hex bytes compared with the service data AFTER its UUID, starting at `offset`, in on-air order: a little-endian product ID 0x0098 is `9800`."}, "mask": {"type": "string", "pattern": "^([0-9a-fA-F]{2})+$", "description": "Hex bytes as long as `pattern`, ANDed with both sides before comparing."}, "offset": {"type": "integer", "minimum": 0, "maximum": 255, "default": 0, "description": "Where in the bytes after the UUID `pattern` starts."}, "notes": {"type": "string"}}, "dependentRequired": {"mask": ["pattern"], "offset": ["pattern"]}}},
+            "local_name_advisory": {"type": "boolean", "default": false, "description": "The owner can change the device's name. A name that matches counts as it always does, and breaks a tie between specs that otherwise match equally well. A name that does not match says nothing, so a client must not hold it against the device. Not for a name that merely varies by model: list those. Cannot be combined with `require_name_and_service`."},
             "manufacturer_data": {
               "type": "object",
               "description": "BLE manufacturer-specific advertisement data (AD type 0xFF). Recorded here so a scanner can recognise a device that advertises no usable local name and no service UUID -- common on sensors that broadcast their readings and never expect a connection. Payload layout, byte offsets and prefix patterns belong in `device.discovery`; this block only carries the identifying company ID(s) plus whatever free-form description helps a reader.",
@@ -2697,10 +2701,11 @@
                       },
                       "ble": {
                         "type": "object",
+                        "allOf": [{"if": {"properties": {"require_name_and_service": {"const": true}}, "required": ["require_name_and_service"]}, "then": {"required": ["service_uuids", "local_name"]}}],
                         "properties": {
                           "local_name": {
                             "type": "object",
-                            "description": "Match the advertised BLE local name. With `match: regex`, `value` is a regular expression tested against the full name (use anchors ^...$ to require a full match). local_name and service_uuids are an EITHER/OR within a ble_scan method: a device matches if its name matches OR it advertises one of the service_uuids — a consumer ORs whichever of the two are present. Give both when a family spans models that are cleanest to catch one way or the other.",
+                            "description": "Match the advertised BLE local name. With `match: regex`, `value` is a regular expression tested against the full name (use anchors ^...$ to require a full match). local_name and service_uuids are an EITHER/OR within a ble_scan method: a device matches if its name matches OR it advertises one of the service_uuids — a consumer ORs whichever of the two are present, unless `require_name_and_service` is true. Give both when a family spans models that are cleanest to catch one way or the other.",
                             "properties": {
                               "match": {
                                 "type": "string",
@@ -2732,6 +2737,7 @@
                               "$ref": "#/$defs/uuid"
                             }
                           },
+                          "require_name_and_service": {"type": "boolean", "default": false, "description": "When true, a name match and a `service_uuids` match are BOTH needed; either alone is no match at all. For a UUID that unrelated devices also use, such as ff00 or af30. Other methods on the spec remain alternatives to this one. Before connecting, the UUID must be in the advertisement. Once connected, advertised UUIDs may be gone, so the name plus any service listed in `service_uuids` or declared under the spec's top-level `services` is enough."},
                           "manufacturer_data": {
                             "type": "object",
                             "properties": {

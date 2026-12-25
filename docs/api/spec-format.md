@@ -266,6 +266,9 @@ device:
   identification:
     local_name_prefix: "Ember"          # BLE advertised name
     service_uuids: [...]                # advertised GATT service UUIDs
+    require_name_and_service: true      # both needed, not either (shared UUIDs)
+    local_name_advisory: false          # true when the owner can rename the device
+    service_data: [...]                 # tie-breaker only: UUID, optional pattern/mask/offset
     manufacturer_data:
       company_id: 961                   # decimal, AD type 0xFF header
       company_id_hex: "0x03C1"          # same value, for readers
