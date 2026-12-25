@@ -17,8 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   alarms. Read from the vendor app, not tried on a dispenser.
 
 - **DENALI CANsmart / HEX ezCAN** (`denali-cansmart`): reading voltages, currents,
-  temperature and identity from these motorcycle controllers over USB. Commands that
-  switch outputs or change the setup are listed only so a client can refuse them.
+  temperature and identity from these motorcycle controllers over USB. Also switching
+  circuits by hand, electronic fuse limits, what each circuit does and light
+  brightness, with rule numbers for each bike. No write has been tried on hardware.
 
 - **Radtel RT-950 Pro** (`radtel-rt-950-pro`): reading channels and settings over the
   programming cable. Writing is left out, because it can reach calibration data on
