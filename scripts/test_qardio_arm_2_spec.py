@@ -431,8 +431,8 @@ def test_old_spec_has_no_hypothetical_dfu_or_a200_payload():
     assert firmware["a200_zip_applies"] is False
     assert firmware["mechanism"] == "unknown"
     commands = characteristic(old, CONTROL_UUID)["commands"]
-    assert commands["start_measurement"]["advanced"] is True
-    assert commands["cancel_measurement"].get("advanced", False) is False
+    assert not commands["start_measurement"].get("advanced")
+    assert not commands["cancel_measurement"].get("advanced")
 
 
 def test_arm_2_manual_link_is_model_specific(spec):

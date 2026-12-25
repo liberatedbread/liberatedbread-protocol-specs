@@ -146,13 +146,17 @@ def test_discovery_probe_is_ul_bang(spec):
 
 @pytest.mark.parametrize(
     "name",
-    ["power_on", "power_on_cold_smoke", "set_grill_temperature",
-     "set_probe1_target", "set_probe2_target"],
+    ["power_on", "power_on_cold_smoke"],
 )
-def test_ignition_and_setpoint_writes_are_advanced(spec, name):
+def test_ignition_is_advanced(spec, name):
     command = spec["commands"][name]
     assert command["advanced"] is True
     assert command["advanced_reason"].strip()
+
+
+@pytest.mark.parametrize("name", ["set_grill_temperature", "set_probe1_target", "set_probe2_target"])
+def test_setting_a_temperature_is_ordinary(spec, name):
+    assert not spec["commands"][name].get("advanced")
 
 
 def test_power_off_is_not_advanced_and_keeps_the_cooldown(spec, gmg):

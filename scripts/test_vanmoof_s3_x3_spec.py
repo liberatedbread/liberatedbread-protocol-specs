@@ -185,12 +185,15 @@ def test_scope_is_s3_x3_and_only_bounded_commands_exist() -> None:
         for name, command in (characteristic.get("commands") or {}).items()
     }
     assert set(commands) == {"unlock", "lock", "set_bell_tone"}
+    assert not commands["set_bell_tone"].get("advanced")
     for command in commands.values():
+        assert command["verification"] == "reported"
+    for name in ("unlock", "lock"):
+        command = commands[name]
         assert command["advanced"] is True
         reason = command["advanced_reason"].lower()
         assert "owner" in reason
         assert "readback" in reason
-        assert command["verification"] == "reported"
     assert commands["unlock"]["value"] == [2]
     assert commands["lock"]["value"] == [1]
     tone = commands["set_bell_tone"]["parameters"]["tone"]

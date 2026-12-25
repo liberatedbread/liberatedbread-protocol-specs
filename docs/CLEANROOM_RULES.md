@@ -141,6 +141,18 @@ We do not withhold a capability because it is powerful, and we do not quietly na
 device to its read-only surface. Withholding does not make anyone safer — it just sends
 people to a worse-documented source with no warning attached.
 
+**Keep it for real hazards.** Set `advanced` when a command can cause a serious injury
+that ordinary use of the product would not, break or brick the device, erase something
+for good, lock the owner out, change a safety limit or a vehicle's legal class, or do
+something nobody has established. Firmware writes, factory resets, motor current limits,
+lighting a fire, moving a garage door and opening a lock all qualify.
+
+Doing what the product is for does not. Setting the temperature of a cooker or a heated
+jacket, switching a smart plug, running a sprinkler, rebooting a hub and starting a
+toothbrush are ordinary commands. A flag on those hides the main control and teaches
+people to click through the warning that matters. Put anything worth knowing in `notes`,
+and a hazard of the whole product in `device.safety_advisory`.
+
 **A signpost, not a gate.** Consumers should put an advanced command behind a deliberate
 action (a toggle, a confirmation) so nobody trips into one by accident, and show
 `advanced_reason` at that moment. They should **not** hide the capability, require an
