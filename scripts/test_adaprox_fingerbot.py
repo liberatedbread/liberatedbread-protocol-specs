@@ -274,8 +274,9 @@ def test_identify_only_gatt_scope_and_attended_actuation():
         "set_loop",
         "ota_transfer",
     ):
-        assert commands[name]["advanced"] is True
-        assert len(commands[name]["advanced_reason"]) > 40
+        flagged = name == "ota_transfer"
+        assert bool(commands[name].get("advanced")) is flagged
+        assert len(commands[name]["advanced_reason" if flagged else "notes"]) > 40
         assert "value" not in commands[name]
         assert "template" not in commands[name]
         assert commands[name]["verification"] == "reported"

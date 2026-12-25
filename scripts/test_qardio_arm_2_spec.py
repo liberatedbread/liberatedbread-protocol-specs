@@ -299,14 +299,14 @@ def test_status_response_table_agrees_with_payload_formats(spec):
     assert table["response_types"][5]["request"] == [5, 1]
 
 
-def test_documentary_commands_keep_inflation_advanced_and_cancel_accessible(spec):
+def test_documentary_commands_warn_on_inflation_and_keep_cancel_accessible(spec):
     commands = characteristic(spec, CONTROL_UUID)["commands"]
     assert commands["start_measurement"]["value"] == [0xF1, 0x01]
-    assert commands["start_measurement"]["advanced"] is True
+    assert not commands["start_measurement"].get("advanced")
     safety = spec["protocol_details"]["consumer_limitations"]
     assert safety["attended_inflation"] is True
     assert safety["generic_inflation_binding"] is False
-    assert commands["start_measurement"]["advanced_reason"]
+    assert commands["start_measurement"]["notes"]
     assert commands["cancel_measurement"]["value"] == [0xF1, 0x02]
     assert commands["cancel_measurement"]["advanced"] is False
     assert commands["request_cuff_size"]["value"] == [0x03, 0x01]

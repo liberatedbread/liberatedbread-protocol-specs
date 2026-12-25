@@ -109,14 +109,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **`advanced` is for real hazards again.** About 90 ordinary commands lose the
-  flag: setting a temperature, starting a sous-vide cook, heated clothing, plugs
-  and power-station outlets, sprinklers, reboots, and driving a toy robot. Their
-  warnings move to `notes`, now a declared key on BLE commands. Clients put no
-  advanced command behind a control, so these can have their sliders and
-  switches back. Firmware writes, factory resets, current limits, lighting a
-  grill, pressure cooking, garage doors and locks keep the flag. The policy is
-  in `docs/CLEANROOM_RULES.md`.
+- **`advanced` now means the result would surprise you.** About 190 commands lose
+  the flag, because what they do is clear from the name: setting a temperature,
+  heated clothing, plugs, sprinklers, reboots, lighting a grill, opening a garage
+  door or a lock, starting a mower. Their warnings move to `notes`, now a declared
+  key on BLE commands. Clients put no advanced command behind a control, so these
+  can have their sliders and switches back. It stays on firmware writes, resets,
+  permanent erasure, limits nobody can see (house wiring, motor current), and
+  commands that do something other than they say. 24 specs also stop asking for an
+  "I understand" before showing their controls; the warning stays as a banner. The
+  policy is in `docs/CLEANROOM_RULES.md`.
 
 ### Fixed
 
