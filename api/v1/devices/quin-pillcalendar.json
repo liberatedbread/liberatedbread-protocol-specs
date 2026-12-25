@@ -3,7 +3,7 @@
     "address_shared_with_ble": "unknown",
     "ble_role": "discovery_only",
     "dual_mode": true,
-    "notes": "`address_shared_with_ble` is unknown only because nobody has checked it on hardware; the vendor app depends on it being true, since it opens the RFCOMM socket to the address the BLE scan returned. `wake_required`: the box must be woken before it advertises or accepts a socket; the procedure is device.pairing.enter_pairing_mode.\n",
+    "notes": "`address_shared_with_ble` is unknown only because nobody has checked it on hardware by comparing the two; the vendor app depends on it being true, since it opens the RFCOMM socket to the address the BLE scan returned. `wake_required`: the box must be woken before it advertises or accepts a socket; the procedure is device.pairing.enter_pairing_mode.\n",
     "profiles": [
       {
         "notes": "The only profile the vendor app uses. Opened by UUID, so the RFCOMM channel is resolved through SDP; the channel number is not known. On Linux, `sdptool browse aa:bb:cc:dd:ee:ff` finds it and `rfcomm bind 0 aa:bb:cc:dd:ee:ff <channel>` gives /dev/rfcomm0.\n",
@@ -749,7 +749,7 @@
       "advanced_reason": "Overwrites a medication reminder on the box: enabled 00 silences it, and any other value replaces the time it rings at. The box cannot report what a slot holds, and the vendor app numbers slots by sorting reminders by time, so a slot number may not be the reminder you expect. Write the whole list, as the vendor app does, and check it.\n",
       "description": "Write one alarm slot: enabled flag, repeat mask, date and time. 12 bytes.",
       "example_body": "23 53 03 01 01 2A 1A 09 1B 08 1E 00",
-      "example_notes": "Slot 1, enabled, weekday indices 1, 3 and 5 (0x02 + 0x08 + 0x20 = 0x2A), 08:30, written on 2026-09-27. More vectors, all computed from the app's encoder and none captured: \"23 53 03 02 01 01 1A 09 1B 14 00 00\" is slot 2, every day, 20:00; \"23 53 03 07 00 00 01 01 01 01 01 00\" is slot 7 cleared; \"23 53 03 03 01 C0 1A 09 1B 07 2D 00\" is slot 3, weekday indices 0 and 6 (0x80 + 0x40), 07:45; \"23 53 03 04 01 00 1A 0A 03 0C 0F 00\" is slot 4, one-shot on 2026-10-03 at 12:15. Every field is a single byte, so byte order does not apply.\n",
+      "example_notes": "Slot 1, enabled, Monday, Wednesday and Friday (0x02 + 0x08 + 0x20 = 0x2A), 08:30, written on 2026-09-27. More vectors, all computed from the app's encoder and none captured: \"23 53 03 02 01 01 1A 09 1B 14 00 00\" is slot 2, every day, 20:00; \"23 53 03 07 00 00 01 01 01 01 01 00\" is slot 7 cleared; \"23 53 03 03 01 C0 1A 09 1B 07 2D 00\" is slot 3, Sunday and Saturday (0x80 + 0x40), 07:45; \"23 53 03 04 01 00 1A 0A 03 0C 0F 00\" is slot 4, one-shot on 2026-10-03 at 12:15. Every field is a single byte, so byte order does not apply.\n",
       "notes": "The date is the one-shot date for a one-shot reminder, and TODAY'S date (the day of the write) for a repeating one; whether the box treats it as a start date is unknown. A disabled slot carries 01 01 01 01 01 in place of the date and time. Its repeat byte is 00 for the empty slots the app pads the list with, but a reminder the user switched off keeps its weekday mask (A170), so a decoder must not read meaning into repeat when enabled is 00. The last byte is always 00. The box keeps whatever a slot last held, so a client must write every slot, disabling the unused ones, or old alarms keep ringing (evidence.open_questions); clear_alarm_slot is the disabled form on its own. The app leaves 50 ms before each slot frame. No reply is parsed.\n",
       "parameters": {
         "day": {
@@ -790,7 +790,7 @@
           "type": "uint8"
         },
         "repeat": {
-          "description": "A170: 00 = one-shot (or no repeat set), 01 = every day, otherwise the sum of one bit per selected weekday. Weekday index 0 is 0x80, index 1 0x02, 2 0x04, 3 0x08, 4 0x10, 5 0x20, 6 0x40; bit 0 is reserved for \"every day\", which the app sends instead of all seven bits. Which weekday index 0 is (probably Sunday) is not established. A1310: the app always sends 01. The same table as data: protocol_details.repeat_byte.\n",
+          "description": "A170: 00 = one-shot (or no repeat set), 01 = every day, otherwise the sum of one bit per selected weekday: Sunday 0x80, Monday 0x02, Tuesday 0x04, Wednesday 0x08, Thursday 0x10, Friday 0x20, Saturday 0x40. Bit 0 is reserved for \"every day\", which the app sends instead of all seven bits. A1310: the app always sends 01. The same table as data: protocol_details.repeat_byte.\n",
           "max": 254,
           "min": 0,
           "required": true,
@@ -896,6 +896,80 @@
         "{hour}",
         "{minute}",
         "{second}"
+      ],
+      "transport": "rfcomm",
+      "verification": "reported"
+    },
+    "set_daily_alarm": {
+      "advanced": true,
+      "advanced_reason": "Replaces whatever reminder that slot held, and the box cannot report what that was. Check the alarms on the box afterwards.\n",
+      "description": "Set one slot to ring every day at a time: set_alarm_slot with enabled 01 and repeat 01.",
+      "example_body": "23 53 03 02 01 01 1A 09 1B 14 00 00",
+      "example_notes": "Slot 2, every day at 20:00, written on 2026-09-27. Computed, not captured.",
+      "notes": "The common case with the repeat byte already filled in, for a client that offers only a slot and a time. Both models take it. Set the clock first. No reply is parsed.\n",
+      "parameters": {
+        "day": {
+          "description": "Today's day of the month.",
+          "max": 31,
+          "min": 1,
+          "required": true,
+          "type": "uint8"
+        },
+        "hour": {
+          "max": 23,
+          "min": 0,
+          "notes": "24-hour.",
+          "required": true,
+          "type": "uint8",
+          "unit": "h"
+        },
+        "minute": {
+          "max": 59,
+          "min": 0,
+          "required": true,
+          "type": "uint8",
+          "unit": "min"
+        },
+        "month": {
+          "description": "Today's month.",
+          "max": 12,
+          "min": 1,
+          "required": true,
+          "type": "uint8"
+        },
+        "slot": {
+          "max": 7,
+          "min": 1,
+          "notes": "1-7 on an A170, 1-6 on an A1310.",
+          "required": true,
+          "type": "uint8"
+        },
+        "year": {
+          "description": "Today's year minus 2000 (raw 26 is 2026). A client fills the date in from its own clock.",
+          "max": 255,
+          "min": 0,
+          "required": true,
+          "type": "uint8",
+          "value_offset": 2000
+        }
+      },
+      "response": {
+        "expected": "unknown",
+        "notes": "The vendor app parses no reply to this frame. If the box does answer, the reply's length is unknown and a client loses sync on it."
+      },
+      "template": [
+        35,
+        83,
+        3,
+        "{slot}",
+        1,
+        1,
+        "{year}",
+        "{month}",
+        "{day}",
+        "{hour}",
+        "{minute}",
+        0
       ],
       "transport": "rfcomm",
       "verification": "reported"
@@ -1167,9 +1241,9 @@
         "workaround": "none_known"
       },
       {
-        "basis": "The vendor sells PillCalendar on the App Store (id1592652731, iOS 12 or later) and its listing tells the user to search for the box over Bluetooth, so an iPhone reaches some Daviky box somehow. A user review on that listing (seen 2026-09-28) reports a \"Zoksi\" smart pill organizer working with the iOS app; which model that box is, is not known. The Android app uses the BLE side for nothing but the name. The iOS app was not examined. An A170 is known to accept a BLE connection (device.testing), but its GATT table was not recorded.\n",
+        "basis": "The vendor sells PillCalendar on the App Store (id1592652731, iOS 12 or later) and its listing tells the user to search for the box over Bluetooth, so an iPhone reaches some Daviky box somehow. A user review on that listing (seen 2026-09-28) reports a \"Zoksi\" smart pill organizer working with the iOS app; which model that box is, is not known. The Android app uses the BLE side for nothing but the name. The iOS app was not examined. An A170's GATT table has a readable, a writable and a notifying characteristic under one service (protocol_details.ble_gatt), the shape of a serial bridge.\n",
         "link": "ble",
-        "notes": "Three explanations fit: the box has a GATT surface that only the iOS app uses (some dual-mode modules bridge a GATT characteristic to the same UART as SPP); the boxes are MFi; or the iOS app drives only the A-1281. A GATT browse of a woken box with nRF Connect or bluetoothctl settles the first in a minute. A GATT pipe carrying these frames would make ble_role secondary_control and give iPhones a route.\n",
+        "notes": "Either the iOS app uses that BLE service, which many dual-mode modules wire to the same serial port as SPP, or the boxes are MFi. The test is small: subscribe to ff03, write query_firmware_version (23 47 06 00) to ff02, and look for 26 47 06 and three bytes on ff03 or in ff01. If it answers, ble_role becomes secondary_control and iPhones have a route.\n",
         "stack": "corebluetooth",
         "status": "unknown",
         "verification": "hypothesis"
@@ -1180,12 +1254,12 @@
         "A170",
         "A1310"
       ],
-      "notes": "The vendor app keeps a scan result whose name, trimmed of whitespace, STARTS WITH \"A170\" or \"A1310\" (it also accepts \"A-128\" for the out-of-scope A-1281). Its model factory then requires the name to EQUAL \"A170\" or \"A1310\" exactly; any other name gets a do-nothing handler that sends no bytes, so a unit advertising \"A170-1234\" would be listed, would connect, and would then time out. Whether real units advertise the bare model name or a suffixed one is not established (remaining_unknowns). A client should match by prefix, as here, and pick the variant by prefix too. Two details make the mismatch stick. The app matches the name the phone's Bluetooth stack has cached for the device, not the name field of the advertisement it just received, and on a dual-mode device the stack may have learned the BR/EDR name instead. And the app registers the box with the vendor cloud under the name that passed the scan, and every later connection rebuilds the handler from the model name the cloud's box list returns; unless the cloud normalises it, a suffixed name fails on every connection, not only the first. No MAC prefix is recorded: none has been observed.\n"
+      "notes": "The vendor app keeps a scan result whose name, trimmed of whitespace, STARTS WITH \"A170\" or \"A1310\" (it also accepts \"A-128\" for the out-of-scope A-1281). Its model factory then requires the name to EQUAL \"A170\" or \"A1310\" exactly; any other name gets a do-nothing handler that sends no bytes, so a unit advertising \"A170-1234\" would be listed, would connect, and would then time out. The one A170 seen so far advertises exactly \"A170\", which works; a suffixed unit has not been seen. A client should match by prefix, as here, and pick the variant by prefix too. Two details make the mismatch stick. The app matches the name the phone's Bluetooth stack has cached for the device, not the name field of the advertisement it just received, and on a dual-mode device the stack may have learned the BR/EDR name instead. And the app registers the box with the vendor cloud under the name that passed the scan, and every later connection rebuilds the handler from the model name the cloud's box list returns; unless the cloud normalises it, a suffixed name fails on every connection, not only the first. No MAC prefix is recorded: none has been observed.\n"
     },
     "manufacturer": "ZHUHAI QUIN TECHNOLOGY CO., LTD. (brand Daviky)",
     "manufacturer_status": "active",
     "name": "Quin / Daviky Smart Pill Box (A170, A1310)",
-    "notes": "Battery-powered (rechargeable) medication reminder boxes sold under the Daviky brand and driven by the vendor's \"PillCalendar\" app. The box keeps up to seven (A170) or six (A1310) alarm slots against its own clock, and rings with sound and light when one comes due. The phone's only jobs are to set the clock, write the slots and change the ring.\nTRANSPORT. The box is dual-mode. The vendor app FINDS it with an unfiltered BLE scan and a name-prefix check, then TALKS to it over Bluetooth Classic: an insecure RFCOMM socket to the Serial Port Profile UUID (00001101-0000-1000-8000-00805f9b34fb), opened to the same address the BLE scan returned. There is no GATT anywhere in the app's device layer and no service UUID. The box does accept a BLE connection (device.testing), so a client that connects over BLE and waits for controls sees none, and no error. Go straight to the serial link. Insecure means no pairing, no PIN and no bond. The box has to be woken before it appears in a scan (see pairing.enter_pairing_mode).\nFRAMES. Phone to box: 0x23 ('#'), then 0x47 ('G') for a query or 0x53 ('S') for a set, then a command byte and its arguments. Box to phone: 0x26 ('&'), the same direction byte and command byte, then a payload of a FIXED length per command; unsolicited pushes (low battery, charging) start 0x40 ('@'). There is no length field and no checksum. RFCOMM hands a reader whatever bytes have arrived, so a client must reassemble across reads and split replies by the prefix and length stated on each command's `response`. See bluetooth_classic.serial.framing and protocol_details.reply_lengths.\nVARIANTS. The A170 and the A1310 share this codec and differ in their command sets (see device.variants and protocol_details.variant_command_sets). A third model the app supports, the A-1281, uses a different codec that has not been analysed and is out of scope here; its name also does not match either prefix below.\niOS. The vendor also ships the app on the App Store (id1592652731). How that build reaches an A170 or A1310 is not established; CoreBluetooth has no RFCOMM, so either the iOS app drives only the A-1281, or these boxes expose a BLE surface the Android app never uses, or they are MFi accessories. See host_compatibility and remaining_unknowns.\nIf an A170 misbehaves with the vendor app, read evidence.open_questions first: the decompile shows several app-side defects (stale alarms after a deletion, a name-matching mismatch, an unframed stream parser, a stale ring buffer, a clock set only while connected) that match the usual complaints.\n",
+    "notes": "Battery-powered (rechargeable) medication reminder boxes sold under the Daviky brand and driven by the vendor's \"PillCalendar\" app. The box keeps up to seven (A170) or six (A1310) alarm slots against its own clock, and rings with sound and light when one comes due. The phone's only jobs are to set the clock, write the slots and change the ring.\nTRANSPORT. The box is dual-mode. The vendor app FINDS it with an unfiltered BLE scan and a name-prefix check, then TALKS to it over Bluetooth Classic: an insecure RFCOMM socket to the Serial Port Profile UUID (00001101-0000-1000-8000-00805f9b34fb), opened to the same address the BLE scan returned. There is no GATT anywhere in the app's device layer and no service UUID. The A170 does accept a BLE connection and shows a generic serial-style service there (protocol_details.ble_gatt), but nobody has seen these frames answered over it. Go straight to the serial link. Insecure means no pairing, no PIN and no bond. The box has to be woken before it appears in a scan (see pairing.enter_pairing_mode).\nFRAMES. Phone to box: 0x23 ('#'), then 0x47 ('G') for a query or 0x53 ('S') for a set, then a command byte and its arguments. Box to phone: 0x26 ('&'), the same direction byte and command byte, then a payload of a FIXED length per command; unsolicited pushes (low battery, charging) start 0x40 ('@'). There is no length field and no checksum. RFCOMM hands a reader whatever bytes have arrived, so a client must reassemble across reads and split replies by the prefix and length stated on each command's `response`. See bluetooth_classic.serial.framing and protocol_details.reply_lengths.\nVARIANTS. The A170 and the A1310 share this codec and differ in their command sets (see device.variants and protocol_details.variant_command_sets). A third model the app supports, the A-1281, uses a different codec and has its own spec, quin-a1281.yaml; its name matches neither prefix below.\niOS. The vendor also ships the app on the App Store (id1592652731), and the A170 manual lists iOS as supported. How that build reaches the box is not established. CoreBluetooth has no RFCOMM, so it either uses the BLE service in protocol_details.ble_gatt or the boxes are MFi accessories. See host_compatibility and remaining_unknowns.\nAT THE BOX. When an alarm is due the screen lights, the blue light flashes and the box sounds for about 15 minutes, then counts the dose as missed. Opening the outer cover stops the sound and leaves the light on until the cover closes; one press of the button cancels the alarm (A170). None of this is reported over the link: the vendor app parses no \"dose taken\" or \"alarm ringing\" frame, and has no command to silence a ringing alarm. Its own \"turn off the alarm\" rewrites the slot disabled.\nIf an A170 misbehaves with the vendor app, read evidence.open_questions first: the decompile shows several app-side defects (stale alarms after a deletion, a name-matching mismatch, an unframed stream parser, a stale ring buffer, a clock set only while connected) that match the usual complaints.\n",
     "openness": {
       "notes": "Nothing is published. Everything here comes from reading the vendor's Android app. The same company is behind the Phomemo label printers and the two apps share a support library, but the pill box codec is its own and no other spec in this catalogue documents it.\n",
       "reverse_engineered": true,
@@ -1248,9 +1322,9 @@
     "protocol": "bluetooth_classic",
     "safety_advisory": {
       "acknowledge_required": true,
-      "detail": "No command here has been tested on hardware. Confirm every reminder on the box after writing it, and never use an experimental client as the sole basis for a medication dose. Clearing slots and changing the clock deserve particular care: the box cannot read its schedule back, slot numbers follow sorted reminder order rather than a fixed dose, and a wrong clock can make a reminder fire at the wrong time. Keep an independent reminder until the owner has verified the schedule.\n",
+      "detail": "Confirm every reminder on the box after writing it (the screen shows how many alarms are set and the next time), and never use an experimental client as the sole basis for a medication dose. Clearing slots and changing the clock deserve particular care: the box cannot read its schedule back, slot numbers follow sorted reminder order rather than a fixed dose, and a wrong clock can make a reminder fire at the wrong time. Keep an independent reminder until the owner has verified the schedule.\n",
       "severity": "warning",
-      "summary": "Experimental, unverified reminder control: changing or clearing a slot can silence a medication reminder.\n"
+      "summary": "Changing or clearing a slot can silence a medication reminder.\n"
     },
     "setup": {
       "confidence": "medium",
@@ -1261,10 +1335,60 @@
         "wifi_passphrase_protection": "not_applicable"
       },
       "factory_reset": {
-        "applicable": "unknown",
-        "confidence": "low",
-        "description": "Basis: static analysis of the vendor app, which sends no reset command to an A170 and offers the user no reset procedure. Its help text tells someone whose box cannot be found that it may be bound to another person's account, and to ask customer service to restore factory settings. Nothing in the box's own protocol carries an owner, so that binding looks like the vendor cloud's account record rather than state on the box, but that has not been checked. To return a box to a clean state from a client, write every alarm slot disabled (set_alarm_slot with enabled 0) and set the ring back to what you want. The A1310 answers a fingerprint command whose reply the app logs as a reset status; that is the fingerprint-enrolment cancel, not a factory reset.\n",
-        "effect": "No reset procedure is known. Nothing on the box needs one to change hands: it holds no bond and no credentials, and every setting it keeps (clock, alarm slots, ring) is overwritten by the next client.\n"
+        "applicable": true,
+        "confidence": "medium",
+        "description": "From the vendor's own help pages for each model; not tried by this project. It is done at the box: the app has no reset command. A reset is not needed to change hands, since the box holds no bond and no credentials, and a client can clear the alarms with clear_alarm_slot. The app's help text also says a box that cannot be found may be bound to another account. Nothing in the box's protocol carries an owner, so that looks like a vendor cloud record that no reset at the box would change.\n",
+        "effect": "Clears every alarm. On an A1310 it also clears custom rings and fingerprints and sets Ring A at full volume.",
+        "procedures": [
+          {
+            "applies_to": [
+              "A170"
+            ],
+            "basis": "The vendor's A170 help page (entry updated 2023-08-14).",
+            "indicator": "The screen shows \"system reset\" before the last press.",
+            "name": "Reset an A170",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Hold the button and open and close the outer cover 3 times.",
+                "actor": "user",
+                "expect": "The box enters its test mode."
+              },
+              {
+                "action": "Release the button, then open and close the cover 2 times.",
+                "actor": "user",
+                "expect": "The screen shows \"system reset\"."
+              },
+              {
+                "action": "Press the button once.",
+                "actor": "user",
+                "expect": "The box returns to factory settings with no alarms."
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "A1310"
+            ],
+            "basis": "The vendor's A1310 help page (entry updated 2024-01-24).",
+            "indicator": "A voice prompt says the reset is done.",
+            "name": "Reset an A1310",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Wake the box and open the top lid.",
+                "actor": "user"
+              },
+              {
+                "action": "Press and hold the Retrieve and Cancel buttons together until the voice prompt.",
+                "actor": "user",
+                "expect": "Alarms, custom rings and fingerprints are gone."
+              }
+            ],
+            "verified": false
+          }
+        ]
       },
       "methods": [
         {
@@ -1315,8 +1439,9 @@
       "required": false
     },
     "testing": {
-      "notes": "No command has been tried. An owner's A170 was seen once, on 2026-12-24, by an app that speaks BLE only: it was listed under the name A170, and it accepted a BLE connection, which showed no controls. That is expected: the controls are on the serial link described here.\n",
-      "status": "untested"
+      "detail": "minimally-verified",
+      "notes": "The project owner tried an A170 on real hardware on 2026-12-25 and it worked. Which commands were used was not written down and no traffic was kept, so every command below still says `reported`. On the same unit the advertised name was exactly A170, and its GATT table was listed (protocol_details.ble_gatt). The A1310 has not been tried.\n",
+      "status": "verified"
     },
     "transport": "rfcomm",
     "type": "smart-pill-box",
@@ -1589,7 +1714,7 @@
     }
   ],
   "evidence": {
-    "app_static_analysis": "Everything under `commands`, `bluetooth_classic` and `protocol_details` is what the vendor app sends and parses, not what a box was seen to do. No hardware and no captures were available, so every fact is `reported`.\n",
+    "app_static_analysis": "Everything under `commands`, `bluetooth_classic` and `protocol_details` is what the vendor app sends and parses. No capture of a box's traffic is held, so every fact is `reported`.\n",
     "artifacts": [
       {
         "artifact": "PillCalendar for Android, package com.quin.pillcalendar, version 3.10.1 (versionCode 127), minSdk 24",
@@ -1603,6 +1728,22 @@
         "type": "live_probe"
       },
       {
+        "artifact": "One A170, 2026-12-25",
+        "description": "The advertised name (exactly A170) and the GATT table in protocol_details.ble_gatt, listed by an app; no values were recorded. The owner also reports the box working on hardware the same day, with no record of which commands were sent.\n",
+        "type": "live_probe"
+      },
+      {
+        "artifact": "The PillCalendar app's help pages for the A170 and A1310, read 2026-09-28",
+        "description": "The factory resets, how long an alarm rings and what stops it, and the A1310's clock after a power loss.\n",
+        "type": "vendor_documentation"
+      },
+      {
+        "artifact": "FCC grants 2ASRB-A170 and 2ASRB-A1310",
+        "description": "Separate Classic and BLE test reports for both models, so both radios are real. The internal photos could not be fetched, so the Bluetooth chip is unknown.\n",
+        "type": "vendor_documentation",
+        "url": "https://fccid.io/2ASRB-A170"
+      },
+      {
         "artifact": "PillCalendar App Store listing, id1592652731",
         "description": "Confirms the seller and an iOS build (iOS 12 or later). Says nothing about which models it drives or how.\n",
         "type": "vendor_documentation",
@@ -1611,7 +1752,7 @@
     ],
     "open_questions": [
       "Stale alarms after deleting a reminder (most likely cause of \"it rings for a reminder I deleted\"). The app's main sync, which runs only when reminders are saved from the box's reminder-management screen or the reminder editor with the box connected, pads the list to seven entries on an A170 and six on an A1310, so removed reminders are cleared. Two other write paths, the per-reminder on/off switch on the home screen and the write after a refresh (pull-to-refresh or reopening the app), send only the reminders the server currently has, unpadded. When the list shrinks by any route other than that connected save (a change made from another phone on the account, for one), the next refresh writes only slots 1 to n, and slots n+1 to the maximum keep their old times and keep ringing. The same paths sort reminders by time, so adding or editing one renumbers every slot. Affects both models. Unverified on hardware.\n",
-      "Name matching (most likely cause of \"found it, but it never connects\"). The scan accepts any name STARTING with A170, but the model factory needs the name to be EXACTLY A170. A box advertising a suffixed name would be listed, would connect, and would then get a handler that sends nothing, so the handshake never completes and the app reports a connect timeout. Depends on the real advertised name, which nobody has recorded.\n",
+      "Name matching (most likely cause of \"found it, but it never connects\"). The scan accepts any name STARTING with A170, but the model factory needs the name to be EXACTLY A170. A box advertising a suffixed name would be listed, would connect, and would then get a handler that sends nothing, so the handshake never completes and the app reports a connect timeout. The one A170 seen advertises the bare name, so this would only affect units that do not.\n",
       "Unframed stream parsing (likely cause of intermittent \"connection failed\"). The app parses each RFCOMM read on its own, with no length field, no reassembly and no resync beyond skipping stray bytes. A reply split across two reads throws and is dropped, merged replies survive only if every command in them is known, and a dropped serial or firmware reply fails the connect handshake.\n",
       "Shared ring buffer. The app builds the A170 ring frame in one shared buffer that it never refreshes from the box and that concurrent calls can race on. The byte a screen does not change is whatever the app last wrote, 00 after a restart: the first ring change after launch also sends volume 00 (sound off), and the first sound toggle sends ring type 00, outside 1-3. A likely cause of \"the box went quiet after I changed the ring\".\n",
       "Clock set only while connected. The app sets the clock only after connecting from its device screen and on each reminder sync, and repeating alarm frames carry the date of the write, so a box that drifted or lost power relies on the next connection to ring at the right time.\n",
@@ -1706,7 +1847,46 @@
   ],
   "protocol_details": {
     "a1281": {
-      "note": "The app's third model uses a separate codec with its own frames. Not analysed; its name starts \"A-128\", which neither prefix here matches.\n"
+      "note": "The app's third model uses a separate codec with its own frames. It has its own spec: quin-a1281.yaml.\n"
+    },
+    "ble_gatt": {
+      "first_test": "Read ff01, subscribe to ff03, then write 23 47 06 00 (the firmware query, which changes nothing) to ff02. Only 26 47 06 and three bytes counts as an answer. On other products with this layout ff03 carries flow control: 01 and a credit count, or 02 and a two-byte payload size.\n",
+      "services": [
+        {
+          "role": "Generic Access",
+          "uuid": "00001800-0000-1000-8000-00805f9b34fb"
+        },
+        {
+          "characteristics": [
+            {
+              "properties": [
+                "read"
+              ],
+              "role": "unknown; its value was not recorded",
+              "uuid": "0000ff01-0000-1000-8000-00805f9b34fb"
+            },
+            {
+              "properties": [
+                "write",
+                "write_without_response"
+              ],
+              "role": "probably host to box",
+              "uuid": "0000ff02-0000-1000-8000-00805f9b34fb"
+            },
+            {
+              "properties": [
+                "notify"
+              ],
+              "role": "probably box to host, or flow control",
+              "uuid": "0000ff03-0000-1000-8000-00805f9b34fb"
+            }
+          ],
+          "role": "unknown; probably a bridge to the serial port",
+          "uuid": "0000ff00-0000-1000-8000-00805f9b34fb"
+        }
+      ],
+      "summary": "The services an A170 lists once connected over BLE (seen 2026-12-25). The layout looks like a serial bridge, but no command has been tried on it, so a client uses the serial link. The ff00 service is shared by thermometers, printers, LED panels and battery monitors: never identify a pill box by it.\n",
+      "verification": "hypothesis"
     },
     "client_session": {
       "reassembly": "Keep one buffer. Drop bytes until the first is 26 or 40. Wait for three bytes and look the length up by the second and third. Wait for that many, take them, and repeat. For an unknown pair drop one byte and look again.\n",
@@ -1779,10 +1959,20 @@
       "description": "The A170 alarm-slot repeat byte (commands.set_alarm_slot.repeat) as data. The A1310 always gets 01. Single byte, so byte order does not apply.\n",
       "encode": "00 when no weekday is selected; 01 when all seven are (the app never sends the seven bits together); otherwise the sum of weekday_bits_by_index over the selected indices, which equals their OR because the bits are distinct. Bit 0 (01) is never a weekday.\n",
       "every_day": "01",
-      "example": "indices 1, 3, 5 -> 02 + 08 + 20 = 2A; indices 0, 6 -> 80 + 40 = C0",
-      "index_0_weekday": "unknown; probably Sunday",
+      "example": "Monday, Wednesday, Friday -> 02 + 08 + 20 = 2A; Sunday, Saturday -> 80 + 40 = C0",
+      "index_0_weekday": "Sunday",
       "one_shot": "00",
       "verification": "reported",
+      "weekday_basis": "Two places in the vendor app agree: the list of day names it shows for a reminder, and the check for whether a reminder falls on today. That the box counts the same way has not been checked.\n",
+      "weekday_bits": {
+        "friday": "20",
+        "monday": "02",
+        "saturday": "40",
+        "sunday": "80",
+        "thursday": "10",
+        "tuesday": "04",
+        "wednesday": "08"
+      },
       "weekday_bits_by_index": [
         "80",
         "02",
@@ -1910,7 +2100,7 @@
         },
         {
           "hex": "23 53 03 01 01 2A 1A 09 1B 08 1E 00",
-          "meaning": "slot 1, on, weekday indices 1+3+5, 08:30"
+          "meaning": "slot 1, on, Mon+Wed+Fri, 08:30"
         },
         {
           "hex": "23 53 03 02 01 01 1A 09 1B 14 00 00",
@@ -1922,7 +2112,7 @@
         },
         {
           "hex": "23 53 03 03 01 C0 1A 09 1B 07 2D 00",
-          "meaning": "slot 3, on, weekday indices 0+6, 07:45"
+          "meaning": "slot 3, on, Sun+Sat, 07:45"
         },
         {
           "hex": "23 53 03 04 01 00 1A 0A 03 0C 0F 00",
@@ -1951,6 +2141,7 @@
         "set_time_format",
         "set_clock",
         "set_alarm_slot",
+        "set_daily_alarm",
         "clear_alarm_slot",
         "firmware_push",
         "firmware_commit",
@@ -1981,6 +2172,7 @@
         "set_time_format",
         "set_clock",
         "set_alarm_slot",
+        "set_daily_alarm",
         "clear_alarm_slot",
         "firmware_push",
         "firmware_commit",
@@ -1991,23 +2183,23 @@
     "vendor_parser_behaviour": "For troubleshooting, what the vendor app does with each read, because it explains intermittent \"connection failed\" reports. It walks the bytes of ONE read (up to 1024) from the start. A byte that is not 26 or 40 is skipped. A known command consumes its fixed payload. An unknown command byte, including a reply to a set it does not parse, discards the rest of the read. A reply cut off by the end of the read throws, and the rest of the read is lost. Nothing carries over to the next read. So a serial or firmware reply split across two reads is lost, the connect handshake never completes, and the app reports a failed connection after 10 s.\n"
   },
   "remaining_unknowns": [
-    "The advertised name: bare model or suffixed (A170-XXXX), over BLE and over a Classic inquiry. One A170 was listed as plain A170. Decides whether the vendor app's exact-name match fails (evidence.open_questions).",
+    "Whether some units advertise a suffixed name (A170-XXXX). The one A170 seen uses plain A170 over BLE; its Classic name was not recorded.",
     "Whether the BR/EDR address equals the BLE address. The vendor app depends on it; nobody has checked.",
     "The RFCOMM channel number, and whether the box accepts a second connection while one is open.",
-    "Which weekday alarm index 0 is (bit 0x80); probably Sunday.",
+    "Whether the box counts weekdays as the app does (Sunday 0x80, Monday 0x02). A one-day alarm settles it.",
     "What the time-format byte means (probably 12/24-hour display) and what 01 does; the app only ever sends 00.",
     "Every reply length, checked on the air. They come from the app's parser, which throws on a short reply rather than proving the length.",
     "Whether the box acknowledges any set command, and whether an A170 answers the early-pick-up query.",
     "The meaning of the two unused bytes in the battery reply and the two header bytes of the A1310 fingerprint list.",
     "What A170 volume levels 2 and 3 sound like.",
     "When the box sends the low-battery and charging pushes.",
-    "The wake procedure (which button, how long) and how long the box stays awake and connectable.",
-    "What is in the box's GATT table. It accepts a BLE connection, and some modules bridge the same serial stream to a GATT characteristic; a listing of its services would settle it.",
-    "How the iOS app reaches these models, if it does. A BLE control surface would change ble_role and the CoreBluetooth verdict.",
+    "How long the box stays awake and connectable.",
+    "Whether the A170's ff00 BLE service carries these same frames (protocol_details.ble_gatt). If it does, ble_role and the CoreBluetooth verdict change, and iPhones can drive the box.",
+    "How the iOS app reaches these models.",
     "The firmware image format, whether the box verifies a signature, and what an interrupted update leaves behind. No image has been obtained.",
-    "The FCC ID and grantee; not looked up.",
+    "The Bluetooth chip. FCC IDs are 2ASRB-A170 and 2ASRB-A1310, but the internal photos could not be fetched.",
     "Retail brand names. The boxes are sold as Daviky, and an App Store review of the vendor app mentions a Zoksi-branded smart pill organizer; which model each retail name is, is not established. Identify a unit by its advertised name.",
-    "The A-1281 codec, which is out of scope here."
+    "Whether an A1310-WF, named in the maker's FDA listing, is the same box with Wi-Fi or something else."
   ],
   "scheduling": {
     "applies_to": [
@@ -2016,22 +2208,58 @@
     ],
     "client_side_alternative": "None needed while the box keeps time: once written, the slots fire on their own. A client should still set the clock on every connection.\n",
     "confidence": "medium",
-    "device_clock_dependency": "The box's clock is set only by set_clock, and the vendor app sends it only after connecting from its device screen and on each reminder sync. A box whose battery ran flat, or that has drifted, rings at the wrong time until a client connects again. Repeating slots also carry the date of the write, so a box whose clock is behind that date may not ring them at all (unverified).\n",
+    "device_clock_dependency": "The box's clock is set only by set_clock, and the vendor app sends it only after connecting from its device screen and on each reminder sync. A box whose battery ran flat, or that has drifted, rings at the wrong time until a client connects again. The vendor says an A1310 that loses power comes back at 1:00 AM. Repeating slots also carry the date of the write, so a box whose clock is behind that date may not ring them at all (unverified).\n",
     "limitations": [
       "Seven slots on an A170, six on an A1310: one time each, not one per dose.",
       "Repeat is per weekday or every day (A170), or always 01 (A1310). No every-N-days or interval rule.",
       "Minute resolution; no seconds in a slot.",
+      "About 15 minutes of ringing per alarm, with no snooze. The box does not report whether a dose was taken.",
       "No read-back: a client cannot see what a slot holds, only overwrite it."
     ],
     "mechanism": "on_device_rules",
     "open_questions": [
-      "Which weekday index 0 is. The app's bit for index 0 is 0x80 and index 1 is 0x02; Sunday-first is likely but unconfirmed.",
       "What the date in a repeating slot means to the box (a start date? ignored?).",
       "Whether a slot the vendor app did not rewrite after a deletion really keeps ringing (see evidence.open_questions)."
     ],
     "runs_without_a_client": true,
     "storage": {
-      "notes": "See commands.set_alarm_slot for every field and worked examples. The vendor app keeps the reminder list on its server, sorts it by time and writes it by position, so slot numbers carry no meaning of their own; whether a slot maps to a physical compartment is unknown.\n",
+      "editor": {
+        "clear_command": "clear_alarm_slot",
+        "date_rule": "The chosen date for a one-shot alarm; today's date for a repeating one.",
+        "fill_from_host_date": [
+          "year",
+          "month",
+          "day"
+        ],
+        "gap_ms": 50,
+        "purpose": "What a client needs to build an alarm editor without parsing prose.",
+        "readable": false,
+        "repeat_choices": {
+          "A1310": [
+            "every_day"
+          ],
+          "A170": [
+            "once",
+            "every_day",
+            "weekdays"
+          ]
+        },
+        "repeat_encoding": "protocol_details.repeat_byte",
+        "rewrite_all_slots": true,
+        "send_first": [
+          "set_time_format",
+          "set_clock"
+        ],
+        "set_command": "set_alarm_slot",
+        "set_daily_command": "set_daily_alarm",
+        "user_fields": [
+          "hour",
+          "minute",
+          "enabled",
+          "repeat"
+        ]
+      },
+      "notes": "See commands.set_alarm_slot for every field and worked examples. The vendor app keeps the reminder list on its server, sorts it by time and writes it by position, so slot numbers carry no meaning of their own; whether a slot maps to a physical compartment is unknown. The screen shows a count such as 1/7, which is how a person checks what was stored.\n",
       "slot_frame": "23 53 03 <slot> <enabled> <repeat> <YY> <MM> <DD> <hh> <mm> 00",
       "slots": {
         "A1310": 6,
