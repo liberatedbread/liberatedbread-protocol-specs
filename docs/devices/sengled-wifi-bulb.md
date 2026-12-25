@@ -25,8 +25,8 @@ company. The bulbs still work at the wall switch, and two local paths survive:
   TLS MQTT broker, and the bulb publishes to `wifielement/<MAC>/status` and
   takes commands on `wifielement/<MAC>/update` exactly as it did for Sengled.
 
-**Not covered:** Sengled's Zigbee bulbs (Element, Z01-*/E11-*/E12-*) and
-Bluetooth-mesh bulbs (B11-*) are different radios and protocols. OTA flashing
+**Not covered:** Sengled's Zigbee and Bluetooth Mesh bulbs are different radios
+and protocols; see [other Sengled lights](#other-sengled-lights). OTA flashing
 to Tasmota/ESPHome/WLED is possible on the ESP8266 models (W31-N15, W31-N11,
 W21-U23) via the same firmware-URL command and is noted, not specified.
 
@@ -104,6 +104,26 @@ ciphertext is the datagram. `scripts/test_sengled_wifi_bulb_spec.py` holds
 the spec's vectors.
 
 See `device-specs/devices/sengled-wifi-bulb.yaml` for the full spec.
+
+## Other Sengled lights
+
+These do not answer the commands on this page.
+
+**Zigbee (Element: E11, E12, E21, Z01 and others).** Standard Zigbee. Pair them
+with your own coordinator; Zigbee2MQTT supports bulbs, plugs, switches and
+sensors from this line. Sengled's Smart Hub G4 can itself be turned into a local
+coordinator: see [custom firmware](../custom-firmware.md#plugs-bulbs-switches-and-sensors).
+
+**Bluetooth Mesh (B11, B12).** Standard Bluetooth Mesh. An unpaired bulb offers
+the provisioning service `1827`, a paired one the proxy service `1828`, and the
+app drives it with the standard on/off, lightness, colour temperature and colour
+models. Whoever provisions the bulb holds its keys, so only that app or hub can
+control it. To change owner, reset the bulb and provision it again. There is no
+spec for these: other makers' mesh bulbs advertise the same services, so a scan
+cannot tell a Sengled one apart. Not tried on hardware.
+
+**Matter (W41-N13).** Named in the app as a Matter light. Use any Matter
+controller. Not tried on hardware.
 
 ## References
 

@@ -8,6 +8,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Philips Hue lights over Bluetooth** (`philips-hue-bluetooth`): bulbs that need
+  no bridge, with power, brightness, colour temperature, colour, fades and
+  effects. Until now one was listed as an unknown device.
+
+- **Three devices from the December research**: Bosch GLM laser distance meters
+  (`bosch-glm-rangefinder`, with a checksum no source had written down), the Leica
+  DISTO D1 and D110 (`leica-disto-d1`), and the Amazon Cloud Cam
+  (`amazon-cloud-cam`), which can be recognised and set up but gives no video.
+
+- **The Govee H5108**, the sensor in the GoveeLife R1 refrigerator thermometer, is
+  decoded with the other Govee thermometers.
+
+- **Notes on Sengled's Zigbee, Bluetooth Mesh and Matter lights**, firmware for the
+  Sengled G4 hub, the Chef iQ registration requests, Synology's local login, and
+  who can reach a Vector robot's wire-pod server.
+
+- **The A170 pill box spec now walks a client through a whole session**: connect,
+  read, set the clock, what to show, and test bytes for split replies. It also
+  says why a BLE connection shows nothing.
+
 - **Specs can say what breaks a tie between two matches** (P24). `service_data`
   names a service-data UUID, with or without the bytes to expect: Xiaomi product
   IDs, Withings models and Crownstone frames are strict; BTHome, SwitchBot,
@@ -121,6 +141,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   policy is in `docs/CLEANROOM_RULES.md`.
 
 ### Fixed
+
+- **Fewer devices are taken for something they are not.** AirPods were listed as a
+  ProGLOW light controller, because its service number is also a standard
+  Bluetooth Classic one. Eleven specs no longer match on a service number that
+  many unrelated products share, and go by name instead; the LED name badge now
+  needs its name and its service. A Govee thermometer is no longer offered as a
+  Govee light, nor a Govee plug as a thermometer. TTLock matches the whole form
+  of its name, not just "S2".
 
 - **A pill box is no longer an Inkbird thermometer or an iLEDColor panel.** The
   Quin A170 matched both on a service UUID they share (`ff00`, `af30`), which

@@ -9,7 +9,7 @@
 #
 # A command marked `verification: confirmed` was sent to that unit and its response
 # recorded. `reported` means a named source says so and it was not reproduced here.
-# `hypothesis` means it is inferred and untested. The seventeen other models this
+# `hypothesis` means it is inferred and untested. The eighteen other models this
 # file covers were not tested at all; see device.variants.
 
 device:
@@ -30,8 +30,8 @@ device:
       its reply recorded, and the captures are published alongside.
 
       `mostly-verified` is claimed for the H5075 protocol surface, which is what
-      this document mostly is. It is not claimed for the variant list: seventeen
-      of the eighteen models here were never in the room and nothing
+      this document mostly is. It is not claimed for the variant list: eighteen
+      of the nineteen models here were never in the room and nothing
       model-specific about any of them is confirmed. Of the four physical tests
       on the H5075 itself that once stood here, three are done: sub-zero to
       -10.6 C for the sign bit, up to 56.7 C for the mask divergence, and a
@@ -195,7 +195,7 @@ device:
 
 
     OTHER MODELS. This file also covers H5051, H5052, H5071, H5072, H5074, H5100,
-    H5101, H5104, H5105, H5110, H5111, H5112, H5129, H5174, H5177, H5178 and H5179.
+    H5101, H5104, H5105, H5108, H5110, H5111, H5112, H5129, H5174, H5177, H5178 and H5179.
     None of them was tested. Their entries carry the source they came from and
     nothing here should be read as confirming them.
 
@@ -207,6 +207,8 @@ device:
       H5177, H5174, H5100   manufacturer 0x0001, 6 bytes, the same 24 bit
                             temperature and humidity encoding at bytes 2-4 and
                             battery at byte 5
+      H5108                 6 or 8 bytes, laid out like the H5177; see
+                            payload_formats.H5108_Advertisement
       H5074                 manufacturer 0xEC88, 7 bytes, temperature int16 little
                             endian over 100 at bytes 1-2, humidity uint16 little
                             endian over 100 at bytes 3-4, battery at byte 5
@@ -218,8 +220,8 @@ device:
       H5112                 8 bytes, a probe variant
 
     Note that the digit-splitting correction above applies to every model using the
-    24 bit combined encoding, which is the H5075, the H5129, and the H5177, H5174
-    and H5100 group. It does not apply to the little endian layouts, which carry
+    24 bit combined encoding, which is the H5075, the H5129, and the H5177, H5174,
+    H5100 and H5108 group. It does not apply to the little endian layouts, which carry
     temperature and humidity in separate fields and never had the defect.
 
   identification:
@@ -251,7 +253,7 @@ device:
         ble:
           local_name:
             match: "regex"
-            value: "^(GVH5|Govee_H5)"
+            value: "^(GVH|Govee_H)5(0[0-7]|1)"
           manufacturer_data:
             company_id: 60552
             description: "Manufacturer ID 0xEC88 (Govee H5074/H5075/H5179). H5177 uses 0x0001."
@@ -262,9 +264,8 @@ device:
           bare "GVH" prefix — what this spec carried previously — also claims every
           Govee light (GVH6…/GVH7…/GVH8…, see govee-rgb-light.yaml and
           govee-rgbic-light.yaml), which speaks a different protocol on a different
-          service. It still overlaps the H5xxx plugs (govee-h5080-plug.yaml, whose
-          Pro units advertise GVH5086…); the manufacturer-data payload separates
-          them, since a plug carries a plug goodsType and no temp/humidity triple.
+          service. The next two digits leave out H508x, which are plugs
+          (govee-h5080-plug.yaml).
           Whether the name and the manufacturer ID are ANDed or ORed is the
           consumer's choice, which this spec does not make; matching on the company
           ID alone finds all three thermo models.
@@ -361,6 +362,15 @@ device:
       notes: >
         Untested. Reported to use a random address, and the model the encrypted
         handshake reports come from.
+    - model: "H5108"
+      identification:
+        local_name_prefix: "GVH5108"
+      notes: >
+        Untested. The sensor in the GoveeLife Smart Thermometer R1, a
+        refrigerator and freezer kit sold with a B5108 Wi-Fi gateway. The sensor
+        broadcasts its readings, so nothing needs the gateway or an account to
+        read them. Alerts and long history do go through the gateway to Govee's
+        cloud. Rated for -40 to 70 C.
     - model: "H5110"
       identification:
         local_name_prefix: "GVH5110"
@@ -428,6 +438,25 @@ device:
         wanting this model should match both.
 
 payload_formats:
+  H5108_Advertisement:
+    description: >
+      Reported by the govee-ble parser, not checked on a sensor. Manufacturer
+      data of 6 or 8 bytes. The parser goes by the name and size and does not
+      check the company ID for this model; the related models use 0x0001.
+    fields:
+      - index: 2
+        name: "temp_humidity_packed"
+        description: "Bytes 2 to 4, the H5075's 24-bit encoding."
+      - index: 5
+        name: "battery_and_error"
+        description: "Bits 0-6: battery percent. Bit 7: sensor error, so ignore the reading."
+    example: "00 00 82 bf 20 64"
+    parse_rules:
+      - "raw is bytes 2 to 4, big-endian. Bit 23 is the sign; v = raw & 0x7FFFFF."
+      - "temperature in C = (v // 1000) / 10, negated if the sign is set. humidity in % = (v % 1000) / 10."
+      - "The example is made up: v = 0x02BF20 = 180000, so -18.0 C, battery 100."
+      - "A humidity number is always there. Whether the freezer probe measures humidity is not known."
+      - "Bytes 6 and 7 of the long form are not decoded."
   H5075_Advertisement:
     description: >
       The 6-byte manufacturer payload under company ID 0xEC88. Confirmed against
