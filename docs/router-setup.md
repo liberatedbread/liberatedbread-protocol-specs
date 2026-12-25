@@ -36,11 +36,12 @@ For UniFi, OPNsense and other routers, follow the steps at
 
 ## Look around first
 
-Run this from a computer on the same network as your devices. It changes nothing
-and needs no login.
+Run this from a computer on the same network as your devices. The first line puts
+what it needs into a folder called `.venv` here, so do that once. The second
+changes nothing and needs no login.
 
 ```bash
-pip install -r requirements.txt
+./scripts/install.sh
 
 python scripts/router_setup.py scan
 ```

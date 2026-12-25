@@ -56,7 +56,14 @@ import tempfile
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
+from importlib.util import find_spec
 from pathlib import Path
+
+if __name__ == "__main__" and (sys.version_info < (3, 10) or not find_spec("yaml")):
+    venv = Path(__file__).resolve().parent.parent / ".venv"  # scripts/install.sh makes this
+    if (venv / "bin" / "python").exists() and Path(sys.prefix) != venv:
+        os.execv(venv / "bin" / "python", [str(venv / "bin" / "python"), *sys.argv])
+    sys.exit("This needs Python 3.10 or newer, and PyYAML. Run ./scripts/install.sh once to get it.")
 
 import yaml
 

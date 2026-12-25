@@ -721,6 +721,21 @@ def test_an_empty_lease_list_is_pointed_out(tmp_path, monkeypatch, specs, capsys
     assert "only 'i' will work" in capsys.readouterr().out
 
 
+def test_without_pyyaml_it_runs_on_what_install_sh_made(tmp_path):
+    (tmp_path / "scripts").mkdir()
+    script = str(shutil.copy(rs.__file__, tmp_path / "scripts"))
+
+    def run() -> subprocess.CompletedProcess:
+        # -S leaves out the installed packages
+        command = [sys.executable, "-S", script, "scan", "--seconds", "1"]
+        return subprocess.run(command, capture_output=True, text=True, check=False)
+
+    assert run().stderr.endswith("Run ./scripts/install.sh once to get it.\n")
+    (tmp_path / ".venv" / "bin").mkdir(parents=True)
+    _tool(tmp_path / ".venv" / "bin", "python", 'echo "$@"')
+    assert run().stdout.split() == [script, "scan", "--seconds", "1"]
+
+
 def test_no_command_at_all_shows_what_there_is(capsys):
     with pytest.raises(SystemExit) as stopped:
         rs.main([])

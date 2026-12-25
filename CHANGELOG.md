@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   24.10 and 25.12 and RouterOS 7.25 in virtual machines, not on real hardware.
   Guide: `docs/router-setup.md`.
 
+- **`scripts/install.sh`** puts the Python packages the scripts use into `.venv`,
+  so that nothing else on the computer changes.
+
 - **`dhcp_hostnames`: recognise a device that is asleep.** The name a device
   gives when it asks for an address (schema P25). A docked Roomba answers no
   probe, but the router still has its lease under `Roomba-…`. Eight specs state
