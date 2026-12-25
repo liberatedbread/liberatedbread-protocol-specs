@@ -614,7 +614,7 @@ def test_airpods_are_not_a_motorcycle_light():
 
 
 def test_govee_thermometers_plugs_and_lights_are_kept_apart():
-    for name in ("GVH5075_2894", "GVH5177_1234", "Govee_H5074_1234", "Govee_H5179_1234"):
+    for name in ("GVH5075_BBCC", "GVH5177_1234", "Govee_H5074_1234", "Govee_H5179_1234"):
         assert matching(name) == {"govee-h5075-thermo"}, name
     assert matching("GVH5086ABCD") == {"govee-h5080-plug"}
     assert "govee-rgbic-light" in matching("GVH6199ABCD")
