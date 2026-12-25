@@ -220,6 +220,41 @@ a consumer reports it and does not pretend to have run it. `notes` sits
 beside an executable step. The step object is closed — an undeclared key
 is an error, because every key here changes what the step *is*.
 
+### `keep_alive` — what holds the link open
+
+Some BLE devices hang up on a client that goes quiet. Top-level `keep_alive`
+lists what to send, and when, for as long as the connection lasts:
+
+```yaml
+keep_alive:
+  - characteristic: "0000f151-0000-1000-8000-00805f9b34fb"
+    command: "link_keepalive"       # a key in that characteristic's `commands`
+    on_notify:                      # answer each of these ...
+      characteristic: "0000f154-0000-1000-8000-00805f9b34fb"
+      starts_with: [0x5A, 0x74, 0x65, 0x73, 0x74, 0x30, 0x32]
+  - characteristic: "00002022-0000-1000-8000-00805f9b34fb"
+    command: "heartbeat"
+    every_ms: 3000                  # ... or send on a timer
+  - characteristic: "02020074-1972-1925-3022-077119514e44"
+    value: [0x00, 0x00, 0x00, 0x00] # exact bytes, with no framing added
+    every_ms: 5000
+```
+
+An entry has `every_ms` or `on_notify`, never both. Sending starts after
+`initialization` and stops with the link. Skip an entry whose characteristic
+the device lacks: Acaia's two scale generations have one each. The command must
+need no user input and must not be `advanced`. Use `value` instead of `command`
+only when the keep-alive skips the framing the characteristic's commands use.
+
+`notes` says how sure we are. For JLX the drop was measured. For most others we
+know what the vendor app sends, not what happens without it.
+
+List only what every connection needs. A heartbeat that belongs to one open
+stream or screen (Joule's live feed, Exway's idle loop) stays in the command's
+description, where the condition can be explained. When a device drops idle
+links and nothing fixed can hold it, say so in `protocol_details.idle_disconnect`
+(SOMA V2, QuietCool, Wyze Lock Bolt).
+
 ### `identification` — what a scanner sees before connecting
 
 `device.discovery` says how to go looking. `device.identification` is the
