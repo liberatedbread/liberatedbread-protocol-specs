@@ -5,7 +5,8 @@
 
 The mobile app's spec-pack feature fetches a JSON manifest of shape
 
-    {"name": <string>, "version": <string>, "specs": [<relative-YAML-path>, ...]}
+    {"name": <string>, "version": <string>, "bundle": <relative-path>,
+     "specs": [<relative-YAML-path>, ...]}
 
 and, for each entry, resolves the path SAME-ORIGIN against the manifest URL
 (`manifestUri.resolve(specFile)`) and fetches the result as raw YAML. So the
@@ -14,6 +15,11 @@ served from raw.githubusercontent.com/<owner>/<repo>/<ref>/pack.json, the entry
 ``device-specs/devices/foo.yaml`` resolves to
 ``raw.githubusercontent.com/<owner>/<repo>/<ref>/device-specs/devices/foo.yaml``,
 the raw YAML for that device.
+
+``bundle`` is optional and only a shortcut: it points at the weekly one-file
+copy of the same specs (scripts/generate_bundle.py), published on the
+`spec-pack` branch. Clients that do not know the field, or find no recent
+bundle there, fetch the raw YAML listed in ``specs``.
 
 Only the device specs under ``device-specs/devices/`` are listed — those are the
 files the app renders as devices. Each is validated against schema.json (reusing
@@ -58,6 +64,9 @@ from validate_specs import (  # noqa: E402
 PACK_PATH = REPO_ROOT / "pack.json"
 DEVICES_DIR = DEVICE_SPECS_DIR / "devices"
 PACK_NAME = "Liberated Bread Device Specs"
+# Relative like the spec paths, so a fork's pack.json finds the fork's bundle:
+# <owner>/<repo>/main/pack.json -> <owner>/<repo>/spec-pack/bundle.json.
+BUNDLE_POINTER = "../spec-pack/bundle.json"
 
 
 def collect_spec_paths() -> tuple[list[str], int]:
@@ -104,7 +113,12 @@ def resolve_version(specs: list[str], override: str | None) -> str:
 
 
 def build_manifest(specs: list[str], version: str) -> dict:
-    return {"name": PACK_NAME, "version": version, "specs": specs}
+    return {
+        "name": PACK_NAME,
+        "version": version,
+        "bundle": BUNDLE_POINTER,
+        "specs": specs,
+    }
 
 
 def render(manifest: dict) -> str:

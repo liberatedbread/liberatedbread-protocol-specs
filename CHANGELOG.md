@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A weekly one-file spec bundle.** `.github/workflows/weekly-bundle.yml`
+  publishes every device spec as one compressed file on the `spec-pack` branch,
+  and `pack.json` points at it with a new optional `bundle` field, so the mobile
+  app can pull the catalogue in a few requests instead of one per device. The
+  raw YAML on main is unchanged and stays the source of truth.
+
 - **Lenz heated-wear battery packs (`lenz-heat-battery`).** Socks, gloves,
   vests and insoles powered by rcB 1200, 1400, 1800 and 2000 packs: a
   nine-field ASCII control record, a polled status string, the older

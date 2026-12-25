@@ -55,12 +55,12 @@ def test_pack_paths_resolve_same_origin():
 
 
 def test_manifest_has_the_shape_the_app_expects():
-    """{"name": str, "version": str, "specs": [str, ...]} — nothing else needed."""
+    """name, version and specs are required by the app; bundle is optional."""
     specs, _ = generate_pack.collect_spec_paths()
     version = generate_pack.resolve_version(specs, None)
     manifest = generate_pack.build_manifest(specs, version)
 
-    assert set(manifest) == {"name", "version", "specs"}
+    assert set(manifest) == {"name", "version", "bundle", "specs"}
     assert manifest["name"] == "Liberated Bread Device Specs"
     assert isinstance(manifest["version"], str) and manifest["version"]
     assert isinstance(manifest["specs"], list)

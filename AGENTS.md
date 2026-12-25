@@ -293,4 +293,9 @@ lived in. Citing an *open-source* project by file stays fine.
 Specs here are vendored into
 [liberatedbread-mobile](https://github.com/liberatedbread/liberatedbread-mobile)
 as a git subtree; the mobile app renders these YAML specs directly for both BLE
-and Wi-Fi/LAN devices. Keep specs implementable from the document alone.
+and Wi-Fi/LAN devices. The app can also pull specs at runtime from the raw YAML
+that `pack.json` lists. As a shortcut for that pull only,
+`.github/workflows/weekly-bundle.yml` publishes a compressed copy to the
+`spec-pack` branch every Monday; nothing on main is compressed, and nothing
+depends on the bundle existing. Run that workflow by hand to publish an urgent
+spec fix before the next Monday. Keep specs implementable from the document alone.
