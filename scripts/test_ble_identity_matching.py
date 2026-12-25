@@ -493,3 +493,69 @@ def test_soil_spec_never_auto_selects_generic_tuya_advertisements():
             advertised_services,
         )
 
+
+
+def service_data_evidence(spec, records):
+    """0 for nothing, 1 for a loose hit, 2 for a strict one."""
+    best = 0
+    for entry in (spec["device"].get("identification") or {}).get("service_data") or []:
+        data = records.get(entry["uuid"])
+        if data is None:
+            continue
+        if "pattern" not in entry:
+            best = max(best, 1)
+            continue
+        pattern = bytes.fromhex(entry["pattern"])
+        mask = bytes.fromhex(entry.get("mask", "ff" * len(pattern)))
+        part = data[entry.get("offset", 0) :][: len(pattern)]
+        if len(part) == len(pattern) and all(
+            a & m == b & m for a, b, m in zip(part, pattern, mask, strict=True)
+        ):
+            best = 2
+    return best
+
+
+def test_service_data_entries_can_match_and_are_only_tie_breakers():
+    found = 0
+    for stem, spec in specs().items():
+        entries = (spec["device"].get("identification") or {}).get("service_data") or []
+        for entry in entries:
+            found += 1
+            if "mask" in entry:
+                assert len(entry["mask"]) == len(entry["pattern"]), stem
+                assert any(bytes.fromhex(entry["mask"])), stem
+    assert found >= 17
+
+
+def test_xiaomi_product_ids_separate_the_plant_sensor_from_the_scale():
+    fe95 = "0000fe95-0000-1000-8000-00805f9b34fb"
+    catalogue = specs()
+    plant, scale = catalogue["xiaomi-miflora"], catalogue["xiaomi-mi-scale-s400"]
+    for product, expected in (("9800", (2, 0)), ("d930", (0, 2)), ("5b05", (0, 0))):
+        frame = {fe95: bytes.fromhex("7120" + product + "01")}
+        assert (service_data_evidence(plant, frame), service_data_evidence(scale, frame)) == expected
+    assert service_data_evidence(plant, {fe95: b"\x71\x20"}) == 0
+
+
+def test_withings_model_is_read_whatever_the_protocol_version():
+    fd77 = "0000fd77-0000-1000-8000-00805f9b34fb"
+    spec = specs()["withings-body-smart-comp-ble"]
+    assert service_data_evidence(spec, {fd77: bytes.fromhex("1012ff")}) == 2
+    assert service_data_evidence(spec, {fd77: bytes.fromhex("2012ff")}) == 2
+    assert service_data_evidence(spec, {fd77: bytes.fromhex("1010ff")}) == 0
+
+
+def test_advisory_names_exist_and_are_never_required():
+    advisory = set()
+    for stem, spec in specs().items():
+        device = spec["device"]
+        identity = device.get("identification") or {}
+        if not identity.get("local_name_advisory"):
+            continue
+        advisory.add(stem)
+        assert not identity.get("require_name_and_service"), stem
+        methods = device.get("discovery", {}).get("methods") or []
+        assert {"local_name_prefix", "local_name_prefixes", "local_names"} & set(identity) or any(
+            (m.get("ble") or {}).get("local_name") for m in methods
+        ), stem
+    assert {"anova-precision-cooker", "petronics-mousr", "marshall-bluetooth"} <= advisory

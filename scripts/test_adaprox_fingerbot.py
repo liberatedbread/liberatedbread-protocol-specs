@@ -244,7 +244,7 @@ def test_identify_only_gatt_scope_and_attended_actuation():
     advertisement = SPEC["protocol_details"]["tuya_ble_v3"]["advertisement"]
     assert advertisement["automatic_spec_selection"] is False
     assert advertisement["product_identity"] is False
-    assert advertisement["service_data_matching_supported"] is False
+    assert advertisement["service_data_identifies_product"] is False
     services = SPEC["services"]
     assert len(services) == 1
     service = services[0]

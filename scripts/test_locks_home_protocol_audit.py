@@ -300,7 +300,7 @@ def test_switchbot_discovery_and_model_specific_layouts():
         "cba20d00-224d-11e6-9fb8-0002a5d5c51b"
     ]
     assert all("service_data" not in method["ble"] for method in methods)
-    assert spec["protocol_details"]["discovery_limitations"]["service_data_matching"] is False
+    assert spec["protocol_details"]["discovery_limitations"]["service_data_matching"] == "tie_breaker"
 
     _, rx = _characteristic(spec, "cba20003-224d-11e6-9fb8-0002a5d5c51b")
     assert [field["name"] for field in rx["format"]] == ["status"]

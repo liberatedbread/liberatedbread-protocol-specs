@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Specs can say what breaks a tie between two matches** (P24). `service_data`
+  names a service-data UUID, with or without the bytes to expect: Xiaomi product
+  IDs, Withings models and Crownstone frames are strict; BTHome, SwitchBot,
+  Qingping and others are loose. `local_name_advisory` marks nine devices whose
+  owner can rename them, so a different name no longer counts against them.
+
 - **Specs can say what keeps a BLE link open.** Top-level `keep_alive` (P22)
   names a command to send on a timer, or in answer to a notification. The JLX
   laser meter, which hangs up after about 44 s if its keep-alives go unanswered,

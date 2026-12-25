@@ -1133,6 +1133,28 @@ SmartDawn units leave their UUID out, and a Dohm may send no name.
 **Compatibility.** Additive, but a client that ignores it keeps the old
 either/or behaviour, false matches included.
 
+### P24 — Breaking ties between matches { #p24 }
+
+**Status: landed (schema).** `identification.service_data` (10 specs) and
+`identification.local_name_advisory` (9 specs).
+
+**Problem.** Two specs can match one device equally well, and the evidence that
+would separate them had nowhere to go. Xiaomi products share the `fe95` UUID but
+send their product ID in its service data. And a name its owner can change was
+treated like a fixed one, so a renamed device looked like a mismatch.
+
+**As landed.** `service_data` lists a UUID, with a byte `pattern` (strict) or
+without one (loose). A strict hit outranks a loose one. For now it only orders
+specs that already match: it never adds one or rules one out.
+`local_name_advisory` says the owner can change the name: a match helps, and also
+breaks ties, while a different name counts for nothing.
+
+**Left out on purpose.** Patterns nobody has confirmed: SwitchBot's and
+Qingping's model bytes are loose entries, and Tuya's `a201`/`fd50` name only the
+platform. Letting service data find a device by itself is a later step.
+
+**Compatibility.** Additive. A client that ignores both ranks as it did before.
+
 ## Strategic / optional
 
 ### P7 — A normalized capability vocabulary { #p7 }
@@ -1246,6 +1268,7 @@ this page classifiable.
 | [P21](#p21) | Facts a consumer had to work out from prose | High | Low | **Landed (schema)** — needs the mobile consumer |
 | [P22](#p22) | Keeping a BLE link open | High | Low | **Landed (schema)** — needs the mobile consumer |
 | [P23](#p23) | A name and a service together | High | Low | **Landed (schema)** — needs the mobile consumer |
+| [P24](#p24) | Breaking ties between matches | Medium | Low | **Landed (schema)** — needs the mobile consumer |
 | [P7](#p7) | Normalized capability vocabulary | High | Medium | Needs a design pass |
 | [P8](#p8) | Rename `command_class` → `adapter_class` | Low | Low | Governance |
 | [P9](#p9) | SemVer the schema | Medium | Low | Governance — enables the rest |
