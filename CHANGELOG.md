@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Lenz heated-wear battery packs (`lenz-heat-battery`).** Socks, gloves,
+  vests and insoles powered by rcB 1200, 1400, 1800 and 2000 packs: a
+  nine-field ASCII control record, a polled status string, the older
+  three-field generation, and the manual's pairing-mode sequence. From static
+  analysis; nobody here has driven a pack. Gerbing and HOTWIRED also gain a
+  docs page each.
+
 - **Two guides for radio owners: custom firmware, and MARS/CAP mods.**
   `docs/custom-firmware.md` lists firmware people can load themselves, radios
   first and then the rest of the house, with the exact hardware each build is
@@ -71,6 +78,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   mark or the other.
 
 ### Fixed
+
+- **Gerbing Thermogauge no longer claims a Snooz.** The spec matched on service
+  UUIDs that were never seen in a Gerbing advertisement, one of which the Snooz
+  sound machine does advertise. It now matches by name only. It also gains a
+  safety advisory, one-tap Off commands beside advanced set-heat commands, and
+  the setpoint reading of the heat byte.
+- **HOTWIRED heated gear covers two more modules.** `BT-1100` and `BT-1212` come
+  from the maker's own ADDHEAT app, which drives them with the same frames.
 
 - **Aranet4: the current readings state their scale and unit.** Two fields of
   f0cd3001 had their scale only in their names, `temperature_c_x20` and
