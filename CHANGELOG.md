@@ -8,6 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`router_setup.py`: decide what each device on your network can reach.** It
+  finds your devices from the router's lease list and the specs' own discovery
+  methods, then asks about each one: block its internet access, block only its
+  updates, filter its ads, give it another DNS server, only fix its address, or
+  leave it alone. It writes the static leases, firewall rules and DNS settings
+  for OpenWrt and MikroTik, applies them over SSH after a yes, and takes them out
+  again with `undo`. For a Pi-hole or another dnsmasq box it writes a file to
+  install by hand. Rules go by MAC address, so they cover IPv6. Tested on
+  OpenWrt 22.03, 24.10 and 25.12 and RouterOS 7.25 in virtual machines, not on
+  real hardware. Guide: `docs/router-setup.md`.
+
+- **`dhcp_hostnames`: recognise a device that is asleep.** The name a device
+  gives when it asks for an address (schema P25). A docked Roomba answers no
+  probe, but the router still has its lease under `Roomba-…`. Eight specs state
+  it: irobot-roomba, magic-home-zengge-wifi, rachio-controller, reolink-camera,
+  roborock-local, twinkly-lights, wiz-wifi-light and yeelight-wifi.
+
+- **An `ads` blocklist profile.** The published lists gain one for the
+  `advertising` and `telemetry` names a device's firmware contacts. Only LG's
+  webOS spec records any so far, so only its list and the combined one exist.
+
 - **Radtel RT-950 Pro** (`radtel-rt-950-pro`): reading channels and settings over the
   programming cable. Writing is left out, because it can reach calibration data on
   older units.

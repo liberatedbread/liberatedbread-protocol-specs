@@ -82,6 +82,11 @@ surface. They fall into two groups, both tracked for removal:
   families whose protocol we are still mapping. Each one holds knowledge that
   belongs in its spec ([#17](https://github.com/liberatedbread/liberatedbread-protocol-specs/issues/17)).
 
+`router_setup.py` is neither: it reads the specs, but it talks to your router, not
+to a device. It finds what is on your network and sets up OpenWrt or MikroTik to
+block a device's internet access or updates, filter a TV's ads, or give a device
+its own DNS server. See [Router Setup](docs/router-setup.md).
+
 Start with [Reading a Device Spec](docs/api/spec-format.md),
 [Initial Device Setup](docs/protocols/device-setup.md) and
 [Wemo setup, reset and rebinding](docs/devices/wemo-setup.md).

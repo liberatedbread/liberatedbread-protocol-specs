@@ -277,14 +277,18 @@ What you lose by blocking it: remote (off-LAN) control from the vendor app,
 cloud-side scheduling, map sync on the mapping models, and OTA updates. What
 keeps working: everything in this document.
 
-The hosts to block are in the spec's `cloud.hosts`, marked `reported` rather
-than `confirmed` — this project has not captured a robot's DNS traffic, so log
-the robot's own lookups at your router for a day before trusting any blocklist.
-A step-by-step guide for UniFi, MikroTik and the other common home platforms is
-at [liberatedbread.com/firewall/](https://liberatedbread.com/firewall/).
+Block the robot itself, not a list of names. The hosts in the spec's
+`cloud.hosts` belong to the account route to the password, so blocking them
+breaks that route and leaves the robot online. Nobody has published the name the
+robot connects to.
 
-**Order matters**: extract the credentials *first*. The account route stops
-working the moment the robot or the phone is cut off.
+[Router Setup](../router-setup.md) finds the robot and writes the rule for
+OpenWrt and MikroTik. For UniFi and the other common home platforms there are
+steps at [liberatedbread.com/firewall/](https://liberatedbread.com/firewall/).
+
+**Order matters**: get the password *first*. The account route stops working the
+moment the robot or the phone is cut off. Reading it off the robot itself, with
+the HOME button, is local and still works afterwards.
 
 ## Setup and reset
 
