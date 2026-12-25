@@ -176,3 +176,16 @@ def test_nothing_is_offered_as_a_plain_write():
         for characteristic in service["characteristics"]:
             assert "commands" not in characteristic
     assert SPEC["device"]["integration"] == "identify_only"
+
+
+def test_schedule_example_unpacks_to_the_values_it_states():
+    schedules = SPEC["protocol_details"]["schedules"]
+    example = schedules["entry_bits"]["example"]
+    message = bytes.fromhex(example["access_message"])
+    opcodes = {entry["name"]: entry["opcode"] for entry in schedules["messages"]}
+    assert message[:1].hex() == opcodes["Set schedule"] and len(message) == 11
+    packed, found = int.from_bytes(message[1:], "little"), {}
+    for field in schedules["entry_bits"]["fields"]:
+        found[field["name"]] = packed & ((1 << field["bits"]) - 1)
+        packed >>= field["bits"]
+    assert packed == 0 and found == example["values"]

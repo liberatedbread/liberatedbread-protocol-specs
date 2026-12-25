@@ -83,6 +83,17 @@ the full, pure colour and 65535 is white.
 One connected light passes messages to the others, so a single connection can
 control the whole mesh.
 
+## Groups, scenes and schedules
+
+- **Groups:** add a group address (`C000` to `FEFF`) to each light model with `80 1B`,
+  then send light commands to that address.
+- **Scenes:** `82 46` saves how a light looks now under a number, and `82 42` recalls it.
+- **Schedules:** `60` stores a time, the weekdays and an action in one of 16 slots. A light
+  only runs them if it knows the time, which `5C` sets.
+
+Not every light has the scene, schedule and time models, so check its model list first.
+The spec has the full layouts and a worked schedule.
+
 ## How far this is checked
 
 The encryption reproduces the sample messages printed in the standard byte for
