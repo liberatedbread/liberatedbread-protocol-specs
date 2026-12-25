@@ -179,10 +179,11 @@
   "local_access": {
     "covers": [
       "On and off, brightness, colour temperature and colour, on lights that list those models",
-      "Every light on the mesh through one connected light"
+      "Every light on the mesh through one connected light",
+      "Groups, and scenes and schedules on lights that list those models"
     ],
     "not_covered": [
-      "Groups, scenes, timers, key changes and firmware updates",
+      "Key changes and firmware updates",
       "Makers' own messages, such as effects",
       "The stronger setup scheme added in Mesh 1.1"
     ],
@@ -221,6 +222,18 @@
           "opcode": "8049",
           "parameters": "none",
           "reply": "804a"
+        },
+        {
+          "name": "Group add",
+          "opcode": "801b",
+          "parameters": "element address[2], group address[2], model ID[2]",
+          "reply": "801f: status[1], then the same fields"
+        },
+        {
+          "name": "Group remove",
+          "opcode": "801c",
+          "parameters": "same as group add",
+          "reply": "801f: status[1], then the same fields"
         }
       ],
       "notes": "Sent under the light's device key, to its first address, after setup.",
@@ -231,6 +244,10 @@
       "lower_transport": "Up to 15 bytes: one header byte (0x40 | application key ID, or 0x00 for a device key) then the encrypted message. Longer ones split into 12-byte parts: header byte with 0x80 set, then 3 bytes holding the low 13 bits of the first part's sequence (<< 10), part number (<< 5) and last part number. Each part takes the next sequence number, and the light replies with an acknowledgement listing the parts it has; resend any that are missing.\n",
       "network": "Byte 0 = (IV index & 1) << 7 | NID. Header = hop limit[1], sequence[3], source[2]. Encrypt destination[2] || transport PDU with AES-CCM under the encryption key, 4-byte check value (8 for control messages, whose hop-limit byte has 0x80 set). Nonce: 00, header[6], 00 00, IV index[4]. Then XOR the header with the first 6 bytes of AES-ECB(privacy key, five zero bytes || IV index || first 7 encrypted bytes).\n",
       "upper_transport": "AES-CCM over the access message, 4-byte check value. Nonce: type[1] (01 application key, 02 device key), 00, sequence[3], source[2], destination[2], IV index[4]. Light messages use the application key; configuration messages use the light's device key.\n"
+    },
+    "groups": {
+      "addresses": "c000 to feff. ffff is every light.",
+      "notes": "Add the group address to each light model you want it to control: on/off, brightness, colour temperature and colour are separate models. Then send a light message to the group address as if it were one light. Use the unacknowledged form, or every light replies.\n"
     },
     "key_derivation": {
       "application_key_id": "Low 6 bits of AES-CMAC(AES-CMAC(s1(\"smk4\"), application key), \"id6\" || 01).",
@@ -382,6 +399,140 @@
         "1": "mesh beacon",
         "2": "proxy configuration",
         "3": "provisioning PDU"
+      }
+    },
+    "scenes": {
+      "messages": [
+        {
+          "name": "Save",
+          "opcode": "8246",
+          "parameters": "scene[2]",
+          "reply": "8245: status[1], current scene[2], saved scenes[2 each]",
+          "unacknowledged": "8247"
+        },
+        {
+          "name": "Recall",
+          "opcode": "8242",
+          "parameters": "scene[2], count[1]",
+          "reply": "5e: status[1], current scene[2]",
+          "unacknowledged": "8243"
+        },
+        {
+          "name": "Delete",
+          "opcode": "829e",
+          "parameters": "scene[2]",
+          "reply": "8245: same as save",
+          "unacknowledged": "829f"
+        }
+      ],
+      "models": {
+        "server": "1203",
+        "setup": "1204"
+      },
+      "notes": "A scene is a number from 1 to 65535. Save stores how each light looks now. Recall may add a fade."
+    },
+    "schedules": {
+      "clear": "Write the slot again with action 15.",
+      "entry_bits": {
+        "example": {
+          "access_message": "6040fe7f703ce013000000",
+          "meaning": "Slot 0: on at 07:30, Monday to Friday. Worked out from the rules, not captured.",
+          "values": {
+            "action": 1,
+            "day": 0,
+            "fade": 0,
+            "hour": 7,
+            "minute": 30,
+            "months": 4095,
+            "scene": 0,
+            "second": 0,
+            "slot": 0,
+            "weekdays": 31,
+            "year": 100
+          }
+        },
+        "fields": [
+          {
+            "bits": 4,
+            "name": "slot"
+          },
+          {
+            "bits": 7,
+            "name": "year",
+            "notes": "Last two digits. 100 is every year."
+          },
+          {
+            "bits": 12,
+            "name": "months",
+            "notes": "Bit 0 is January."
+          },
+          {
+            "bits": 5,
+            "name": "day",
+            "notes": "0 is every day."
+          },
+          {
+            "bits": 5,
+            "name": "hour",
+            "notes": "24 is every hour."
+          },
+          {
+            "bits": 6,
+            "name": "minute",
+            "notes": "60 is every minute."
+          },
+          {
+            "bits": 6,
+            "name": "second",
+            "notes": "60 is every second."
+          },
+          {
+            "bits": 7,
+            "name": "weekdays",
+            "notes": "Bit 0 is Monday."
+          },
+          {
+            "bits": 4,
+            "name": "action",
+            "notes": "0 off, 1 on, 2 recall a scene, 15 nothing."
+          },
+          {
+            "bits": 8,
+            "name": "fade"
+          },
+          {
+            "bits": 16,
+            "name": "scene"
+          }
+        ],
+        "order": "Packed from the lowest bit up, low byte first."
+      },
+      "messages": [
+        {
+          "name": "Set time",
+          "opcode": "5c",
+          "parameters": "seconds[5], fraction[1], uncertainty[1], authority and leap seconds[2], zone[1]",
+          "reply": "5d: same fields"
+        },
+        {
+          "name": "Set schedule",
+          "opcode": "60",
+          "parameters": "entry[10]",
+          "reply": "5f: entry[10]",
+          "unacknowledged": "61"
+        }
+      ],
+      "models": {
+        "scheduler": "1206",
+        "scheduler_setup": "1207",
+        "time": "1200",
+        "time_setup": "1201"
+      },
+      "needs": "A light runs schedules only if it knows the time. If it has no time model, its schedules may never run. Set the time after setup and after any power cut.\n",
+      "time_fields": {
+        "authority_and_leap_seconds": "Bit 0 is 1 for a trusted clock. The other 15 bits are leap seconds + 255.",
+        "seconds": "Since 2000-01-01 00:00:00 TAI. That is UTC plus the leap seconds, 37 as of 2017.",
+        "zone": "64 + the offset from UTC in quarter hours. Send it again when the clocks change."
       }
     },
     "standard_samples": {
