@@ -8,6 +8,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Keiser M Series bikes and ellipticals** (`keiser-m-series`): cadence, power, heart
+  rate, distance and gear from the bike's Bluetooth broadcast. From Keiser's own
+  documentation; not tried on a bike.
+
+- **PetSafe SMART DOG Trainer** (`petsafe-smart-dog-trainer`): tone, vibration, static
+  levels, PIN setup and reset, and battery. Read from the vendor app, not tried on a
+  collar.
+
+- **Neurio W1-HEM setup without the withdrawn app** (`neurio-w1-hem`): the sensor's
+  setup address, its Wi-Fi scan and join requests, and the wiring settings. Not tried on
+  a sensor.
+
+- **Instant Pot Smart Bluetooth** (`instant-pot-smart-bluetooth`): slow cook, delayed
+  start, clock and timer settings, lifetime totals, history requests and fault codes.
+
+- **Flowtoys** (`flowtoys-props`): pattern, colour, wake and power-off packets for the
+  bridge Flowtoys sells, and the commands of community bridge firmware 2.0.0.
+
 - **RaceChrono DIY GPS and CAN devices** (`racechrono-ble-diy`): home-built boxes that
   follow RaceChrono's public Bluetooth API. Covers position, speed, altitude, raw CAN
   messages and the CAN filter. Not tried on hardware.
@@ -176,6 +194,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   policy is in `docs/CLEANROOM_RULES.md`.
 
 ### Fixed
+
+- **Instant Pot state was read from the wrong byte** (`instant-pot-smart-bluetooth`). A
+  cooker that was off showed as keeping warm. The state now comes from byte 5, and byte 4
+  is shown as the program.
+
+- **Flowtoys production bridge had its two main characteristics swapped**
+  (`flowtoys-props`): `49550002` sends notifications and `49550003` takes commands. The
+  spec also no longer calls UDP 8888 an OSC port.
 
 - **A Govee H5075 is no longer taken for an Apple device.** Its second advertisement is
   an iBeacon, which carries Apple's company ID whoever makes it. The spec now matches
