@@ -1499,10 +1499,23 @@ paths resolve *inside that child's object*, `label_path` names it for the
 human, and the id fills the `instance:` placeholder of every command the
 entity binds. `device-specs/devices/hue-bridge.yaml` is the worked example.
 
-#### Bodies and replies that are not JSON objects
+#### What a body is, and replies that are not JSON objects
 
-Four keys cover the sockets that do not speak JSON objects both ways:
+- **`body_encoding: "json"`** on a command says `body` is one JSON document and
+  that it is all that is sent: one UDP datagram, or one MQTT payload. A spec
+  whose commands say so needs no `protocol_handler`. Sengled and WiZ bulbs work
+  this way:
 
+  ```yaml
+  set_brightness:
+    transport: "udp"
+    body: '{"func":"set_device_brightness","param":{"brightness":{level}}}'
+    body_encoding: "json"
+  ```
+
+  A `{name}` inside quotes becomes escaped text; outside them it becomes a JSON
+  value. Leave the key off if something wraps the document, as Gree's AES and
+  Kasa's cipher do.
 - **`body_encoding: "hex"`** on a command says `body` is bytes written in hex,
   `"71 23 0F A3"` being four of them. Without it a body is text, and the
   letters are what goes out. A `{name}` between the spaces is that parameter's

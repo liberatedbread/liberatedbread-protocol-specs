@@ -108,6 +108,30 @@ def test_a_body_written_in_hex_says_so():
             assert looks_hex == declared, f"{name} {command_name}: body {command.get('body')!r}"
 
 
+PLACEHOLDER = re.compile(r"\{[A-Za-z_]\w*\}")
+
+
+def test_a_json_body_is_a_document_that_nothing_wraps():
+    declared = set()
+    for name, spec in CATALOGUE.items():
+        for command_name, command in (spec.get("commands") or {}).items():
+            if command.get("body_encoding") != "json":
+                continue
+            declared.add(name)
+            assert "protocol_handler" not in spec, name
+            assert "encryption" not in spec, name
+            blanks = {b[1:-1] for b in PLACEHOLDER.findall(command["body"])}
+            assert blanks == set(command.get("parameters") or {}), f"{name} {command_name}"
+            assert isinstance(json.loads(PLACEHOLDER.sub("0", command["body"])), dict | list)
+    assert declared == {"sengled-wifi-bulb", "wiz-wifi-light"}
+
+
+def test_every_sengled_and_wiz_command_says_its_body_is_json():
+    for name in ("sengled-wifi-bulb", "wiz-wifi-light"):
+        for command_name, command in CATALOGUE[name]["commands"].items():
+            assert command["body_encoding"] == "json", f"{name} {command_name}"
+
+
 def test_magic_home_bodies_carry_their_own_checksum():
     commands = CATALOGUE["magic-home-zengge-wifi"]["commands"]
     for name in ("turn_on", "turn_off", "query_state"):
