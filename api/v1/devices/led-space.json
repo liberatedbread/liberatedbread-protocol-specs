@@ -7,20 +7,32 @@
     ],
     "discovery": {
       "identity": {
-        "display": "name",
-        "notes": "id_dev and name come from the dev_info reply, not from anything on the air.\n",
+        "display": "id_dev",
+        "notes": "id_dev comes from the dev_info reply, not from anything on the air. The reply has no name in it, so the id is also what there is to show, with the model beside it.\n",
         "stable_keys": [
           "id_dev"
         ]
       },
       "methods": [
         {
-          "notes": "After joining the panel's \"YS…\" AP the app broadcasts the TLV-serialised {\"cmd\":{\"get\":\"dev_info\"}} frame (0xAA55 framing, see protocol_details) to 255.255.255.255:9090 and binds to the sender of the first reply, expected to be the AP gateway 192.168.4.1. The probe bytes depend on the frame's sequence number and checksum, so they are given as a builder rather than a fixed probe_hex. App-derived, not replayed against hardware.\n",
+          "notes": "After joining the panel's \"YS…\" AP the app broadcasts the TLV-serialised {\"cmd\":{\"get\":\"dev_info\"}} frame (0xAA55 framing, see protocol_details) to 255.255.255.255:9090 and binds to the sender of the first reply, expected to be the AP gateway 192.168.4.1. The bytes above are that frame at sequence 1, the first a client sends; a later sequence number changes the checksum with it. The `popled:` sources name fields of the binary dev_info answer (protocol_details.popled_wifi_protocol.dev_info_reply). App-derived, not replayed against hardware.\n",
           "type": "udp_broadcast",
           "udp_broadcast": {
             "broadcast_address": "255.255.255.255",
+            "identity_mapping": {
+              "display": {
+                "source": "popled:id_dev"
+              },
+              "stable_keys": [
+                {
+                  "key": "id_dev",
+                  "source": "popled:id_dev"
+                }
+              ]
+            },
             "passive_ok": false,
             "port": 9090,
+            "probe_hex": "0e00aa55ffff08000100c1030a00d403",
             "response_format": "binary"
           }
         }
@@ -29,6 +41,9 @@
     },
     "identification": {
       "default_port": 9090,
+      "lan_protocols": [
+        "popled_json"
+      ],
       "notes": "Wi-Fi identification is the panel's own AP, SSID starting \"YS\", and the UDP 9090 dev_info probe below. The BLE variant of the same board is indistinguishable on the air from the other LOY SPACE / popled.cn panels and resolves to autobaba-led-backpack.\n",
       "ssid_prefix": "YS"
     },
@@ -149,7 +164,9 @@
   "entities": [
     {
       "commands": {
-        "set_brightness": "set_brightness"
+        "set_brightness": "set_brightness",
+        "turn_off": "turn_off",
+        "turn_on": "turn_on"
       },
       "features": [
         "brightness"
@@ -213,6 +230,12 @@
           "description": "Device show flag, get and set. JSON: {\"cmd\":{\"get\":\"show_dev\"}} / {\"cmd\":{\"show_dev\":N},\"ids_dev\":\"<id_dev>\",\"sno\":N}"
         }
       },
+      "dev_info_reply": {
+        "basis": "Measured over BLE on an AUTOBABA backpack, the same board family and frame (see that spec's panel_discovery block). No Wi-Fi panel's answer has been captured.\n",
+        "tlv": "0a",
+        "value": "One comma-separated ASCII record. Field 0 is id_dev, field 1 the model, field 2 the firmware version; later fields vary.",
+        "verification": "reported"
+      },
       "program_upload": {
         "description": "Programs are built as a pkts_program JSON object — property_pro (width, height, gray, type_color, type_pro, play_loop), list_region with info_pos geometry, and list_item entries of type_item \"text_pic\" (text, color, size, font, alignment) or \"graphic\" (zip_bmp payload). App templates use id_pro 11-19; the platform supports 60 sparse program slots. In this app pgm_play carries the full ids_pro array (whole playlist); the sibling uni-app binding (autobaba-led-backpack.yaml) sends pgm_play with a single \"index\", and hardware-verified RE shows wire program-select is a single zero-based slot index — see the play_program command notes. zip_bmp is a zlib-compressed 24-bit BMP rendered app-side.\n"
       },
@@ -225,7 +248,7 @@
       "transport": {
         "udp": {
           "discovery": "TLV-serialized {\"cmd\":{\"get\":\"dev_info\"}} broadcast to 255.255.255.255:9090. The app learns the device address from the reply sender (as the app does) rather than hardcoding 192.168.4.1.\n",
-          "framing": "Each datagram chunk carries an outer u16-LE length prefix followed by that many bytes of 0xAA55-framed TLV payload (the app's packet builder). Large sends are split into 180-byte chunks (120 on the app's other send path) at ~5 ms intervals. Replies decode through the same TLV layer to JSON.\n",
+          "framing": "Each datagram chunk carries an outer u16-LE length prefix followed by that many bytes of 0xAA55-framed TLV payload (the app's packet builder). Large sends are split into 180-byte chunks (120 on the app's other send path) at ~5 ms intervals. Whether the 180 includes the 2-byte prefix, and whether each later piece of a split frame carries a prefix of its own, is not known. Replies decode through the same TLV layer to JSON.\n",
           "port": 9090,
           "receive_buffer": 1024,
           "retry": "Vendor app: up to 10 resends at 8 s intervals until an ACK-shaped reply (matching sno) arrives; error replies are {\"cmd\":\"err\"} / {\"cmd\":\"failed\"}."
@@ -236,7 +259,10 @@
   "protocol_handler": "popled_json",
   "remaining_unknowns": [
     "A scan-time signal that tells a YSP-001 panel in Bluetooth mode from the AUTOBABA backpack or the NYAN bag: all three apps filter on the same [\"YS\", \"TL\"] name prefixes and service 0xFFF0. autobaba-led-backpack claims the BLE signals as the family fallback; this spec claims only the Wi-Fi path.\n",
-    "The exact bytes of the UDP dev_info probe and the reply sender address (192.168.4.1 expected) -- taken from the app's UDP/TLV code path, not captured.\n"
+    "Whether a datagram really carries the u16 length in front. The BLE side of the same app was read the same way, and the one panel measured over BLE (AUTOBABA) takes frames without it.\n",
+    "Whether a Wi-Fi panel accepts the raw GIF upload the AUTOBABA takes. The program structure this app sends instead is known only as JSON, not as TLV bytes, so it cannot be built from this spec.\n",
+    "What the 180 of a 180-byte datagram chunk counts (framing above).\n",
+    "The UDP dev_info probe on the wire and the reply sender address (192.168.4.1 expected) -- taken from the app's UDP/TLV code path, not captured.\n"
   ],
   "services": [
     {
@@ -252,36 +278,50 @@
         {
           "commands": {
             "delete_all_programs": {
+              "advanced": true,
+              "advanced_reason": "Deletes every program stored on the panel. Nothing brings them back; upload them again from the original files.",
               "description": "Delete all programs. JSON: {\"cmd\":{\"delete\":{\"del_all\":1}},\"ids_dev\":\"<id_dev>\",\"sno\":N}",
-              "encoding": "json",
-              "payload": {
-                "key": "cmd.delete.del_all",
-                "value_type": "int"
-              }
+              "value": [
+                193,
+                2,
+                8,
+                2,
+                0,
+                255
+              ]
             },
             "get_brightness": {
               "description": "Query brightness. JSON: {\"cmd\":{\"get\":\"light\"},\"ids_dev\":\"<id_dev>\",\"sno\":N}",
-              "encoding": "json",
-              "payload": {
-                "key": "cmd.get",
-                "value_type": "string"
-              }
+              "value": [
+                193,
+                3,
+                6,
+                0
+              ]
             },
             "get_device_info": {
               "description": "Query device info. JSON: {\"cmd\":{\"get\":\"dev_info\"}} (no ids_dev on the bare discovery probe)",
-              "encoding": "json",
-              "payload": {
-                "key": "cmd.get",
-                "value_type": "string"
-              }
+              "value": [
+                193,
+                3,
+                10,
+                0,
+                27,
+                0,
+                4,
+                0,
+                6,
+                0
+              ]
             },
             "get_power_state": {
               "description": "Query power state. JSON: {\"cmd\":{\"get\":\"power\"},\"ids_dev\":\"<id_dev>\",\"sno\":N}",
-              "encoding": "json",
-              "payload": {
-                "key": "cmd.get",
-                "value_type": "string"
-              }
+              "value": [
+                193,
+                3,
+                4,
+                0
+              ]
             },
             "play_program": {
               "description": "Play programs. This com.yj.led (LED space) binding sends the whole playlist: {\"cmd\":{\"pgm_play\":{\"model\":0,\"ids_pro\":[1..60]}}, \"ids_dev\":\"<id_dev>\",\"sno\":N}, where ids_pro is the full 60-slot program-id array (the app's pgm_play template). The sibling uni-app binding documented in autobaba-led-backpack.yaml instead sends a single-slot form, {\"cmd\":{\"pgm_play\":{\"model\":0, \"index\":N}},...}; both are real JSON shapes for the same LOY SPACE pgm_play opcode across app versions. On the wire, hardware-verified RE (samrodrigues/loy-space-protocol) shows program selection is a single zero-based slot index, so a client that only needs to show one program can use the single-slot form. To play a single stored program this app also uses the dispatch command (dispatch_program above), not pgm_play.\n",
@@ -292,20 +332,49 @@
               }
             },
             "power_toggle": {
-              "description": "Toggle screen power. JSON: {\"cmd\":{\"power\":{\"type\":0}},\"ids_dev\":\"<id_dev>\",\"sno\":N} (this app also emits {\"type\":1}).",
-              "encoding": "json",
-              "payload": {
-                "key": "cmd.power.type",
-                "value_type": "int"
-              }
+              "description": "Set screen power to the state given; not a toggle. turn_on and turn_off are this with the state filled in.",
+              "parameters": {
+                "state": {
+                  "default": 1,
+                  "labels": [
+                    "off",
+                    "on"
+                  ],
+                  "max": 1,
+                  "min": 0,
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                193,
+                2,
+                4,
+                2,
+                0,
+                "{state}"
+              ],
+              "verification": "reported"
             },
             "set_brightness": {
+              "command_id": 6,
               "description": "Set brightness 1-15. JSON: {\"cmd\":{\"light\":{\"type\":0,\"value_fix\":N}},\"ids_dev\":\"<id_dev>\",\"sno\":N}. The shared app maps zero to 15; this BLE variant is source-derived and not independently capture-verified.",
-              "encoding": "json",
-              "payload": {
-                "key": "cmd.light.value_fix",
-                "value_type": "int"
+              "parameters": {
+                "brightness": {
+                  "default": 15,
+                  "description": "Level 1-15. The app sends 15 in place of 0; 0 itself was never tried.",
+                  "max": 15,
+                  "min": 1,
+                  "type": "uint8"
+                }
               },
+              "template": [
+                193,
+                2,
+                6,
+                2,
+                0,
+                "{brightness}"
+              ],
               "verification": "reported"
             },
             "set_rotation": {
@@ -315,11 +384,36 @@
                 "key": "cmd.rotate",
                 "value_type": "int"
               }
+            },
+            "turn_off": {
+              "description": "Screen off. JSON: {\"cmd\":{\"power\":{\"type\":0}},\"ids_dev\":\"<id_dev>\",\"sno\":N}",
+              "value": [
+                193,
+                2,
+                4,
+                2,
+                0,
+                0
+              ],
+              "verification": "reported"
+            },
+            "turn_on": {
+              "description": "Screen on. JSON: {\"cmd\":{\"power\":{\"type\":1}},\"ids_dev\":\"<id_dev>\",\"sno\":N}",
+              "value": [
+                193,
+                2,
+                4,
+                2,
+                0,
+                1
+              ],
+              "verification": "reported"
             }
           },
           "framing": {
             "length_prefix": true,
-            "max_chunk_size": 180
+            "max_chunk_size": 180,
+            "scheme": "popled_frame"
           },
           "name": "Write",
           "notes": "Ordinary BLE commands use an outer u16-LE length prefix before the inner AA55 frame; this is not proven to be optional on this variant. The public LOY client's captured power-on is 10 00 aa 55 ff ff 0a 00 03 00 c1 02 04 02 00 01 d4 03, where the outer value 0x0010 counts the following 16 bytes. AUTOBABA is the separately capture-proven unprefixed exception, not a family-wide rule. The UDP datagram prefix remains declared above. Notifications carry no outer prefix.\n",

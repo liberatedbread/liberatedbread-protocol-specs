@@ -146,24 +146,32 @@
   },
   "entities": [
     {
+      "commands": {
+        "set_brightness": "set_brightness"
+      },
       "features": [
         "brightness"
       ],
       "name": "LED Panel",
-      "notes": "Brightness is a type-14 FF22 data record; no generic state decoder or verified brightness write is declared.",
+      "notes": "Brightness is a type-14 FF22 data record, taken from the public clients and not tried on the captured panel. No generic state decoder is declared; display_info carries the level.",
       "platform": "light",
       "state_characteristic": "0000ff21-0000-1000-8000-00805f9b34fb"
     },
     {
+      "commands": {
+        "select_option": "set_screen_mode"
+      },
       "name": "Screen Mode",
       "notes": "Screen mode is a three-byte type-15 FF22 record (value plus two padding bytes); writes remain unverified.",
       "platform": "select",
       "state_characteristic": "0000ff21-0000-1000-8000-00805f9b34fb",
       "state_mapping": {
-        "0": "normal",
-        "1": "upside_down",
-        "2": "mirror",
-        "3": "mirror_upside_down"
+        "options": {
+          "0": "normal",
+          "1": "upside_down",
+          "2": "mirror",
+          "3": "mirror_upside_down"
+        }
       }
     }
   ],
@@ -774,8 +782,14 @@
       },
       "version_query_hex": "04 10 00 00",
       "version_response_hex": "0f 11 00 00 00 00 18 00 01 00 a0 02 21 01 8a"
+    },
+    "transfer_length": {
+      "basis": "python-spotled and esp32-spotled agree. The captured 13902-byte transfer fits: 13887 bytes of content and a 15-byte header.",
+      "rule": "The u32 length in sending_data_start and sending_data_finish counts the whole payload, its 15-byte header included, and a ContinueSending offset counts from the first byte of that header.\n",
+      "verification": "reported"
     }
   },
+  "protocol_handler": "spotled",
   "remaining_unknowns": [
     "Earlier custom-client three/eight-frame RGB uploads failed although the official three-frame path succeeds. Identify the byte-level difference before blaming a panel resource limit; the advertised 20-frame field is still not a proven guarantee.",
     "Other geometries, monochrome/RGB332/RGB565 modes, arbitrary animations, device-rendered text, brightness/screen-mode writes, factory reset and OTA remain unverified by a live client.",
@@ -921,8 +935,52 @@
           "uuid": "0000ff21-0000-1000-8000-00805f9b34fb"
         },
         {
+          "commands": {
+            "set_brightness": {
+              "command_id": 14,
+              "description": "Panel brightness in percent, a type-14 record.",
+              "parameters": {
+                "brightness": {
+                  "max": 100,
+                  "min": 0,
+                  "type": "uint8",
+                  "unit": "%"
+                }
+              },
+              "template": [
+                "{brightness}"
+              ],
+              "verification": "reported"
+            },
+            "set_screen_mode": {
+              "command_id": 15,
+              "description": "Orientation of the picture, a type-15 record: the mode and two zero bytes.",
+              "parameters": {
+                "mode": {
+                  "labels": [
+                    "normal",
+                    "upside_down",
+                    "mirror",
+                    "mirror_upside_down"
+                  ],
+                  "max": 3,
+                  "min": 0,
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                "{mode}",
+                0,
+                0
+              ],
+              "verification": "reported"
+            }
+          },
+          "framing": {
+            "scheme": "spotled_record"
+          },
           "name": "Data",
-          "notes": "Bulk legacy data channel. The 15-byte payload header and each typed record carry their own length/checksum; individual ATT writes do not. Slice the serialized stream into writes no larger than MTU-3. The captured official app chose 182-byte writes at negotiated MTU 512. ContinueSending offset resume is mandatory after a receive-window pause. Brightness and screen mode are data records, not FF21 commands.\n",
+          "notes": "Bulk legacy data channel. The 15-byte payload header and each typed record carry their own length/checksum; individual ATT writes do not. Slice the serialized stream into writes no larger than MTU-3. The captured official app chose 182-byte writes at negotiated MTU 512. ContinueSending offset resume is mandatory after a receive-window pause. Brightness and screen mode are data records, not FF21 commands.\nEach template below is the record's CONTENT and `command_id` its record type. The consumer adds the record envelope (protocol_details.animation_upload.container), then the payload header, and moves the result with sending_data_start and sending_data_finish on FF21.\n",
           "properties": [
             "write_without_response"
           ],

@@ -2,12 +2,120 @@
   "commands": {
     "query_state": {
       "body": "81 8A 8B 96",
+      "body_encoding": "hex",
       "description": "Query power/colour state. Frame: 81 8A 8B <checksum>. Reply begins 0x81 (modern) or 0x66 (original).",
+      "response": {
+        "format": [
+          {
+            "length": 1,
+            "name": "header",
+            "notes": "Always 0x81.",
+            "offset": 0,
+            "role": "framing",
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "model_number",
+            "offset": 1,
+            "role": "identity",
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "mask": 1,
+            "name": "is_on",
+            "notes": "Whole byte: 0x23 on, 0x24 off.",
+            "offset": 2,
+            "type": "uint8",
+            "values": {
+              "0": "off",
+              "1": "on"
+            }
+          },
+          {
+            "length": 1,
+            "name": "preset_pattern",
+            "offset": 3,
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "mode",
+            "notes": "1 warm white, 2 warm and cool white, 3 RGB, 4 RGBW, 5 RGB and both whites, per flux_led. Its own example reads 0x21, so other bits can be set above these.",
+            "offset": 4,
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "speed",
+            "notes": "0x01 fastest, 0x1F slowest.",
+            "offset": 5,
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "red",
+            "offset": 6,
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "green",
+            "offset": 7,
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "blue",
+            "offset": 8,
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "warm_white",
+            "offset": 9,
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "firmware_version",
+            "offset": 10,
+            "role": "identity",
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "cool_white",
+            "offset": 11,
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "color_mode",
+            "notes": "0xF0 colours were set, 0x0F whites, 0x00 both.",
+            "offset": 12,
+            "type": "uint8"
+          },
+          {
+            "length": 1,
+            "name": "checksum",
+            "offset": 13,
+            "role": "framing",
+            "type": "uint8"
+          }
+        ],
+        "length": 14,
+        "notes": "The modern frame, as flux_led reads it. Byte 13 is the sum of bytes 0-12, mod 256; discard a frame where it is not. Boards that answer 0x66 use an 11-byte frame with another layout, which is not given here. flux_led's example frame, from a five-channel controller: 81 25 23 61 21 06 38 05 06 f9 01 00 0f 9d.\n",
+        "prefix": "81",
+        "verification": "reported"
+      },
       "transport": "tcp-json",
       "verification": "reported"
     },
     "set_color": {
       "body": "31 {red} {green} {blue} {white} F0 0F {checksum}",
+      "body_encoding": "hex",
       "description": "Set RGB(W) colour (8-byte form): 31 RR GG BB WW <write_mode> 0F <checksum>. write_mode selects RGB vs white channel handling (0xF0 RGB-only, 0x0F white-only, 0xFF both) per flux_led.\n",
       "parameters": {
         "blue": {
@@ -29,7 +137,8 @@
           "type": "uint8"
         },
         "white": {
-          "description": "White channel 0-255 (0 for RGB-only fixtures).",
+          "default": 0,
+          "description": "White channel 0-255. 0 when only a colour is being set, and on RGB-only fixtures; the F0 write mode after it leaves the white channel alone either way.",
           "type": "uint8"
         }
       },
@@ -38,12 +147,14 @@
     },
     "turn_off": {
       "body": "71 24 0F A4",
+      "body_encoding": "hex",
       "description": "Power off. Frame: 71 24 0F <checksum>.",
       "transport": "tcp-json",
       "verification": "reported"
     },
     "turn_on": {
       "body": "71 23 0F A3",
+      "body_encoding": "hex",
       "description": "Power on. Frame: 71 23 0F <checksum>.",
       "transport": "tcp-json",
       "verification": "reported"
@@ -64,29 +175,46 @@
       },
       "methods": [
         {
-          "mdns": {
+          "notes": "The reply is one ASCII line, `ip,mac,module`, for example 192.0.2.40,001122334455,AK001-ZJ2145. flux_led's model table lists AK001-ZJ100 to AK001-ZJ21413 and HF-A11-ZJ002 to HF-LPB100-ZJ2001. Some old controllers answer with the bare module name HF-LPB100, which other makers' products do as well: such a reply is not claimed here, and those units are reached by address. Mi-Light bridges answer the same probe (limitlessled-milight-bridge). Reported by flux_led and zengge-lightcontrol, not run here.\n",
+          "type": "udp_broadcast",
+          "udp_broadcast": {
+            "broadcast_address": "255.255.255.255",
+            "delimiter": ",",
             "identity_mapping": {
               "display": {
-                "source": "udp:48899#model"
+                "source": "csv:2"
               },
               "stable_keys": [
                 {
                   "key": "mac",
-                  "source": "udp:48899#mac"
+                  "source": "csv:1"
                 }
               ]
             },
-            "port": 5577,
-            "service_type": "_http._tcp.local."
+            "listen_port": 48899,
+            "passive_ok": false,
+            "port": 48899,
+            "probe_hex": "48462D4131314153534953544852454144",
+            "response_format": "delimited",
+            "response_match": [
+              {
+                "description": "The module name, field 3 of the reply. ZJ is Zengge's own suffix on a Hi-Flying part number.",
+                "match": "regex",
+                "source": "csv:2",
+                "value": "^(AK001-ZJ|HF-[A-Z0-9]+-ZJ)[0-9]"
+              }
+            ]
           },
-          "notes": "Discovery in practice is the Hi-Flying module's UDP 48899 config channel: broadcast the ASCII \"HF-A11ASSISTHREAD\", to which modules answer \"+ok\" and then report IP/MAC/model. See protocol_details.zengge_lan_protocol.\n",
-          "type": "mdns"
+          "verification": "reported"
         }
       ],
       "static_ip_required": false
     },
     "identification": {
       "default_port": 5577,
+      "lan_protocols": [
+        "zengge-hf-a11"
+      ],
       "ssid_prefix": "LEDnet"
     },
     "manufacturer": "Zengge (white-labeled: Magic Home, Magic Hue, MagicLight, Flux, and dozens more)",
@@ -213,6 +341,7 @@
   "entities": [
     {
       "commands": {
+        "set_color": "set_color",
         "turn_off": "turn_off",
         "turn_on": "turn_on"
       },
@@ -220,7 +349,15 @@
         "rgb"
       ],
       "name": "LED Controller",
-      "platform": "light"
+      "platform": "light",
+      "state_command": "query_state",
+      "state_mapping": {
+        "blue": "blue",
+        "green": "green",
+        "is_on": "is_on",
+        "on_value": 1,
+        "red": "red"
+      }
     }
   ],
   "helpful_urls": [
@@ -266,7 +403,7 @@
         "variants": "original (no checksum), 8-byte colour, 9-byte colour (adds cool white), and addressable A1/A2/A3 strip protocols. The newest (A3/CCT/Christmas) wrap the inner command in an outer frame beginning B0 B1 B2 B3 00 01.\n"
       },
       "discovery": {
-        "handshake": "Broadcast ASCII 'HF-A11ASSISTHREAD'; module answers '+ok', then reports IP/MAC/model. Same channel configures the home SSID/passphrase.",
+        "handshake": "Broadcast ASCII 'HF-A11ASSISTHREAD'; module answers with one line, 'ip,mac,module' (see device.discovery). '+ok' prefixes the replies to the AT commands that may follow on the same port. Same channel configures the home SSID/passphrase.",
         "transport": "UDP, port 48899"
       }
     }
