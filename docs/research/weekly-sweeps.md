@@ -764,3 +764,22 @@ base-path resolution, and no dynamic number maximum (FSAPI).
   countries have no paid option.
 - **Google Nest app**: still set to end on 2027-01-25.
 - **Olisto**: still set to shut down on 2027-01-15.
+
+## 2026-12-25
+
+### Added this week
+
+All are `testing: untested`.
+
+| Spec | Notes |
+|---|---|
+| [Bluetooth Mesh lights](../devices/bluetooth-mesh-light.md) | One spec for any brand on the Bluetooth SIG standard. Identify-only: control needs mesh setup, stored keys and encryption in the client. |
+| [WaterRower S4/S5](../devices/waterrower-s4-s5.md) | The monitor's USB port. |
+| [Peloton Bike PL-01](../devices/peloton-bike-pl01.md) | The original Bike's sensor cable, at about -6 V rather than TTL. |
+| [Sensel Morph](../devices/sensel-morph.md) | Touches and pressure over USB. |
+
+### New candidates
+
+| Device | Why now | Local path |
+|---|---|---|
+| DENALI CANsmart / HEX ezCAN motorcycle accessory controllers | The vendor's desktop app is the only way to configure them, and it asks owners to register for firmware updates. | USB HID, not a serial port. The desktop apps look for `0483:a00f` by default; other hardware generations may differ. Each report starts `01`, payload length, fragment number, fragment count, and the payload follows at byte 4. The messages inside are Protocol Buffers and **have not been decoded**, so there is nothing to send yet. Next step: record the USB descriptors and one version or telemetry exchange from a real unit. Keep to reading: the same link drives the power outputs, configuration and firmware. |
