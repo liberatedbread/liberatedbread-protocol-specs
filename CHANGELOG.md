@@ -33,6 +33,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `advertising` and `telemetry` names a device's firmware contacts. Only LG's
   webOS spec records any so far, so only its list and the combined one exist.
 
+- **A170 pill box, now tried on hardware** (`quin-pillcalendar`): a one-step daily
+  alarm command, which weekday each repeat bit means, factory resets for the A170 and
+  A1310, how an alarm ends at the box, a machine-readable guide to building an alarm
+  editor, and the services the A170 lists over BLE.
+
+- **Quin / Daviky A-1281 pill dispenser** (`quin-a1281`): clock, ring, volume and all six
+  alarms. Read from the vendor app, not tried on a dispenser.
+
+- **DENALI CANsmart / HEX ezCAN** (`denali-cansmart`): reading voltages, currents,
+  temperature and identity from these motorcycle controllers over USB. Commands that
+  switch outputs or change the setup are listed only so a client can refuse them.
+
 - **Radtel RT-950 Pro** (`radtel-rt-950-pro`): reading channels and settings over the
   programming cable. Writing is left out, because it can reach calibration data on
   older units.
@@ -188,6 +200,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   have no local control.
 
 ### Fixed
+
+- **A Govee H5075 is no longer taken for an Apple device.** Its second advertisement is
+  an iBeacon, which carries Apple's company ID whoever makes it. The spec now matches
+  that beacon exactly.
 
 - **ProGLOW controllers**: the spec now lists the four models by their advertised
   type, gives both published pairing-reset counts (15 touches, or 5 in the 2022

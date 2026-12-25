@@ -41,6 +41,11 @@ sees it, and it is not advertised as a service UUID — though a GATT service
 with that UUID does exist once connected. Note that btmon prints iBeacon
 fields byte-swapped.
 
+**It is not an Apple device.** iBeacon is Apple's format and carries Apple's
+company ID (`0x004C`) whoever makes the hardware, so a scanner that names the
+maker from that ID gets it wrong. The spec matches the beacon by its full
+prefix: `02 15`, the UUID, then major `50 75`.
+
 ## Initial Setup
 
 | Property | Value |

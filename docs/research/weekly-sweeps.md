@@ -777,9 +777,4 @@ All are `testing: untested`.
 | [WaterRower S4/S5](../devices/waterrower-s4-s5.md) | The monitor's USB port. |
 | [Peloton Bike PL-01](../devices/peloton-bike-pl01.md) | The original Bike's sensor cable, at about -6 V rather than TTL. |
 | [Sensel Morph](../devices/sensel-morph.md) | Touches and pressure over USB. |
-
-### New candidates
-
-| Device | Why now | Local path |
-|---|---|---|
-| DENALI CANsmart / HEX ezCAN motorcycle accessory controllers | The vendor's desktop app is the only way to configure them, and it asks owners to register for firmware updates. | USB HID, not a serial port. The desktop apps look for `0483:a00f` by default; other hardware generations may differ. Each report starts `01`, payload length, fragment number, fragment count, and the payload follows at byte 4. The messages inside are Protocol Buffers and **have not been decoded**, so there is nothing to send yet. Next step: record the USB descriptors and one version or telemetry exchange from a real unit. Keep to reading: the same link drives the power outputs, configuration and firmware. |
+| [DENALI CANsmart / HEX ezCAN](../devices/denali-cansmart.md) | Motorcycle accessory controllers, read over USB HID. First logged here as a candidate with USB ID `0483:a00f` and undecoded Protocol Buffers messages. Both were wrong: the ID is `1c40:044a`, and Protocol Buffers are only used with the vendor's update server. |
