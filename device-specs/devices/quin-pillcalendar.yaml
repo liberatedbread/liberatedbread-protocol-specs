@@ -22,6 +22,11 @@ device:
       and no other spec in this catalogue documents it.
   testing:
     status: untested
+    notes: >
+      No command has been tried. An owner's A170 was seen once, on 2026-12-24,
+      by an app that speaks BLE only: it was listed under the name A170, and it
+      accepted a BLE connection, which showed no controls. That is expected: the
+      controls are on the serial link described here.
   protocol: "bluetooth_classic"
   transport: "rfcomm"
   category: "health"
@@ -39,7 +44,9 @@ device:
     Classic: an insecure RFCOMM socket to the Serial Port Profile UUID
     (00001101-0000-1000-8000-00805f9b34fb), opened to the same address the BLE
     scan returned. There is no GATT anywhere in the app's device layer and no
-    service UUID. Insecure means no pairing, no PIN and no bond. The box has to
+    service UUID. The box does accept a BLE connection (device.testing), so a
+    client that connects over BLE and waits for controls sees none, and no
+    error. Go straight to the serial link. Insecure means no pairing, no PIN and no bond. The box has to
     be woken before it appears in a scan (see pairing.enter_pairing_mode).
 
     FRAMES. Phone to box: 0x23 ('#'), then 0x47 ('G') for a query or 0x53
@@ -297,6 +304,18 @@ device:
         Static analysis of the vendor Android app: an insecure RFCOMM socket by
         SPP UUID through the platform Bluetooth stack, with no special
         handling. Not run by this project.
+    - stack: "bluez"
+      status: "compatible"
+      verification: "hypothesis"
+      basis: >
+        BlueZ gives applications ordinary RFCOMM sockets, and nothing in this
+        protocol needs more. Not run by this project.
+      notes: >
+        Do not open the box with a GATT client. Ask its SDP server for the
+        serial port's channel (L2CAP PSM 1), then connect an AF_BLUETOOTH stream
+        socket with BTPROTO_RFCOMM to that channel. No pairing agent is needed.
+        `address_shared_with_ble` still has to hold: if SDP cannot be reached at
+        the scanned address, look for the box with a Classic inquiry.
     - stack: "corebluetooth"
       link: "br_edr"
       status: "incompatible"
@@ -326,7 +345,8 @@ device:
         on that listing (seen 2026-09-28) reports a "Zoksi" smart pill
         organizer working with the iOS app; which model that box is, is not
         known. The Android app uses the BLE side for nothing but the name. The
-        iOS app was not examined and no box's GATT table has been browsed.
+        iOS app was not examined. An A170 is known to accept a BLE connection
+        (device.testing), but its GATT table was not recorded.
       notes: >
         Three explanations fit: the box has a GATT surface that only the iOS
         app uses (some dual-mode modules bridge a GATT characteristic to the
@@ -1443,6 +1463,41 @@ entities:
     notes: "The A1310 has six slots."
 
 protocol_details:
+  client_session:
+    summary: >
+      Everything a client needs between finding the box and showing its
+      controls, in order. The values are in the commands named.
+    steps:
+      - "Match the BLE name, then drop the BLE link if one was opened."
+      - "Open the serial link, insecure, with no bond. Allow 10 s for this and the next step."
+      - "Send query_firmware_version, then query_serial_number 100 ms later. The box is ready when both have answered."
+      - "Pick the variant from the name: A170 or A1310, by prefix."
+      - "Set the clock: set_time_format 00, then set_clock with local time, 50 ms apart."
+      - "Fill the controls. A170: query_battery and query_ring. A1310: query_battery, query_current_ring, query_horn_volume and query_early_pickup."
+      - "Keep reading: charging and low battery arrive unasked."
+      - "After a set command wait 50 ms, then send the matching query. The box is not known to acknowledge sets."
+      - "Query the battery again when the user refreshes. No keep-alive is known, and the box sleeps by itself; treat a closed link as asleep and ask the user to wake it."
+    screen: >
+      At the least, show the battery, whether it is charging, the ring and the
+      sound switch, and a way to set the clock. Alarm slots cannot be read back,
+      so never show a slot's time as if the box had reported it: show only what
+      this client wrote.
+    reassembly: >
+      Keep one buffer. Drop bytes until the first is 26 or 40. Wait for three
+      bytes and look the length up by the second and third. Wait for that many,
+      take them, and repeat. For an unknown pair drop one byte and look again.
+    test_vectors:
+      notes: "Computed from the reply layouts, none captured."
+      replies:
+        - { bytes: "26 47 06 01 02 03", meaning: "Firmware 1.2.3" }
+        - { bytes: "26 47 04 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e 4f", meaning: "Serial number ABCDEFGHIJKLMNO" }
+        - { bytes: "26 47 08 00 00 5a", meaning: "Battery 90 %" }
+        - { bytes: "26 47 05 02 01", meaning: "A170: Ring B, sound on" }
+        - { bytes: "40 47 03 11", meaning: "Charging" }
+        - { bytes: "26 47 02 a2", meaning: "Battery low" }
+      split_reads:
+        reads: ["26 47 06 01", "02 03 26 47 08 00", "00 5a"]
+        meaning: "Firmware 1.2.3, then battery 90 %. A client that parses each read alone finds neither."
   entity_coverage: >
     Not bound to any entity, and why. Writing an alarm slot: the entity
     vocabulary has no time-of-day or schedule platform, and set_alarm_slot
@@ -1666,7 +1721,7 @@ evidence:
       could swallow the ring or battery reply behind it.
 
 remaining_unknowns:
-  - "The advertised name: bare model (A170) or suffixed (A170-XXXX), over BLE and over a Classic inquiry. Decides whether the vendor app's exact-name match fails (evidence.open_questions)."
+  - "The advertised name: bare model or suffixed (A170-XXXX), over BLE and over a Classic inquiry. One A170 was listed as plain A170. Decides whether the vendor app's exact-name match fails (evidence.open_questions)."
   - "Whether the BR/EDR address equals the BLE address. The vendor app depends on it; nobody has checked."
   - "The RFCOMM channel number, and whether the box accepts a second connection while one is open."
   - "Which weekday alarm index 0 is (bit 0x80); probably Sunday."
@@ -1677,6 +1732,7 @@ remaining_unknowns:
   - "What A170 volume levels 2 and 3 sound like."
   - "When the box sends the low-battery and charging pushes."
   - "The wake procedure (which button, how long) and how long the box stays awake and connectable."
+  - "What is in the box's GATT table. It accepts a BLE connection, and some modules bridge the same serial stream to a GATT characteristic; a listing of its services would settle it."
   - "How the iOS app reaches these models, if it does. A BLE control surface would change ble_role and the CoreBluetooth verdict."
   - "The firmware image format, whether the box verifies a signature, and what an interrupted update leaves behind. No image has been obtained."
   - "The FCC ID and grantee; not looked up."

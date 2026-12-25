@@ -22,6 +22,10 @@ check, then **talks** to it over Bluetooth Classic: an insecure RFCOMM socket
 to the Serial Port Profile, opened to the address the BLE scan returned. There
 is no GATT in the protocol at all.
 
+A box does accept a BLE connection, but no controls are known there. An app that
+connects over BLE and waits will show an empty screen. The full order of steps
+for a client, with test bytes, is `protocol_details.client_session` in the spec.
+
 Everything here comes from static analysis of the vendor Android app
 (PillCalendar 3.10.1, read 2026-09-27). No box has been driven from this spec
 and no traffic has been captured, so every byte is `reported`. The quickest way
