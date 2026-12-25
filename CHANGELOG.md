@@ -157,6 +157,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **JBD battery replies pass their checksum.** The spec summed one byte too many,
   so a client following it would have refused every real reply. The vendor's own
   sample replies are now in the spec and the tests.
+
 - **A connected Govee H5075 can show temperature and humidity.** The spec
   described both readings but never said where to read them, so an app following
   it showed nothing. Battery, and readings without connecting, still need app
