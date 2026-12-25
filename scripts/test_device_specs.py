@@ -5108,7 +5108,8 @@ def _commands_by_name(node, found: dict) -> dict:
 # unlock / cooling of an IPL hair-removal device, or start its patch test.
 # Pinned so a later edit cannot quietly drop the gate.
 MUST_BE_ADVANCED = {
-    "quin-pillcalendar": ["set_alarm_slot", "clear_alarm_slot"],
+    "quin-pillcalendar": ["set_alarm_slot", "set_daily_alarm", "clear_alarm_slot"],
+    "quin-a1281": ["set_alarms", "clear_all_alarms"],
     "foreo-peach-2": [
         "set_removal_mode_pro",
         "set_flash_mode",

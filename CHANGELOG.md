@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A170 pill box, now tried on hardware** (`quin-pillcalendar`): a one-step daily
+  alarm command, which weekday each repeat bit means, factory resets for the A170 and
+  A1310, how an alarm ends at the box, a machine-readable guide to building an alarm
+  editor, and the services the A170 lists over BLE.
+
+- **Quin / Daviky A-1281 pill dispenser** (`quin-a1281`): clock, ring, volume and all six
+  alarms. Read from the vendor app, not tried on a dispenser.
+
 - **DENALI CANsmart / HEX ezCAN** (`denali-cansmart`): reading voltages, currents,
   temperature and identity from these motorcycle controllers over USB. Commands that
   switch outputs or change the setup are listed only so a client can refuse them.
