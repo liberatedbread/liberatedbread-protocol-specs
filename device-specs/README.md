@@ -337,7 +337,8 @@ display-unit select, `values` code tables), `devices/inkbird-bbq-thermometer.yam
 
 Any command may set `advanced: true` with an `advanced_reason` string. This marks an
 opcode that goes further than a typical consumer app would — it can damage hardware, void
-a warranty, or change a vehicle's legal classification.
+a warranty, or change a vehicle's legal classification. A command that does what the
+product is for (heat, switch, water, clean) is not advanced, even if it needs care.
 
 The project default is to **expose everything the protocol supports**; this flag labels
 the capability, it does not withhold it. See

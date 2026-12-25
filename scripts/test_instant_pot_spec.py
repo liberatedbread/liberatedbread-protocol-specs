@@ -77,10 +77,10 @@ def test_clock_example_is_little_endian_seconds_since_2001():
     assert "c0 33 c1 2c" in SPEC_PATH.read_text()
 
 
-def test_every_heater_start_is_advanced(commands):
-    # The safety advisory says starts are offered only with the user at the
-    # cooker; advanced is how a consumer is told to confirm that first.
-    for name in ("pressure_cook", "start_program", "keep_warm"):
+def test_pressure_starts_are_advanced_and_keep_warm_is_not(commands):
+    # A sealed pot under pressure can scald; warming food cannot seal the pot.
+    for name in ("pressure_cook", "start_program"):
         assert commands[name].get("advanced") is True, name
         assert commands[name].get("advanced_reason"), name
+    assert not commands["keep_warm"].get("advanced")
     assert not commands["cancel"].get("advanced")

@@ -1301,7 +1301,8 @@ live. So the two blocks divide as:
 
 `advanced` and `advanced_reason` mean the same on a top-level command as on a
 BLE characteristic's command: a signpost, not a gate, that a consumer puts
-behind a deliberate action with the reason shown there. The schema requires
+behind a deliberate action with the reason shown there. It is for real
+hazards, not for a command that does what the product is for. The schema requires
 the reason wherever the flag is true; the JuiceBox current-limit commands are
 the worked case.
 

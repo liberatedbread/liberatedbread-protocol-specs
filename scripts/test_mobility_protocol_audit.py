@@ -83,8 +83,8 @@ def test_bluetti_identity_output_gates_and_serial_scrubbing():
     assert "read-only model/serial confirmation is mandatory" in text
     for alias in ("ac_output_on", "ac_output_off", "dc_output_on", "dc_output_off"):
         block = text.split(f"          {alias}:\n", 1)[1].split("            template:", 1)[0]
-        assert "advanced: true" in block
-        assert "advanced_reason:" in block
+        assert "advanced: true" not in block
+        assert "notes:" in block
 
 
 def test_victron_second_ctr_block_and_sentinel_before_sign_rules():

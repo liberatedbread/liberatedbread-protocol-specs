@@ -87,6 +87,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   holds switches named for power, an outlet, an output, a plug or a relay to one
   mark or the other.
 
+### Changed
+
+- **`advanced` is for real hazards again.** About 90 ordinary commands lose the
+  flag: setting a temperature, starting a sous-vide cook, heated clothing, plugs
+  and power-station outlets, sprinklers, reboots, and driving a toy robot. Their
+  warnings move to `notes`, now a declared key on BLE commands. Clients put no
+  advanced command behind a control, so these can have their sliders and
+  switches back. Firmware writes, factory resets, current limits, lighting a
+  grill, pressure cooking, garage doors and locks keep the flag. The policy is
+  in `docs/CLEANROOM_RULES.md`.
+
 ### Fixed
 
 - **JLX laser meter: rechecked against the vendor-app capture.** The spec said
@@ -108,8 +119,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Gerbing Thermogauge no longer claims a Snooz.** The spec matched on service
   UUIDs that were never seen in a Gerbing advertisement, one of which the Snooz
   sound machine does advertise. It now matches by name only. It also gains a
-  safety advisory, one-tap Off commands beside advanced set-heat commands, and
-  the setpoint reading of the heat byte.
+  safety advisory, one-tap Off commands, and the setpoint reading of the heat
+  byte. Its heat level stays an ordinary slider.
 - **HOTWIRED heated gear covers two more modules.** `BT-1100` and `BT-1212` come
   from the maker's own ADDHEAT app, which drives them with the same frames.
 
