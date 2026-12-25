@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **DENALI CANsmart / HEX ezCAN** (`denali-cansmart`): reading voltages, currents,
+  temperature and identity from these motorcycle controllers over USB. Commands that
+  switch outputs or change the setup are listed only so a client can refuse them.
+
 - **Radtel RT-950 Pro** (`radtel-rt-950-pro`): reading channels and settings over the
   programming cable. Writing is left out, because it can reach calibration data on
   older units.

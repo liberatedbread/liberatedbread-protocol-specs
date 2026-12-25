@@ -270,6 +270,7 @@ spec's `device.setup` block; the patterns are explained in
 | [WaterRower S4 / S5 Monitor (USB)](waterrower-s4-s5.md) | USB serial (19200, ASCII) | Identify-only (untested) | Cable only (high) | WaterRower (active) |
 | [Peloton Bike (PL-01) sensor cable](peloton-bike-pl01.md) | Wired serial (19200, RS-232 levels) | Identify-only (untested; level converter required) | Cable tap (medium) | Peloton (active) |
 | [Radtel RT-950 Pro](radtel-rt-950-pro.md) | Serial (programming cable) | Identify-only (untested, read-only) | Cable only (medium) | Radtel |
+| [DENALI CANsmart / HEX ezCAN](denali-cansmart.md) | USB HID | Identify-only (untested, read-only) | Cable only (medium) | HEX Innovate / DENALI |
 | [Sensel Morph (USB)](sensel-morph.md) | USB serial (binary registers) | Identify-only (untested) | Cable only (high) | Sensel (product discontinued) |
 | [Oral-B iO Smart Brush and iO Sense Charger](oral-b-io-smartbrush.md) | BLE GATT + manufacturer advertisements | Spec Available | None needed for brush reads; charger provisioning unresolved | Procter & Gamble |
 | [Eye-Fi X2 / Mobi / Mobi Pro Wi-Fi SD Cards](eye-fi-cards.md) | WiFi (card-initiated HTTP/SOAP 59278) | Spec Available (untested) | Existing card configuration required; reset-card activation unsolved | Eye-Fi (services discontinued) |
