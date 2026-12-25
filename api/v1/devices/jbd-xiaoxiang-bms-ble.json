@@ -14,7 +14,7 @@
     "manufacturer": "Shenzhen Jiabaida (JBD) — many LiFePO4 pack rebrands (Overkill Solar, LIONTRON, ECO-WORTHY, ...)",
     "manufacturer_status": "active",
     "name": "JBD / Xiaoxiang Smart BMS",
-    "notes": "JBD (a.k.a. Xiaoxiang) smart battery-management systems ship inside a huge number of LiFePO4/Li-ion packs under many brands. The same frames run over a plug-in BLE module or a UART (9600 8N1). No cloud; read telemetry and, in factory (EEPROM) mode, write protection settings and toggle the charge/ discharge FETs and balancer.\nGATT: service 0000ff00-0000-1000-8000-00805f9b34fb; notify (RX) 0000ff01-...; write (TX) 0000ff02-....\nFRAME: start 0xDD, then payload, a 2-byte big-endian checksum, end 0x77. Command byte 0xA5 = read, 0x5A = write. Request checksum = 0x10000 - sum(register + length + data), excluding DD, A5, the checksum itself and 77. Response checksum = 0x10000 - sum(register + status + length + data), excluding DD, the checksum and 77. The vectors DD A5 03 00 FF FD 77, DD A5 04 00 FF FC 77 and DD A5 05 00 FF FB 77 prove that A5 is outside the request sum.\nRESPONSE REASSEMBLY: notifications may split a frame anywhere. Starting at DD, read register, status and length, then accumulate to exactly 4 + length + 3 bytes total (four header bytes, data, two checksum bytes and 77) before validating the terminator and checksum. Never CRC individual notifications or parse a partial response.\nKEY REGISTERS:\n  0x03 basic info — pack voltage (u16 BE @0, 10 mV), current (s16 BE @2,\n       negative = discharge), remaining capacity (u16 BE @4) and design\n       capacity (u16 BE @6), cycle count, protection/error flags, software\n       version, SOC %, FET status bits (charge/discharge), cell count,\n       NTC count + temps (0.1 K). Offsets are into the response payload,\n       which starts after DD/register/status/length. operation_status is\n       payload byte 20 (whole-frame byte 24). On firmware implementing its\n       bit 7 as the units flag, set means current 100 mA and both\n       capacities 100 mAh; otherwise current is 10 mA and both capacities\n       10 mAh. Do not generalize one scale across firmware.\n  0x04 per-cell voltages (u16 @ 1 mV)\n  0x05 device name string\nEEPROM config needs factory mode: write 0x56 0x78 to register 0x00; exit via register 0x01. Control registers: 0xE1 MOSFET control (bit0 disable charge FET, bit1 disable discharge FET), 0xE2 balancer control.\nNewer firmware may add an authentication exchange (frames starting FF AA ... 77) and a 6-byte password (since firmware 0x16).\n",
+    "notes": "JBD (a.k.a. Xiaoxiang) smart battery-management systems ship inside a huge number of LiFePO4/Li-ion packs under many brands. The same frames run over a plug-in BLE module or a UART (9600 8N1). No cloud; read telemetry and, in factory (EEPROM) mode, write protection settings and toggle the charge/ discharge FETs and balancer.\nGATT: service 0000ff00-0000-1000-8000-00805f9b34fb; notify (RX) 0000ff01-...; write (TX) 0000ff02-....\nFRAME: start 0xDD, then payload, a 2-byte big-endian checksum, end 0x77. Command byte 0xA5 = read, 0x5A = write. Request checksum = 0x10000 - sum(register + length + data), excluding DD, A5, the checksum itself and 77. Response checksum = 0x10000 - sum(status + length + data): the response register is NOT included, nor are DD, the checksum and 77. The vendor's own sample replies pass only this way (protocol_details.response_samples). The request vectors DD A5 03 00 FF FD 77, DD A5 04 00 FF FC 77 and DD A5 05 00 FF FB 77 prove that A5 is outside the request sum.\nRESPONSE REASSEMBLY: notifications may split a frame anywhere. Starting at DD, read register, status and length, then accumulate to exactly 4 + length + 3 bytes total (four header bytes, data, two checksum bytes and 77) before validating the terminator and checksum. Never CRC individual notifications or parse a partial response.\nKEY REGISTERS:\n  0x03 basic info — pack voltage (u16 BE @0, 10 mV), current (s16 BE @2,\n       negative = discharge), remaining capacity (u16 BE @4) and design\n       capacity (u16 BE @6), cycle count, protection/error flags, software\n       version, SOC %, FET status bits (charge/discharge), cell count,\n       NTC count + temps (0.1 K). Offsets are into the response payload,\n       which starts after DD/register/status/length. operation_status is\n       payload byte 20 (whole-frame byte 24). On firmware implementing its\n       bit 7 as the units flag, set means current 100 mA and both\n       capacities 100 mAh; otherwise current is 10 mA and both capacities\n       10 mAh. Do not generalize one scale across firmware.\n  0x04 per-cell voltages (u16 @ 1 mV)\n  0x05 device name string\nEEPROM config needs factory mode: write 0x56 0x78 to register 0x00; exit via register 0x01. Control registers: 0xE1 MOSFET control (bit0 disable charge FET, bit1 disable discharge FET), 0xE2 balancer control.\nNewer firmware may add an authentication exchange (frames starting FF AA ... 77) and a 6-byte password (since firmware 0x16).\n",
     "openness": {
       "license": "Apache-2.0",
       "notes": "Not officially published; the register map was reverse-engineered by the community and multiple implementations agree. The newer-firmware auth handshake internals are the least-settled part.\n",
@@ -89,7 +89,7 @@
             {
               "action": "Write the exact 0x03 read DD A5 03 00 FF FD 77 to 0xFF02; reassemble to 4 + length + 3 bytes, then validate terminator 0x77 and the response checksum before parsing basic info or offering writes.",
               "actor": "client",
-              "expect": "A valid 0xDD-framed 0x03 response with status 0x00 and checksum over register + status + length + data confirms the JBD protocol rather than a shared-endpoint lookalike."
+              "expect": "A valid 0xDD-framed 0x03 response with status 0x00 and checksum over status + length + data confirms the JBD protocol rather than a shared-endpoint lookalike."
             }
           ],
           "type": "ble_direct",
@@ -226,6 +226,14 @@
       ],
       "payload_basis": "Response payload begins after DD, register, status and length, so whole-frame offset = payload offset + 4.",
       "unit_selection": "operation_status bit 7 clear: current 10 mA and capacities 10 mAh. Set on firmware implementing the flag: current 100 mA and capacities 100 mAh. Do not apply one scale to all firmware."
+    },
+    "response_samples": {
+      "frames": [
+        "dd03001b1700000002d003e8000020780000000000001048030f020b760b82fbff77",
+        "dd04001e0f660f630f630f640f3e0f630f370f5b0f650f3b0f630f630f3c0f660f3df9f977",
+        "dd05000a30313233343536373839fde977"
+      ],
+      "notes": "Replies printed in the vendor's protocol document, for registers 0x03, 0x04 and 0x05. Check a parser against them: each checksum is 0x10000 minus the sum from status to the end of data.\n"
     }
   },
   "services": [
@@ -233,7 +241,7 @@
       "characteristics": [
         {
           "name": "Notify (RX)",
-          "notes": "Responses arrive fragmented here. Reassemble to 4 + length + 3 bytes, then validate the 0x77 terminator and checksum over register + status + length + data before parsing.",
+          "notes": "Responses arrive fragmented here. Reassemble to 4 + length + 3 bytes, then validate the 0x77 terminator and checksum over status + length + data before parsing.",
           "properties": [
             "notify"
           ],
@@ -293,7 +301,7 @@
         }
       ],
       "name": "JBD BMS service",
-      "notes": "Notify (RX) on 0xFF01, write (TX) on 0xFF02. These endpoints are shared with Bluetti, not an identity. Requests checksum register+length+data; responses checksum register+status+length+data, in both cases excluding DD, the checksum and 77 (and excluding A5 on requests).\n",
+      "notes": "Notify (RX) on 0xFF01, write (TX) on 0xFF02. These endpoints are shared with Bluetti, not an identity. Requests checksum register+length+data; responses checksum status+length+data, without the register. Both exclude DD, the checksum and 77 (and A5 on requests).\n",
       "uuid": "0000ff00-0000-1000-8000-00805f9b34fb"
     }
   ]

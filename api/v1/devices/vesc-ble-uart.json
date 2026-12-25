@@ -17,7 +17,7 @@
     "manufacturer": "Benjamin Vedder & community",
     "manufacturer_status": "active",
     "name": "VESC (open-source motor controller)",
-    "notes": "VESC is the open-source motor-controller firmware (bldc) that powers a huge number of DIY e-skateboards, EUCs and scooters, plus the VESC Express BLE add-on. The COMM packet protocol and the BLE bridge are the vendor's own open-source project — nothing was reverse-engineered.\nBLE (VESC Express) uses the Nordic UART Service: service 6e400001-b5a3-f393-e0a9-e50e24dcca9e, RX/write 6e400002-..., TX/notify 6e400003-... (the same NUS UUIDs as the M365 family, so generic NUS tooling works). The advertised BLE name is configurable; the same COMM payload runs over UART too.\nCOMM PACKET FRAMING (comm/packet.c): start byte 0x02 (payload <=255, 1-byte length), 0x03 (<=65535, 2-byte length), 0x04 (>65535, 3-byte length); then the payload; then a 2-byte big-endian CRC16 over the payload; then stop byte 0x03. CRC parameters are polynomial 0x1021, initial value 0x0000, MSB-first, no input/output reflection and no final XOR. Short form: 02 | LEN | PAYLOAD | CRC_HI | CRC_LO | 03. Zero-length payloads are rejected. Vector: payload 04 has CRC 0x4084, so the complete frame is 02 01 04 40 84 03.\nCOMM_PACKET_ID (datatypes.h): COMM_FW_VERSION 0, COMM_GET_VALUES 4, COMM_SET_DUTY 5, COMM_SET_CURRENT 6, COMM_SET_CURRENT_BRAKE 7, COMM_SET_RPM 8, COMM_SET_POS 9, COMM_REBOOT 29, COMM_ALIVE 30, COMM_FORWARD_CAN 34 (relay a packet to another VESC over CAN), up to COMM_MOTOR_ESTOP 159. GET_VALUES (4) returns the live telemetry block (voltage/current/RPM/duty/temps).\nSAFETY: the COMM/BLE channel has NO authentication by design — anyone in BLE range who knows the protocol can command duty/current/RPM. Restrict BLE range / set a BLE PIN at the vehicle-integrator level. See safety_advisory.\n",
+    "notes": "VESC is the open-source motor-controller firmware (bldc) that powers a huge number of DIY e-skateboards, EUCs and scooters, plus the VESC Express BLE add-on. The COMM packet protocol and the BLE bridge are the vendor's own open-source project — nothing was reverse-engineered.\nBLE (VESC Express) uses the Nordic UART Service: service 6e400001-b5a3-f393-e0a9-e50e24dcca9e, RX/write 6e400002-..., TX/notify 6e400003-... (the same NUS UUIDs as the M365 family, so generic NUS tooling works). The advertised BLE name is configurable; the same COMM payload runs over UART too.\nCOMM PACKET FRAMING (comm/packet.c): start byte 0x02 (payload <=255, 1-byte length), 0x03 (<=65535, 2-byte length), 0x04 (>65535, 3-byte length); then the payload; then a 2-byte big-endian CRC16 over the payload; then stop byte 0x03. CRC parameters are polynomial 0x1021, initial value 0x0000, MSB-first, no input/output reflection and no final XOR. Short form: 02 | LEN | PAYLOAD | CRC_HI | CRC_LO | 03. Zero-length payloads are rejected. Vector: payload 04 has CRC 0x4084, so the complete frame is 02 01 04 40 84 03.\nCOMM_PACKET_ID (datatypes.h): COMM_FW_VERSION 0, COMM_GET_VALUES 4, COMM_SET_DUTY 5, COMM_SET_CURRENT 6, COMM_SET_CURRENT_BRAKE 7, COMM_SET_RPM 8, COMM_SET_POS 9, COMM_REBOOT 29, COMM_ALIVE 30, COMM_FORWARD_CAN 34 (relay a packet to another VESC over CAN), up to COMM_MOTOR_ESTOP 159. GET_VALUES (4) returns the live telemetry block (voltage/current/RPM/duty/temps). COMM_GET_VALUES_SELECTIVE (50) returns only the fields asked for; see protocol_details.selective_telemetry.\nSAFETY: the COMM/BLE channel has NO authentication by design — anyone in BLE range who knows the protocol can command duty/current/RPM. Restrict BLE range / set a BLE PIN at the vehicle-integrator level. See safety_advisory.\n",
     "openness": {
       "notes": "Fully open: firmware, protocol and BLE bridge are the project's own source. Upstream is authoritative; this file normalises the published protocol.\n",
       "reverse_engineered": false,
@@ -176,6 +176,76 @@
       "url": "https://vesc-project.com/sites/default/files/Benjamin%20Posts/VESC_6.pdf"
     }
   ],
+  "protocol_details": {
+    "selective_telemetry": {
+      "fields": [
+        {
+          "bit": 0,
+          "divide_by": 10,
+          "name": "FET temperature",
+          "type": "int16",
+          "unit": "C"
+        },
+        {
+          "bit": 1,
+          "divide_by": 10,
+          "name": "Motor temperature",
+          "type": "int16",
+          "unit": "C"
+        },
+        {
+          "bit": 2,
+          "divide_by": 100,
+          "name": "Motor current",
+          "type": "int32",
+          "unit": "A"
+        },
+        {
+          "bit": 3,
+          "divide_by": 100,
+          "name": "Input current",
+          "type": "int32",
+          "unit": "A"
+        },
+        {
+          "bit": 6,
+          "divide_by": 1000,
+          "name": "Duty cycle",
+          "type": "int16",
+          "unit": "fraction"
+        },
+        {
+          "bit": 7,
+          "divide_by": 1,
+          "name": "Electrical RPM",
+          "type": "int32",
+          "unit": "rpm"
+        },
+        {
+          "bit": 8,
+          "divide_by": 10,
+          "name": "Input voltage",
+          "type": "int16",
+          "unit": "V"
+        },
+        {
+          "bit": 15,
+          "divide_by": 1,
+          "name": "Fault code",
+          "type": "uint8"
+        },
+        {
+          "bit": 17,
+          "divide_by": 1,
+          "name": "Controller ID",
+          "type": "uint8"
+        }
+      ],
+      "firmware_version_request": "020100000003",
+      "input_voltage_request": "020532000001007b5c03",
+      "notes": "Ask with command 50 and a big-endian 32-bit mask. The reply repeats the command and mask, then gives the chosen fields in bit order, lowest first. Values are big-endian whole numbers to divide by the scale, not IEEE floats. Read the firmware version first: older firmware lacks this command.\n"
+    }
+  },
   "services": [
     {
       "characteristics": [
