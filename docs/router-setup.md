@@ -81,7 +81,17 @@ If a device is missing:
 
 ## Set it up
 
-This needs SSH access to the router:
+This needs SSH access to the router. Save the router's settings first:
+
+```bash
+ssh root@192.168.1.1 'sysupgrade -b -' > ~/openwrt-before.tar.gz
+ssh admin@192.168.88.1 '/system backup save name=before-router-setup'   # MikroTik
+```
+
+`undo` takes out what this script adds, so you should never need that copy. If you
+do, upload the file under System, Backup / Flash Firmware on OpenWrt, or run
+`/system backup load name=before-router-setup` on MikroTik. Either way the router
+restarts.
 
 ```bash
 python scripts/router_setup.py setup openwrt root@192.168.1.1
