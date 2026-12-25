@@ -267,6 +267,9 @@ spec's `device.setup` block; the patterns are explained in
 | [Philips Wi-Fi Air Purifiers and Humidifiers (encrypted CoAP)](philips-air-coap.md) | WiFi (CoAP UDP 5683, encrypted) | Spec Available | Philips app joins it to Wi-Fi once; then no account (medium) | Philips / Versuni (active) |
 | [Quicklynks BM2 Battery Monitor](quicklynks-bm2.md) | BLE GATT + passive advertisements | Spec Available | None needed (read-only) | Quicklynks |
 | [WaterRower ComModule / SmartRow](waterrower-smartrow.md) | BLE FTMS + SmartRow ASCII | Spec Available | None needed (local telemetry) | WaterRower |
+| [WaterRower S4 / S5 Monitor (USB)](waterrower-s4-s5.md) | USB serial (19200, ASCII) | Identify-only (untested) | Cable only (high) | WaterRower (active) |
+| [Peloton Bike (PL-01) sensor cable](peloton-bike-pl01.md) | Wired serial (19200, RS-232 levels) | Identify-only (untested; level converter required) | Cable tap (medium) | Peloton (active) |
+| [Sensel Morph (USB)](sensel-morph.md) | USB serial (binary registers) | Identify-only (untested) | Cable only (high) | Sensel (product discontinued) |
 | [Oral-B iO Smart Brush and iO Sense Charger](oral-b-io-smartbrush.md) | BLE GATT + manufacturer advertisements | Spec Available | None needed for brush reads; charger provisioning unresolved | Procter & Gamble |
 | [Eye-Fi X2 / Mobi / Mobi Pro Wi-Fi SD Cards](eye-fi-cards.md) | WiFi (card-initiated HTTP/SOAP 59278) | Spec Available (untested) | Existing card configuration required; reset-card activation unsolved | Eye-Fi (services discontinued) |
 | [Truma iNet X / iNet X Pro](truma-inet-x.md) | BLE (CBOR; strict read-only) | Spec Available (untested) | Add-device Just Works bond (medium) | Truma |
