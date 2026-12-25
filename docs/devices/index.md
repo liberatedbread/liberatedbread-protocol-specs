@@ -96,6 +96,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Sony Bravia TVs](sony-bravia.md) | WiFi | Spec Available | PSK or on-TV PIN (medium) | Sony |
 | [Vizio SmartCast TVs](vizio-smartcast.md) | WiFi | Spec Available | On-TV PIN pairing (medium) | Vizio |
 | [Denon AVR-S720W](denon-avr-s720w.md) | WiFi (HTTP `/goform/` + ASCII on 23 + UPnP) | Spec Available | On-receiver menu / Ethernet (medium) | Denon |
+| [Bluetooth Mesh lights, any brand](bluetooth-mesh-light.md) | BLE (Bluetooth SIG Mesh) | Identify-only (untested; needs a client with mesh setup and encryption) | Add to a mesh; the client makes the keys (medium) | Various (standard) |
 | [Philips Hue Bridge](hue-bridge.md) | WiFi | Complete | Wired + link button (high) | Signify / Philips Hue |
 | [Philips Hue Lights (Bluetooth)](philips-hue-bluetooth.md) | BLE | Spec Available | Bond after a power cycle (medium) | Signify / Philips Hue |
 | [Enphase Envoy](enphase-envoy.md) | WiFi | Complete | Wired / SoftAP (low) | Enphase Energy |

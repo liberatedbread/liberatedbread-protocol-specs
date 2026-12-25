@@ -118,9 +118,9 @@ coordinator: see [custom firmware](../custom-firmware.md#plugs-bulbs-switches-an
 the provisioning service `1827`, a paired one the proxy service `1828`, and the
 app drives it with the standard on/off, lightness, colour temperature and colour
 models. Whoever provisions the bulb holds its keys, so only that app or hub can
-control it. To change owner, reset the bulb and provision it again. There is no
-spec for these: other makers' mesh bulbs advertise the same services, so a scan
-cannot tell a Sengled one apart. Not tried on hardware.
+control it. To change owner, reset the bulb and provision it again. The commands
+are the same for every maker: see
+[Bluetooth Mesh lights](bluetooth-mesh-light.md). Not tried on hardware.
 
 **Matter (W41-N13).** Named in the app as a Matter light. Use any Matter
 controller. Not tried on hardware.

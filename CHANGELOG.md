@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Bluetooth Mesh lights, any brand** (`bluetooth-mesh-light`): one spec for every
+  light on the Bluetooth SIG Mesh standard, covering setup, encryption, on/off,
+  brightness, colour temperature and colour. Packets are checked against the
+  standard's own samples. A client needs mesh support to use it.
+
 - **Philips Hue lights over Bluetooth** (`philips-hue-bluetooth`): bulbs that need
   no bridge, with power, brightness, colour temperature, colour, fades and
   effects. Until now one was listed as an unknown device.
