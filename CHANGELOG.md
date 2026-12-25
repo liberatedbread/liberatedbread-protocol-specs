@@ -157,6 +157,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **JBD battery replies pass their checksum.** The spec summed one byte too many,
   so a client following it would have refused every real reply. The vendor's own
   sample replies are now in the spec and the tests.
+- **A connected Govee H5075 can show temperature and humidity.** The spec
+  described both readings but never said where to read them, so an app following
+  it showed nothing. Battery, and readings without connecting, still need app
+  support; the broadcast layouts of all 21 models are now data an app can read.
+
+- **Govee thermometer names are matched model by model.** The old pattern also
+  took in Govee plugs, meat probes, buttons and leak sensors, and missed the
+  `GV5111`, `GV5112`, `GV5129`, `GV5179` and `B5178` names. H5102 and H5103 are added.
+
+- **Brightness on older Govee lights.** The H6101 and H6104 backlights and nine
+  other models take 20 to 254, not a percentage, so 100 % came out at about 40 %.
+  Models where it depends on the hardware version are listed.
+
+- **Govee H5082 and H5086 plugs get their own on and off commands**, with one
+  switch for each H5082 outlet. The hardware version request was missing a byte.
+
+- **The Govee light specs no longer claim the H6001 bulb or the H6101 and H6104
+  backlights** under their older names. Those have specs of their own.
 
 - **Fewer devices are taken for something they are not.** AirPods were listed as a
   ProGLOW light controller, because its service number is also a standard
