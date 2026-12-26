@@ -101,6 +101,6 @@ flattened into this file.
 ## Validation: 398/398 passing (397 device specs + 1 example)
 
 Pinned by `test_gaps_md_states_the_real_spec_count` in
-`scripts/test_device_specs.py`: this line said 92/92 for a fortnight after
+`tests/test_device_specs.py`: this line said 92/92 for a fortnight after
 the catalogue passed 130, which is the failure mode of every hand-written
 count. It fails the suite now rather than quietly misleading a reader.
