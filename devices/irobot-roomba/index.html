@@ -558,6 +558,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../router-setup/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Router Setup: Block by Device
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../custom-firmware/" class="md-nav__link">
         
   
@@ -9833,6 +9854,11 @@ broker to use them against. Reported against firmware <code>p25-105</code> (Home
 Assistant community, 2026-04). If you are buying a robot to control
 locally, buy a 2024-or-earlier model. For V4's separate cloud
 custom-authorizer protocol, see <a href="../irobot-roomba-v4/">iRobot Roomba V4</a>.</p>
+<p><strong>An answer to the discovery below doesn't prove local control.</strong> A 104
+Combo <a href="https://community.home-assistant.io/t/1017110">answered it</a> and had
+no open port. Its reply says <code>"ver":"4"</code>, but that doesn't single these
+models out: a j7+ with a working local broker
+<a href="https://github.com/home-assistant/core/issues/112544">says so too</a>.</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">One local client at a time</p>
@@ -9851,12 +9877,15 @@ reads the reply there. Either works. Send the probe more than once: UDP is
 lossy, and a dropped probe is a robot never found.</p>
 <div class="admonition warning">
 <p class="admonition-title">A docked, idle robot answers nothing</p>
-<p>A robot that has been docked and idle powers its radio down and goes silent
-on the LAN — it will not answer this probe, an mDNS query, or a TCP
-connection to 8883. Wake it first (press a button, or hold CLEAN for ~20
-seconds to reboot it) and probe within the wake window. This is the single
-most common reason a scan of a segment that provably has robots on it comes
-back empty.</p>
+<p>A robot that has been docked and idle goes silent on the LAN — it will not
+answer this probe, an mDNS query, or a TCP connection to 8883. Wake it first
+(press a button, or hold CLEAN for ~20 seconds to reboot it) and probe
+within the wake window. This is the single most common reason a scan of a
+segment that provably has robots on it comes back empty.</p>
+<p>iRobot's app can still start such a robot, because it doesn't go through the
+LAN. The robot keeps a connection to iRobot's cloud, and the command comes
+down that. We know of no documented way to wake one from the LAN. Its name
+and address stay in your router's DHCP lease list all the while.</p>
 </div>
 <p>The reply:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
@@ -9876,7 +9905,10 @@ Braava and newer Roombas), so <strong>the BLID is the substring after the first 
 is the MQTT username. A datagram whose hostname starts with neither prefix is
 not a robot; the probe reaches every host on the segment, so filter on it.</p>
 <p>Send the probe more than once. UDP is lossy, and a dropped datagram is a robot
-never found. Robots answer the probe but do not beacon on their own, so a
+never found. If you know the robot's address, send the probe there as well: Home
+Assistant does, up to seven times, six seconds apart. Broadcasts get lost on
+Wi-Fi, and a firewall on your computer lets an answer in only from an address it
+saw you ask. Robots answer the probe but do not beacon on their own, so a
 consumer that only listens finds nothing — the spec's discovery method records
 that as <code>passive_ok: false</code>.</p>
 <div class="admonition warning">
@@ -9890,14 +9922,14 @@ one of the two prefixes above. A parser that assumes everything arriving on
 5678 is its own protocol will report somebody's router as a robot.</p>
 </div>
 <div class="admonition note">
-<p class="admonition-title">There is no mDNS entry here on purpose</p>
-<p>Robots are reported to be visible on 5353, but nothing this page draws on
-names the service type they advertise — so the spec declares no <code>mdns</code>
-discovery method. An earlier revision guessed <code>_amzn-wplay._tcp</code>, which is
-Amazon's Whisperplay (Fire TV) and not iRobot at all. A wrong service type
-is worse than a missing one: it sends a client hunting on somebody else's
-protocol and reports their hardware as robots. The UDP broadcast is the
-documented path; if someone captures the real mDNS type, it can be added.</p>
+<p class="admonition-title">On mDNS, go by the name and not the type</p>
+<p>Home Assistant
+<a href="https://github.com/home-assistant/core/blob/dev/homeassistant/components/roomba/manifest.json">finds robots</a>
+under <code>_amzn-alexa._tcp</code>, by a name that starts with <code>iRobot-</code> or <code>Roomba-</code>.
+The type is named after Amazon's Alexa, not after iRobot, so it proves
+nothing by itself, and the spec declares no <code>mdns</code> discovery method for it.
+An earlier revision guessed <code>_amzn-wplay._tcp</code>, which is Amazon's
+Whisperplay (Fire TV).</p>
 </div>
 <p>Discovery needs broadcast to reach the robot, so a client-isolated guest SSID
 or a VLAN that does not forward broadcast will find nothing even though the
@@ -10157,13 +10189,16 @@ internet access.</p>
 <p>What you lose by blocking it: remote (off-LAN) control from the vendor app,
 cloud-side scheduling, map sync on the mapping models, and OTA updates. What
 keeps working: everything in this document.</p>
-<p>The hosts to block are in the spec's <code>cloud.hosts</code>, marked <code>reported</code> rather
-than <code>confirmed</code> — this project has not captured a robot's DNS traffic, so log
-the robot's own lookups at your router for a day before trusting any blocklist.
-A step-by-step guide for UniFi, MikroTik and the other common home platforms is
-at <a href="https://liberatedbread.com/firewall/">liberatedbread.com/firewall/</a>.</p>
-<p><strong>Order matters</strong>: extract the credentials <em>first</em>. The account route stops
-working the moment the robot or the phone is cut off.</p>
+<p>Block the robot itself, not a list of names. The hosts in the spec's
+<code>cloud.hosts</code> belong to the account route to the password, so blocking them
+breaks that route and leaves the robot online. Nobody has published the name the
+robot connects to.</p>
+<p><a href="../../router-setup/">Router Setup</a> finds the robot and writes the rule for
+OpenWrt and MikroTik. For UniFi and the other common home platforms there are
+steps at <a href="https://liberatedbread.com/firewall/">liberatedbread.com/firewall/</a>.</p>
+<p><strong>Order matters</strong>: get the password <em>first</em>. The account route stops working the
+moment the robot or the phone is cut off. Reading it off the robot itself, with
+the HOME button, is local and still works afterwards.</p>
 <h2 id="setup-and-reset">Setup and reset<a class="headerlink" href="#setup-and-reset" title="Permanent link">&para;</a></h2>
 <p><strong>Initial provisioning</strong> (getting a factory-fresh robot onto Wi-Fi) is a vendor
 app job and is not documented outside iRobot. What a third-party client needs
