@@ -100,7 +100,7 @@ supportAttributes, version, ip, deviceRssi…), `/consumption`,
 RC4 keyed with the 52 ASCII bytes of
 `MTlCaWppbmdTaGFuZ2hhaVdpU2VuZ2xlZEZpMjBBQUJBU0U2NA==` (not base64-decoded),
 no IV, over the compact JSON of the whole `setParamsRequest`; the base64 of the
-ciphertext is the datagram. `scripts/test_sengled_wifi_bulb_spec.py` holds
+ciphertext is the datagram. `tests/test_sengled_wifi_bulb_spec.py` holds
 the spec's vectors.
 
 See `device-specs/devices/sengled-wifi-bulb.yaml` for the full spec.

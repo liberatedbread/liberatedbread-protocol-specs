@@ -843,6 +843,7 @@ IDENTIFICATION_NEAR_MISSES = {
     "ssdp_search_target": "ssdp_search_targets",
     "service_uuid": "service_uuids",
     "mac_prefix": "mac_prefixes",
+    "dhcp_hostname": "dhcp_hostnames",
     "mdns_service_types": "mdns_service_type",
     # Two of the three R-221 spellings. The block is closed now, so these
     # fail the schema too; the table is what turns "additional properties are
@@ -3878,11 +3879,13 @@ PRODUCT_FIXED_LAN_ADDRESSES = {
     "192.168.0.10": frozenset({"wyze-bridge-camera"}),
     "192.168.0.15": frozenset({"wyze-bridge-camera"}),
     "192.168.0.20": frozenset({"wyze-bridge-camera"}),
-    # AR.Drone 1.0/2.0 AP; Govee SoftAP provisioning socket.
+    # AR.Drone 1.0/2.0 AP; Govee SoftAP provisioning socket; OpenWrt's own default.
     "192.168.1.1": frozenset({
         "parrot-arsdk-drone", "govee-rgb-light", "govee-rgbic-light",
-        "govee-home-apk-v7.5.30",
+        "govee-home-apk-v7.5.30", "docs/router-setup.md",
     }),
+    # MikroTik RouterOS's own default.
+    "192.168.88.1": frozenset({"docs/router-setup.md"}),
     # VEVOR VT256 thermal imager's fixed AP address.
     "192.168.1.10": frozenset({"vevor-vt256-thermal-imager"}),
     # Dericam/Wanscam-family static factory-default IP.
