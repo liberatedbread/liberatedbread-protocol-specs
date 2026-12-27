@@ -1397,12 +1397,9 @@ services:
           A log of what happened to the drink, according to python-ember-mug
           issue 97, from a Mug 2 on firmware 406. The mug sends the stored log
           to the first client that subscribes, then new records as they come.
-          First byte: 01 a whole record, 02 the first part of a longer one, 04
-          its last part, 05 the end. A record is 00, a kind, a subkind and a
-          big-endian 32-bit time, then its fields. Kinds: 05 liquid state
-          changed, 07 target set, 0f heating started, 10 a sample every ten
-          minutes, 15 the pour. That fits the records below, but was not
-          checked further here.
+          The layout is in payload_formats.StatisticsPacket and
+          StatisticsRecord. It fits the records below, but was not checked
+          further here.
 
 
           HARDWARE: captured on a Mug 2, and no other public source has it. It is
@@ -1460,11 +1457,6 @@ services:
           whenever the gate reopens.
 
 
-          What the fields mean is unknown. The ff ff ff ff runs may be unset
-          timestamps, which would fit a mug whose clock has never been set, but
-          that is a guess recorded so the next capture has something to falsify.
-
-
           Note that this file's previous format block described a one-byte uint8
           event id, which matches only the terminator.
         format:
@@ -1473,6 +1465,11 @@ services:
             name: "record_id"
             type: "uint8"
             role: "framing"
+            values:
+              1: "whole record"
+              2: "first part of a record"
+              4: "last part of a record"
+              5: "end"
             # HARDWARE: 05 alone terminates a burst. Ids 1, 2 and 4 are followed
             # by a subtype byte, a length byte, and that many payload bytes.
 
@@ -1624,6 +1621,45 @@ features:
         foreground-service entries. The Firmware characteristic (fc54000c)
         may carry a bootloader version at bytes 4-5 on some firmware; fw 367
         returns only four bytes.
+
+payload_formats:
+  StatisticsPacket:
+    description: "One notification on fc540013. Reported by python-ember-mug issue 97 (Mug 2, firmware 406); the framing also fits our capture."
+    fields:
+      - {index: 0, length: 1, name: "packet_type", type: "uint8", values: {1: "whole record", 2: "first part of a record", 4: "last part of a record", 5: "end"}}
+      - {index: 1, length: 1, name: "subtype", type: "uint8", description: "00 with types 1 and 2, 01 with type 4."}
+      - {index: 2, length: 1, name: "payload_length", type: "uint8"}
+      - {index: 3, name: "payload", description: "payload_length bytes."}
+    parse_rules:
+      - "05 is one byte long and has no other fields."
+      - "A type 1 payload is a StatisticsRecord. For a longer one, join the payloads of a type 2 packet and the type 4 packet after it."
+  StatisticsRecord:
+    description: "A record, once joined. Numbers are high byte first, unlike the rest of this mug. Reported by the same source."
+    fields:
+      - {index: 0, length: 1, name: "start", type: "uint8", description: "00."}
+      - {index: 1, length: 1, name: "kind", type: "uint8", values: {5: "liquid state changed", 7: "target set by an app", 15: "heating started", 16: "ten-minute sample", 21: "snapshot at the pour"}}
+      - {index: 2, length: 1, name: "subkind", type: "uint8", description: "Kind 5: the new liquid state, with the codes of fc540008. The same every time for the other kinds."}
+      - {index: 3, length: 4, name: "time", type: "uint32", endianness: "big", unit: "s", description: "Seconds since the pour. If the clock, fc540006, was set, Unix time instead; those values are above 1000000000."}
+      - {index: 7, length: 1, name: "separator", type: "uint8", description: "Reported as ff. Our capture has fc."}
+      - {index: 8, name: "fields", description: "Depends on the kind; see StatisticsTargetFields, StatisticsSampleFields and StatisticsSnapshotFields. Kind 5 has none."}
+    parse_rules:
+      - "7fff and 7fffffff mean no value. Trailing ff bytes are padding."
+    example: "00 05 02 00 00 00 03 fc"
+  StatisticsTargetFields:
+    description: "Kinds 7 and 15, from index 8 of the record."
+    fields:
+      - {index: 0, length: 2, name: "target_temperature", type: "int16", endianness: "big", scale: 0.01, unit: "C"}
+  StatisticsSampleFields:
+    description: "Kind 16, from index 8 of the record."
+    fields:
+      - {index: 0, length: 1, name: "liquid_level", type: "uint8", description: "0 to 30, as fc540005."}
+      - {index: 1, length: 2, name: "temperature", type: "int16", endianness: "big", scale: 0.01, unit: "C"}
+  StatisticsSnapshotFields:
+    description: "Kind 21, from index 8 of the record. The source marks both meanings as a guess."
+    fields:
+      - {index: 0, length: 2, name: "unknown", description: "05 00."}
+      - {index: 2, length: 2, name: "battery", type: "uint16", endianness: "big", unit: "%", description: "Probably the battery level."}
+      - {index: 4, length: 2, name: "battery_temperature", type: "int16", endianness: "big", scale: 0.01, unit: "C", description: "Probably. Sent twice, here and at index 6."}
 
 protocol_details:
   claim:
@@ -1863,6 +1899,9 @@ helpful_urls:
   - title: "python-ember-mug issue 105: pairing on macOS"
     url: "https://github.com/sopelj/python-ember-mug/issues/105"
     description: "Tests on a Mug 2 showing that reconnecting outside pairing mode needs a stored bond."
+  - title: "The statistics stream, decoded"
+    url: "https://github.com/gwhillhouse/ember-mug-app/blob/main/docs/statistics-stream.md"
+    description: "The full account of the fc540013 log, with what was confirmed and what is a guess."
   - title: "python-ember-mug issue 97: the statistics log"
     url: "https://github.com/sopelj/python-ember-mug/issues/97"
     description: "Layout of the records on fc540013."

@@ -125,3 +125,27 @@ def test_pairing_answers_agree(spec):
 def test_mug_3_reset_is_not_given_the_mug_2_hold(spec):
     holds = {p["name"]: p["hold_seconds"] for p in spec["device"]["setup"]["factory_reset"]["procedures"]}
     assert holds == {"Factory reset (Ember Mug 3)": 7, "Factory reset (Ember Mug 2)": 15}
+
+
+def test_statistics_layout_reads_the_captured_records(spec):
+    """The three records from the August capture, as printed in the spec."""
+    packets = [
+        bytes.fromhex("0100080005020000 0003fc"),
+        bytes.fromhex("020010001507000000 03fc05000024ffffffff"),
+        bytes.fromhex("040108ffffffff00050000"),
+    ]
+    formats = spec["payload_formats"]
+    kinds = next(f for f in formats["StatisticsRecord"]["fields"] if f["name"] == "kind")["values"]
+    types = formats["StatisticsPacket"]["fields"][0]["values"]
+    char = characteristic(spec, "fc540013-236c-4c94-8fa9-944a3e5353fa")
+    assert char["format"][0]["values"] == types
+    assert all(p[0] in types and p[2] == len(p) - 3 for p in packets)
+
+    whole, joined = packets[0][3:], packets[1][3:] + packets[2][3:]
+    assert whole == bytes.fromhex(formats["StatisticsRecord"]["example"])
+    assert kinds[whole[1]] == "liquid state changed"
+    assert kinds[joined[1]] == "snapshot at the pour"
+    assert int.from_bytes(whole[3:7], "big") == int.from_bytes(joined[3:7], "big") == 3
+    battery = next(f for f in formats["StatisticsSnapshotFields"]["fields"] if f["name"] == "battery")
+    start = 8 + battery["index"]
+    assert int.from_bytes(joined[start:start + 2], "big") == 36
