@@ -40,7 +40,10 @@ Turn on indications, then write a command ending in CR LF.
 | `:BLE:FIRM:VER?` | The adapter's firmware version |
 
 Each reading is in square brackets: value, prefix, unit, and codes that depend on the
-instrument. Firmware updates are left out.
+instrument.
+
+The adapter takes firmware updates through the standard Silicon Labs service. The spec
+records this so that an app can recognise the service and leave it alone.
 
 See `device-specs/devices/hioki-z3210-instruments.yaml` for the full spec.
 

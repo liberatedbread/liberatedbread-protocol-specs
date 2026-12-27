@@ -85,6 +85,25 @@ def test_huepar_reading():
     assert (got["mode"], got["value_kind"], got["value_coding"]) == ("Distance", "Result", "positive")
 
 
+@pytest.mark.parametrize("frame", [
+    "f10402000501300030 39a5",  # continuous, without a mode or tag
+    "f102020005500301010060",  # status
+    "f1020100041064100a89",  # angle
+    "f10404001c" + "00" * 28 + "24",  # the LDM-GQ block
+    "f104000105",  # echo of back
+    # an area: two sides and a result
+    "f10401001101032130000bb82130000fa03130002ee0" + "00",
+])
+def test_huepar_other_messages_are_not_read_as_a_distance(frame):
+    assert not matches(characteristic(load("huepar-s60-bt"), "0000fff1"), bytes.fromhex(frame))
+
+
+def test_huepar_stop_echo_ends_before_the_first_field():
+    spec = load("huepar-s60-bt")
+    echo = characteristic(spec, "0000fff2")["commands"]["stop_continuous"]["value"]
+    assert len(echo) <= min(f["offset"] for f in characteristic(spec, "0000fff1")["format"])
+
+
 def test_unit_reading():
     char = characteristic(load("uni-t-environmental-meters"), "0000ff02")
     body = bytes.fromhex("aabb100134") + b"  45.6" + bytes([0, 0, 0, 0x32, 0x30, 0x08])
@@ -139,6 +158,16 @@ def test_hioki_commands_are_lines_of_text():
         text = bytes(command["value"]).decode("ascii")
         assert text.endswith("\r\n") and text.strip() in command["notes"], name
     assert bytes(commands["get_readings"]["value"]) == b":BLE:QMEAS?\r\n"
+
+
+def test_hioki_declares_the_adapter_update_service():
+    spec = load("hioki-z3210-instruments")
+    dfu = next(f["dfu"] for f in spec["features"] if f["type"] == "firmware_update")
+    assert dfu["mechanisms"] == ["silabs_ota"]
+    assert set(dfu["services"]) < {s["uuid"] for s in spec["services"]}
+    enter = characteristic(spec, "f7bf3564")["commands"][dfu["enter"]["command"]]
+    assert enter["value"] == [0] and enter["advanced"]
+    assert not any(e.get("command_characteristic", "").startswith("f7bf3564") for e in spec["entities"])
 
 
 @pytest.mark.parametrize("stem", ["huepar-s60-bt", "uni-t-environmental-meters"])

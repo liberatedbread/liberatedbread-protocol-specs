@@ -47,6 +47,9 @@ a list of values, each with a tag byte. In `f1 04 01 00 07 01 01 31 30 00 30 39 
 - in `30 00 30 39` the first digit, 3, is the number of decimals and the rest is 12345,
   so the result is 12.345 m.
 
+The spec's ready-made fields cover readings with one distance. An area or volume has several
+values, with the result last, and needs the list to be read.
+
 Values are in metres whatever the display shows. The larger `LDM-GQ` meters send a
 different, 28-byte block, which is in the spec too.
 
