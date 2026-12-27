@@ -8,6 +8,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Pantelligent smart frying pan** (`pantelligent`): pan temperature and battery, from
+  the vendor's app. Not tried on a pan.
+
+- **Revogi Delite Bluetooth lights** (`revogi-delite`): power, common colours, effects
+  and state for the LTB bulbs, strips and candle. Not tried on a light.
+
+- **Senic Nuimo controller** (`senic-nuimo`): every input, the LED display and battery,
+  from Senic's own SDKs. Not tried on a Nuimo.
+
+- **Nautilus and Schwinn consoles** (`nautilus-schwinn-consoles`): live data from the
+  Schwinn 170/270 and older Nautilus machines. Read-only, not tried on a machine.
+
+- **Pacif-i smart pacifier** (`pacifi-smart-pacifier`): both models' temperature
+  broadcasts and the 2017 model's start and stop commands, with a warning that it is not
+  a medical device. Not tried on a Pacif-i.
+
+- **Twinkly** (`twinkly-lights`): Wi-Fi setup over Bluetooth for Generation II.
+
 - **Keiser M Series bikes and ellipticals** (`keiser-m-series`): cadence, power, heart
   rate, distance and gear from the bike's Bluetooth broadcast. From Keiser's own
   documentation; not tried on a bike.
