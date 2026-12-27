@@ -101,8 +101,8 @@ def test_nautilus_names(name, matches):
 
 
 @pytest.mark.parametrize(("layout", "order", "expected"), [
-    ("FirstModelBroadcast", "little", {"temperature": 36.8}),
-    ("Model2017Broadcast", "big", {"temperature": 36.5, "highest_temperature": 36.8, "battery": 95, "mode": 2}),
+    ("VersionA0Broadcast", "little", {"temperature": 36.8}),
+    ("Version5aBroadcast", "big", {"temperature": 36.5, "highest_temperature": 36.8, "battery": 95, "mode": 2}),
 ])
 def test_pacifi_broadcast_examples(layout, order, expected):
     form = load("pacifi-smart-pacifier")["payload_formats"][layout]
@@ -115,7 +115,7 @@ def test_pacifi_broadcast_examples(layout, order, expected):
         assert round(raw * field.get("scale", 1), 1) == value, name
 
 
-def test_pacifi_models_are_told_apart_by_the_byte_after_the_shared_company_id():
+def test_pacifi_versions_are_told_apart_by_the_byte_after_the_shared_company_id():
     spec = load("pacifi-smart-pacifier")
     matchers = [m["ble"]["manufacturer_data"] for m in spec["device"]["discovery"]["methods"]]
     assert {m["company_id"] for m in matchers} == {0x0133}
