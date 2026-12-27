@@ -1,8 +1,8 @@
 # Pacif-i Smart Pacifier (BlueMaestro) — Research Notes
 
 > **Superseded.** `device-specs/devices/pacifi-smart-pacifier.yaml` is the current spec. It
-> corrects the control write below (the link code goes high byte first) and adds the 2017
-> model, which has a different broadcast and its own commands.
+> corrects the control write below (the link code goes high byte first) and adds a
+> second version, which has a different broadcast and its own commands.
 
 ## What it is
 Pacif-i (BlueMaestro Ltd, UK; launched 2015, ~€40) is a pacifier with a

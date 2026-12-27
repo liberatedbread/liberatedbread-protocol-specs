@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **OWON Bluetooth multimeters** (`owon-bluetooth-multimeter`): live readings from the B35,
+  B41T, CM2100B and OW18E, and the B35 family's buttons. From open-source clients. The
+  decimal point moves between readings, so digits and decimal places are separate fields.
+  Not tried on a meter.
+
+- **Skywatch BL weather stations** (`skywatch-bl`): wind, temperature, humidity, pressure,
+  UV and battery, the owner's corrections and compass calibration. Not tried on a Skywatch.
+
+- **Atlas wristband** (`atlas-wristband`): find by vibration, battery, firmware version,
+  clock and restart. Workout transfer is outlined only. Not tried on a wristband.
+
+- **Pacif-i, Nissan Leaf, Matic, Ember, Echelon**: Pacif-i versions are named by their data
+  (`a0`, `5a`), since nothing ties either to 2017. The Leaf's 2013-2017 state of charge
+  position now comes from Leaf Spy instead of an assumption. Matic tokens have an optional name field. Ember clients
+  are warned not to read the mug's key automatically. Echelon's own app agrees on the
+  Bluetooth identifiers.
+
 - **Pantelligent smart frying pan** (`pantelligent`): pan temperature and battery, from
   the vendor's app. Not tried on a pan.
 
@@ -20,8 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Nautilus and Schwinn consoles** (`nautilus-schwinn-consoles`): live data from the
   Schwinn 170/270 and older Nautilus machines. Read-only, not tried on a machine.
 
-- **Pacif-i smart pacifier** (`pacifi-smart-pacifier`): both models' temperature
-  broadcasts and the 2017 model's start and stop commands, with a warning that it is not
+- **Pacif-i smart pacifier** (`pacifi-smart-pacifier`): both versions' temperature
+  broadcasts and the second version's start and stop commands, with a warning that it is not
   a medical device. Not tried on a Pacif-i.
 
 - **Twinkly** (`twinkly-lights`): Wi-Fi setup over Bluetooth for Generation II.

@@ -10,8 +10,9 @@
 A baby's pacifier with a temperature sensor. It broadcasts its temperature, so a phone
 only has to listen. Both of Blue Maestro's apps for it are gone from the stores.
 
-There are two models with different broadcasts. The 2017 one also reports its battery
-and highest reading, and has to be told to start measuring.
+There are two versions with different broadcasts. The one whose data starts with `5a` also
+reports its battery and highest reading, and has to be told to start measuring. Nothing
+found says which came first.
 
 **It is not a medical device.** Do not use it to judge a fever or decide on medicine.
 It is years old and holds a coin cell, which is dangerous if swallowed. Before every
@@ -27,19 +28,19 @@ of damage. Never boil or microwave it.
 | Confidence | medium (from the vendor's apps and booklet, not tried) |
 
 Press the coloured front to switch it on; hold it for three seconds to switch it off.
-On the 2017 model, connect once and send a start command. No reset was found.
+On the `5a` version, connect once and send a start command. No reset was found.
 
 ## Pairing
 
-None; the booklet says it never bonds with a phone. The first model's buzzer needs a
+None; the booklet says it never bonds with a phone. The `a0` version's buzzer needs a
 code it broadcasts only in link mode, and how to start link mode was not found.
 
 ## Protocol Summary
 
 Manufacturer data, company ID `0x0133` (`33 01` on air). Blue Maestro's other sensors use
-the same ID, so check the next byte: `a0` is the first model and `5a` the 2017 one.
+the same ID, so check the next byte: it is `a0` or `5a`.
 
-| Offset | First model (`a0`), low byte first | 2017 model (`5a`), high byte first |
+| Offset | Version `a0`, low byte first | Version `5a`, high byte first |
 |---|---|---|
 | 1 | 0 for a temperature; otherwise a link code follows | Battery |
 | 2 | Temperature × 10 (2 bytes) | Mode: 0 idle, 1 timed, 2 continuous |
@@ -52,7 +53,7 @@ the same ID, so check the next byte: `a0` is the first model and `5a` the 2017 o
 
 `a0 00 70 01` is 36.8 °C. Never show or log the link code or passcode.
 
-The 2017 model takes one-letter commands on the Nordic UART service: `c` measures until
+The `5a` version takes one-letter commands on the Nordic UART service: `c` measures until
 stopped, `t` takes a timed reading and `s` stops. It answers `o` for success and `e` for
 an error.
 
