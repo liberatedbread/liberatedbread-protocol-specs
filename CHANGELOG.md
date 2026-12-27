@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Ember mugs: how to claim and pair** (`ember-mug`): the claim key is computed from the
+  mug's BLE address, checked against our Mug 2 capture. Pairing is now marked as required,
+  because an unpaired device cannot reconnect outside pairing mode. Also adds the Mug 3's
+  shorter factory reset and removes one unit's key from the notes.
+
 - **Huepar S60-BT laser distance meters** (`huepar-s60-bt`): measure, continuous mode, units,
   reference point, angle and stored readings. From the vendor's app; not tried on a meter.
 
