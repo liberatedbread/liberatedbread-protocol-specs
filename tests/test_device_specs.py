@@ -4431,6 +4431,7 @@ MUST_CARRY_SAFETY_ADVISORY = {
     "laifen-wave-tb92": "caution",
     "lenz-heat-battery": "warning",
     "openevse": "warning",
+    "pentair-screenlogic": "warning",
     "quietcool-smart-attic-fan": "warning",
 }
 _SEVERITY_RANK = {"caution": 0, "warning": 1, "danger": 2}

@@ -35,7 +35,10 @@ about 270 unvalidated write-ups in `research-notes/`, 69 target stubs in
     [Meural Canvas](../devices/meural-canvas.md),
     [Samsung WAM speakers](../devices/samsung-wam-multiroom.md),
     [Green Mountain Grills](../devices/green-mountain-grills.md),
-    [Frontier Silicon radios](../devices/frontier-silicon-fsapi.md), and the
+    [Frontier Silicon radios](../devices/frontier-silicon-fsapi.md),
+    [Daikin Wi-Fi adapters](../devices/daikin-wifi-adapters.md) (identify-only),
+    [Fujitsu FGLair](../devices/fujitsu-fglair.md) (identify-only),
+    [Pentair ScreenLogic](../devices/pentair-screenlogic.md), and the
     original [Nura Nuraphone](../devices/nura-nuraphone.md) Classic SPP profile.
     Newly documented outside those earlier lists: Blackmagic Bluetooth cinema
     cameras, Combustion Probe V1/V2+, Hunter NODE-BT (two-station core),

@@ -474,6 +474,7 @@ def test_a_tagged_setup_step_carries_both_halves():
         "bgh-smart-control",
         "dyson-air-purifier",
         "green-mountain-grills",
+        "samsung-legacy-ac",
         "sengled-wifi-bulb",
         "vector-robot",
         "wemo-devices",
