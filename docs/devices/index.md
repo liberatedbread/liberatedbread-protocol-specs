@@ -271,6 +271,10 @@ spec's `device.setup` block; the patterns are explained in
 | [WaterRower ComModule / SmartRow](waterrower-smartrow.md) | BLE FTMS + SmartRow ASCII | Spec Available | None needed (local telemetry) | WaterRower |
 | [WaterRower S4 / S5 Monitor (USB)](waterrower-s4-s5.md) | USB serial (19200, ASCII) | Identify-only (untested) | Cable only (high) | WaterRower (active) |
 | [Keiser M Series (M3i, M3iX, M5i)](keiser-m-series.md) | BLE (broadcast only) | Spec Available (untested) | None needed (medium) | Keiser (active) |
+| [Huepar S60-BT Laser Distance Meters](huepar-s60-bt.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | Huepar |
+| [UNI-T Bluetooth Environmental Meters](uni-t-environmental-meters.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | UNI-T |
+| [Tramex Data Loggers and Moisture Meters](tramex-moisture-meters.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | Tramex |
+| [Hioki Instruments with the Z3210 Adapter](hioki-z3210-instruments.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | Hioki |
 | [OWON Bluetooth Multimeters](owon-bluetooth-multimeter.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | OWON |
 | [Skywatch BL Pocket Weather Stations](skywatch-bl.md) | BLE | Spec Available (untested) | Pair on first use; `ble_direct` (medium) | JDC Electronic SA |
 | [Atlas Wearables Wristband](atlas-wristband.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | Atlas Wearables (Shut down) |
