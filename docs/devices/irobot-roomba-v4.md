@@ -1,4 +1,4 @@
-# iRobot Roomba V4 (105 / 205 / Combo 405)
+# iRobot Roomba V4 (the 2025 line)
 
 > **Status**: Cloud protocol documented from static app analysis and public implementations; not replayed by this project
 > **Protocol**: Gigya + `/v2/login` + MQTT over TLS/WebSocket with custom authorizer
@@ -7,10 +7,10 @@
 
 ## Overview
 
-The 2025 Roomba line uses the **V4 cloud protocol**. These models refuse local
-BLID/password MQTT connections on TCP 8883, so the legacy
-[iRobot Roomba local-MQTT spec](irobot-roomba.md) does not apply to them. That
-holds even for one that answers its UDP discovery, as
+The 2025 Roomba line uses the **V4 cloud protocol**. Apps control these robots
+through iRobot's cloud, so **don't block one from the internet**. The legacy
+[iRobot Roomba local-MQTT spec](irobot-roomba.md) does not apply, even to a robot
+that answers its UDP discovery, as
 [a 104 Combo does](https://community.home-assistant.io/t/1017110). Instead, V4
 uses account login, deployment-specific AWS IoT, short-lived custom-authorizer
 credentials and a separate command topic.
@@ -19,6 +19,60 @@ Public implementations report working login, custom-authorizer MQTT, mission
 commands and shadow reads. Static analysis of iRobot Home 7.18.0 establishes
 that the backend supplies the IoT signature: native login-response code only
 copies it and contains no client-side derivation.
+
+## Is yours one of these?
+
+The start of iRobot's model number says so. A
+[scan](../router-setup.md#look-around-first) shows it for a robot that is awake, and
+[your iRobot account](../router-setup.md#roombas-ask-your-irobot-account) has it for
+the others:
+
+| Starts with | Roomba |
+|---|---|
+| `Q3` | 105 Vac |
+| `Y3` | 104/105 Combo |
+| `Q4` | 115 Vac |
+| `Y4` | 115 Combo |
+| `Q5` | 125 Vac |
+| `U1` | 205 Vac |
+| `L1` | 205 Combo |
+| `F1` | Mini |
+| `F2` | Mini |
+| `G1` | 405 Combo |
+| `G2` | 415 Combo |
+| `K1` | 504 Vac |
+| `N1` | 505 Combo |
+| `N2` | 515 Combo |
+| `R2` | 575 Combo |
+| `V1` | 615/675 Combo |
+| `W1` | 705 Vac |
+| `X1` | 705 Combo |
+| `W2` | 715 Vac |
+| `W3` | 725 Combo |
+| `X2` | 775 Combo |
+| `Z1` | 875 |
+| `Z2` | 925 |
+
+Go by the number, not the name: the older Roomba 675 (`R675…`) works locally. So do
+the Combo Essential, the Combo 10 Max and the others in
+[the local spec](irobot-roomba.md). A number in neither list is one nobody has told
+us about.
+
+The list is from roombapy-prime. Owners have reported `G1`, `N1`, `W1`, `Y3` and
+`Y4` from real robots. The rest comes from the vendor app.
+
+## One local lead: the 705
+
+A 104 and a 105 refused connections on TCP 8883. The 705 Vac opens that port
+during Bluetooth setup and shuts it at the next reboot (firmware
+`p25-705+9.3.6`, August 2026). An ordinary TLS client still gives up, because the
+robot signs with a key that doesn't match its certificate.
+
+[irobot-explore](https://github.com/samm-git/irobot-explore) gets in with a TLS
+library changed to skip that check and the `password` from the account. It reports
+that find, start, pause, resume and dock worked, while status still came from the
+cloud. That is one project and one model, so don't block a 705 on the strength of
+it.
 
 ## Authentication flow
 
@@ -201,7 +255,9 @@ Remaining work:
 ## References
 
 - [roomba-v4 public protocol and controller](https://github.com/lvigilantecorreo-commits/roomba-v4)
-- [roombapy-prime](https://github.com/johnnyh1975/roombapy-prime/tree/c867d89f92e812d5e3644d33c7cdd32276987848)
+- [roombapy-prime](https://github.com/johnnyh1975/roombapy-prime/tree/c867d89f92e812d5e3644d33c7cdd32276987848),
+  and [its current README](https://github.com/johnnyh1975/roombapy-prime) for the
+  model numbers and the 705's local port
 - [irobot-explore](https://github.com/samm-git/irobot-explore)
 - [dorita980, for pre-V4 local MQTT](https://github.com/koalazak/dorita980)
 
