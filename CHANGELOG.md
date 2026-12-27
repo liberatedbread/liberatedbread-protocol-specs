@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Huepar S60-BT laser distance meters** (`huepar-s60-bt`): measure, continuous mode, units,
+  reference point, angle and stored readings. From the vendor's app; not tried on a meter.
+
+- **UNI-T environmental meters** (`uni-t-environmental-meters`): readings and buttons of the
+  UT333BT, UT353BT, UT363BT and UT383BT, and the reading layouts of the UT325F and UT372D.
+  Not tried on a meter.
+
+- **Tramex data loggers and moisture meters** (`tramex-moisture-meters`): broadcast readings,
+  and starting, stopping and downloading a logger. Not tried on a Tramex.
+
+- **Hioki instruments with the Z3210 adapter** (`hioki-z3210-instruments`): the text commands
+  for identity and readings. Not tried on a Hioki.
+
+- **Pantelligent**: temperature and battery are unsigned, as the vendor's app reads them.
+
 - **OWON Bluetooth multimeters** (`owon-bluetooth-multimeter`): live readings from the B35,
   B41T, CM2100B and OW18E, and the B35 family's buttons. From open-source clients. The
   decimal point moves between readings, so digits and decimal places are separate fields.
