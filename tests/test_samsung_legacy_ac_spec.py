@@ -153,9 +153,21 @@ def test_enum_parameters_match_the_attribute_table(spec, dplug):
         assert enum == attrs[attr]["values"], command
     swing = spec["commands"]["set_swing"]["parameters"]["direction"]["enum"]
     assert set(swing) <= set(attrs["AC_FUN_DIRECTION"]["values"])
-    low, high = attrs["AC_FUN_TEMPSET"]["range"]
+    ranges = attrs["AC_FUN_TEMPSET"]["range_by_unit"]
+    assert ranges == {"C": [16, 30], "F": [60, 86]}
     temp = spec["commands"]["set_temperature"]["parameters"]["temperature"]
-    assert (temp["min"], temp["max"]) == (low, high)
+    # The range depends on the unit, so the parameter carries no fixed one,
+    # and its unit follows the FAHRENHEIT option bit like the readings do.
+    assert "min" not in temp and "max" not in temp
+    assert temp["unit_source"] == "device_setting"
+    assert set(temp["unit_values"].values()) == set(ranges)
+    fields = {f["name"]: f for f in spec["payload_formats"]["DeviceStateResponse"]["fields"]}
+    for name in ("AC_FUN_TEMPSET", "AC_FUN_TEMPNOW"):
+        assert fields[name]["unit_reference"] == temp["unit_reference"], name
+        assert fields[name]["unit_values"] == temp["unit_values"], name
+    assert temp["unit_reference"].split(".")[1] in fields
+    fahrenheit_bit = next(int(k) for k, v in attrs_option_bits(spec).items() if v.startswith("FAHRENHEIT"))
+    assert {k for k, v in temp["unit_values"].items() if v == "F"} == {fahrenheit_bit}
 
 
 def test_control_requests_name_the_attribute_they_set(spec):
@@ -197,7 +209,7 @@ def test_device_state_example_decodes(spec, dplug):
     for key in ("AC_FUN_POWER", "AC_FUN_OPMODE", "AC_FUN_WINDLEVEL",
                 "AC_FUN_DIRECTION", "AC_FUN_COMODE"):
         assert state[key] in attrs[key]["values"], key
-    low, high = attrs["AC_FUN_TEMPSET"]["range"]
+    low, high = attrs["AC_FUN_TEMPSET"]["range_by_unit"]["C"]
     assert low <= int(state["AC_FUN_TEMPSET"]) <= high
     assert int(state["AC_FUN_TEMPNOW"]) == 27
     # The read_state returns list names exactly what the climate entity reads.
@@ -274,3 +286,7 @@ def test_no_key_material_or_private_addresses_leak():
         for address in re.findall(r"192\.168\.\d+\.\d+", text):
             assert address in {"192.168.1.50", "192.168.1.254"}, (path.name, address)
     assert "192.168.1.254" not in DOC_PATH.read_text(encoding="utf-8")
+
+
+def attrs_option_bits(spec) -> dict:
+    return spec["protocol_details"]["samsung_dplug"]["option_code"]["bits"]

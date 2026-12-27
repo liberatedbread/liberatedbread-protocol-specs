@@ -185,21 +185,50 @@ def test_every_set_command_carries_the_mandatory_fields(spec):
         assert keys == ["pow", "mode", "stemp", "shum", "f_rate", "f_dir"], name
 
 
+def resolve_target_mode_sources(lookup: dict, mode: str, state: dict[str, str]) -> dict[str, str]:
+    """Apply protocol_details.daikin_http.mode_memory.target_mode_sources:
+    each listed parameter takes the target mode's field when the read-back
+    carries it, and its fallback source otherwise."""
+    chosen = {}
+    for name, rule in lookup["parameters"].items():
+        for source in (rule["prefer"].replace("{mode}", mode), rule["fallback"]):
+            match = STATE_SOURCE.match(source)
+            assert match and match.group(1) == "get_control_info", source
+            if match.group(2) in state:
+                chosen[name] = state[match.group(2)]
+                break
+    return chosen
+
+
+def test_mode_change_lookup_is_declared_and_consistent(spec, classic):
+    lookup = classic["mode_memory"]["target_mode_sources"]
+    command = spec["commands"][lookup["command"]]
+    params = command["parameters"]
+    assert lookup["mode_parameter"] in params
+    for name, rule in lookup["parameters"].items():
+        # The fallback is the parameter's own declared source.
+        assert rule["fallback"] == params[name]["source"], name
+        prefix = classic["mode_memory"][name]
+        assert rule["prefer"] == f"state:get_control_info.{prefix}{{mode}}", name
+
+
 def test_mode_change_uses_the_target_modes_memory(spec, classic):
-    """set_hvac_mode's example substitutes dt4/dh4/dfr4 for heat, as
-    protocol_details.daikin_http.mode_memory says."""
-    memory = classic["mode_memory"]
+    """Following target_mode_sources reproduces set_hvac_mode's example,
+    which substitutes dt4/dh4/dfr4 for heat."""
+    lookup = classic["mode_memory"]["target_mode_sources"]
     state = control_info(spec)
     mode = "4"
-    chosen = {"mode": mode}
-    for field in ("stemp", "shum", "f_rate"):
-        remembered = memory[field] + mode
-        if remembered in state:
-            chosen[field] = state[remembered]
+    chosen = {"mode": mode, **resolve_target_mode_sources(lookup, mode, state)}
     command = spec["commands"]["set_hvac_mode"]
     assert render(command, chosen, state) == command["example_body"]
-    # Without the memory the request would carry cool's 24.0, not heat's 22.0.
+    # Without the lookup the request would carry cool's 24.0, not heat's 22.0.
     assert render(command, {"mode": mode}, state) != command["example_body"]
+
+
+def test_leaving_dry_mode_never_sends_the_dry_placeholder(spec, classic):
+    lookup = classic["mode_memory"]["target_mode_sources"]
+    state = {**control_info(spec), "mode": "2", "stemp": "M", "dt3": "25.0"}
+    assert resolve_target_mode_sources(lookup, "3", state)["stemp"] == "25.0"
 
 
 def test_enum_tables_agree_with_command_parameters(spec, classic):

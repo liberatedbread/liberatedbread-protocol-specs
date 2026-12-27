@@ -614,7 +614,7 @@ protocol_details:
     attributes:
       AC_FUN_POWER: {access: "RW", values: ["On", "Off"]}
       AC_FUN_OPMODE: {access: "RW", values: ["Auto", "Cool", "Dry", "Wind", "Heat"], notes: "Wind is fan-only. Reads NotSupported on some units while power is Off. Setting it does not switch the unit on: send AC_FUN_POWER On first, as every client does."}
-      AC_FUN_TEMPSET: {access: "RW", type: "integer", unit: "C", range: [16, 30], notes: "Whole degrees as a decimal string. Fahrenheit (60-86) on units whose OPTIONCODE has the FAHRENHEIT bit."}
+      AC_FUN_TEMPSET: {access: "RW", type: "integer", unit: "C", range_by_unit: {C: [16, 30], F: [60, 86]}, notes: "Whole degrees as a decimal string, in C, or in F on units whose OPTIONCODE has the FAHRENHEIT bit (payload_formats.DeviceStateResponse.fields)."}
       AC_FUN_TEMPNOW: {access: "R", type: "integer", unit: "C", notes: "Indoor (room) temperature, whole degrees, same unit rule as TEMPSET."}
       AC_FUN_WINDLEVEL: {access: "RW", values: ["Auto", "Low", "Mid", "High", "Turbo"], notes: "Turbo only on some units."}
       AC_FUN_DIRECTION: {access: "RW", values: ["Fixed", "SwingUD", "SwingLR", "Rotation", "Indirect", "Direct", "Center", "Wide", "Left", "Right", "Long", "Off"], notes: "Fixed = no swing, SwingUD = vertical, SwingLR = horizontal (only with the LR_LOUVER option bit), Rotation = both. The rest are fixed vane positions some units report."}
@@ -743,6 +743,10 @@ payload_formats:
       - "Require root Response with Type DeviceState and Status Okay."
       - "Read every DeviceState/Device/Attr: ID -> Value (strings)."
       - "Numbers are decimal strings; temperatures are whole degrees in C unless OPTIONCODE has the FAHRENHEIT bit."
+    fields:
+      - {name: "AC_ADD2_OPTIONCODE", description: "Feature bitmask (protocol_details.samsung_dplug.option_code). OPTIONCODE & 4 is the FAHRENHEIT bit the temperatures follow."}
+      - {name: "AC_FUN_TEMPSET", unit: "C", unit_source: "device_setting", unit_reference: "DeviceStateResponse.AC_ADD2_OPTIONCODE", unit_values: {0: "C", 4: "F"}, description: "Setpoint; unit_values is keyed by OPTIONCODE & 4."}
+      - {name: "AC_FUN_TEMPNOW", unit: "C", unit_source: "device_setting", unit_reference: "DeviceStateResponse.AC_ADD2_OPTIONCODE", unit_values: {0: "C", 4: "F"}, description: "Room temperature; unit_values is keyed by OPTIONCODE & 4."}
     example: '<Response Type="DeviceState" Status="Okay"><DeviceState><Device DUID="00005E005301" GroupID="AC" ModelID="AC"><Attr ID="AC_FUN_ENABLE" Type="RW" Value="Enable"/><Attr ID="AC_FUN_POWER" Type="RW" Value="On"/><Attr ID="AC_FUN_OPMODE" Type="RW" Value="Cool"/><Attr ID="AC_FUN_TEMPSET" Type="RW" Value="24"/><Attr ID="AC_FUN_TEMPNOW" Type="R" Value="27"/><Attr ID="AC_FUN_WINDLEVEL" Type="RW" Value="Auto"/><Attr ID="AC_FUN_DIRECTION" Type="RW" Value="Fixed"/><Attr ID="AC_FUN_COMODE" Type="RW" Value="Off"/><Attr ID="AC_ADD2_OPTIONCODE" Type="R" Value="32936"/></Device></DeviceState></Response>'
   StatusUpdate:
     description: "Generation A unsolicited push on any state change. Attr elements carry ID and Value and may omit Type."
@@ -810,8 +814,8 @@ commands:
     returns:
       - {name: "AC_FUN_POWER", type: "string", description: "On | Off."}
       - {name: "AC_FUN_OPMODE", type: "string", description: "Auto | Cool | Dry | Wind | Heat."}
-      - {name: "AC_FUN_TEMPSET", type: "integer", unit: "C", description: "Setpoint, whole degrees."}
-      - {name: "AC_FUN_TEMPNOW", type: "integer", unit: "C", description: "Room temperature, whole degrees."}
+      - {name: "AC_FUN_TEMPSET", type: "integer", description: "Setpoint, whole degrees, in C or F by the FAHRENHEIT option bit (payload_formats.DeviceStateResponse.fields)."}
+      - {name: "AC_FUN_TEMPNOW", type: "integer", description: "Room temperature, whole degrees, same unit rule as AC_FUN_TEMPSET."}
       - {name: "AC_FUN_WINDLEVEL", type: "string", description: "Auto | Low | Mid | High | Turbo."}
       - {name: "AC_FUN_DIRECTION", type: "string", description: "Fixed | SwingUD | SwingLR | Rotation | vane positions."}
       - {name: "AC_FUN_COMODE", type: "string", description: "Preset, see protocol_details.samsung_dplug.attributes."}
@@ -857,7 +861,19 @@ commands:
     body: '<Request Type="DeviceControl"><Control CommandID="cmd" DUID="{duid}"><Attr ID="AC_FUN_TEMPSET" Value="{temperature}" /></Control></Request>'
     parameters:
       duid: {type: "string", required: true, source: "state:device_list.duid", description: "Wi-Fi MAC, upper-case hex, no separators."}
-      temperature: {type: "integer", required: true, min: 16, max: 30, unit: "C", description: "Whole degrees, sent as a decimal string. 60-86 on Fahrenheit units."}
+      temperature:
+        type: "integer"
+        required: true
+        unit: "C"
+        unit_source: "device_setting"
+        unit_reference: "DeviceStateResponse.AC_ADD2_OPTIONCODE"
+        unit_values: {0: "C", 4: "F"}
+        description: >
+          Whole degrees, sent as a decimal string. The unit follows the
+          FAHRENHEIT option bit: unit_values is keyed by OPTIONCODE & 4.
+          No fixed min/max, because the range depends on that unit: 16-30
+          in C, 60-86 in F
+          (protocol_details.samsung_dplug.attributes.AC_FUN_TEMPSET.range_by_unit).
     example_body: '<Request Type="DeviceControl"><Control CommandID="cmd" DUID="00005E005301"><Attr ID="AC_FUN_TEMPSET" Value="24" /></Control></Request>'
     example_notes: "Unit 00:00:5E:00:53:01, 24 C."
     verification: "reported"
@@ -974,8 +990,10 @@ entities:
       Off is AC_FUN_POWER Off, not a mode; the HVAC mode shown when power is
       On is AC_FUN_OPMODE (Auto = heat_cool, Wind = fan_only). Swing is
       set_swing and presets set_preset; no climate role binds them. State
-      also arrives as StatusUpdate pushes on the open connection. Fahrenheit
-      units (FAHRENHEIT option bit) use 60-86 F.
+      also arrives as StatusUpdate pushes on the open connection. unit,
+      min_temp and max_temp are the Celsius default; on a unit with the
+      FAHRENHEIT option bit the bound fields are in F
+      (payload_formats.DeviceStateResponse.fields) and the range is 60-86.
   - platform: "sensor"
     name: "Room Temperature"
     device_class: "temperature"
@@ -985,7 +1003,7 @@ entities:
     state_command: "read_state"
     state_mapping:
       value: "AC_FUN_TEMPNOW"
-    notes: "Whole degrees; Fahrenheit on FAHRENHEIT units."
+    notes: "Whole degrees. unit is the Celsius default; the bound field follows the FAHRENHEIT option bit (payload_formats.DeviceStateResponse.fields)."
 
 evidence:
   documentation_review: >

@@ -293,3 +293,20 @@ def test_no_real_identifiers_in_vectors():
     # Only the OUI and the placeholder tail appear as MAC text.
     for mac in re.findall(r"00-C0-33-([0-9A-F]{2}-[0-9A-F]{2}-[0-9A-F]{2})", text):
         assert mac == "DD-EE-FF", mac
+
+
+def test_setpoint_bounds_come_from_the_controller_configuration():
+    """A Celsius panel takes 28 or 38; a fixed Fahrenheit range would refuse
+    them, so the setpoint commands carry no min/max and the bounds are read
+    per body from the controller configuration, in the panel's own unit."""
+    bounds = SPEC["protocol_details"]["screenlogic_protocol"]["setpoint_bounds"]
+    config_fields = {f["name"] for f in SPEC["payload_formats"]["ControllerConfigReply"]["fields"]}
+    assert bounds["unit_reference"].split(".")[1] in config_fields
+    for body in ("0", "1"):
+        for edge in ("min", "max"):
+            message, field = bounds["by_body"][body][edge].split(".")
+            assert message == "ControllerConfigReply" and field in config_fields
+    for name in bounds["commands"]:
+        temperature = SPEC["commands"][name]["parameters"]["temperature"]
+        assert "min" not in temperature and "max" not in temperature, name
+        assert temperature["unit_reference"] == bounds["unit_reference"], name
