@@ -4,36 +4,38 @@
 
 `token_flow` (schema `$defs.setup_method.token_flow`) is the executable form of
 a `cloud_account` onboarding method: the ordered HTTP calls that turn an
-account sign-in into the per-device credentials a client stores. Two specs
-carry one today — `irobot-roomba.yaml` (a Gigya assertion chained into the
-iRobot IoT API) and `eufymake-e1.yaml` (an ECDH-sealed password, then a device
-list and a per-device key fetch).
+account sign-in into the per-device credentials a client stores.
 
-This module transcribes the consumer's side of a `token_flow` using nothing but
-the standard library and PyYAML, the way `test_roomba_spec.py` does for the
-local handshake. A small executor walks the requests in order, resolves every
-`source:`/placeholder against the inputs and the values captured so far, feeds
-each request a canned reply, and reads the result out. It proves two things:
-that every flow in the repo is internally consistent (no `capture:` used before
-it is produced, no dangling `input:`/`handshake:`/request id), and that the two
-real flows, run against replies shaped like the vendors', yield the credentials
-their `issues_credentials` promise.
+These run every flow in the repo through `scripts/_token_flow.py`, which knows
+nothing about any vendor, with replies made up in the vendors' shape. They hold
+the specs to two things: that each flow is consistent (no `capture:` used before
+it is produced, no dangling `input:`/`handshake:`/request id), and that the
+requests go out as the vendor wants them and yield the credentials their
+`issues_credentials` promise. The runner carries somebody's account password, so
+the last part checks how it treats that.
 
-It does NOT perform the ECDH seal: there is no stdlib P-256, and the server's
-private half is not ours, so a round trip is impossible anyway. The seal is
-stubbed, and what the test holds the spec to is the WIRING — that the sealed
-password and the ephemeral public key land in the right body fields. As with
-the rest of this repo: self-consistent and implementable, not proven on the
-wire.
+The ECDH seal in eufyMake's flow is stubbed, because the standard library has no
+P-256. What the test holds that spec to is the wiring: the sealed password and
+the ephemeral public key land in the right body fields. As with the rest of this
+repo: self-consistent and implementable, not proven on the wire.
 """
 
 from __future__ import annotations
 
+import datetime
+import ipaddress
+import json
 import re
+import ssl
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import pytest
 import yaml
+
+import _token_flow as flow
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEVICES = REPO_ROOT / "device-specs" / "devices"
@@ -48,11 +50,9 @@ _SOURCE_KINDS = ("input", "capture", "literal", "handshake", "credential")
 def _methods_with_flows():
     found = []
     for path in sorted(DEVICES.glob("*.yaml")):
-        spec = yaml.safe_load(path.read_text())
+        spec = yaml.safe_load(path.read_text(encoding="utf-8"))
         methods = spec.get("device", {}).get("setup", {}).get("methods", []) or []
-        for method in methods:
-            if "token_flow" in method:
-                found.append((path.name, method))
+        found += [(path.name, method) for method in methods if "token_flow" in method]
     return found
 
 
@@ -61,178 +61,19 @@ FLOW_IDS = [name for name, _ in FLOWS]
 
 
 def _load(device):
-    spec = yaml.safe_load((DEVICES / device).read_text())
-    for method in spec["device"]["setup"]["methods"]:
-        if "token_flow" in method:
-            return method
-    raise AssertionError(f"no token_flow in {device}")
+    return dict(FLOWS)[device]
 
 
-# --------------------------------------------------------------------------- #
-# A deliberately small token_flow executor.
-# --------------------------------------------------------------------------- #
-class FlowError(Exception):
-    pass
+class Vendor:
+    """Stands in for the vendor's servers: gives these replies in turn, and remembers what it was sent."""
 
+    def __init__(self, *replies):
+        self.replies = [reply if isinstance(reply, tuple) else (200, reply) for reply in replies]
+        self.asked = []
 
-def _subst(template, scope):
-    """Fill {name} placeholders in a path/reply_path from the current scope."""
-
-    def repl(match):
-        key = match.group(1)
-        if key not in scope:
-            raise FlowError(f"unresolved placeholder {{{key}}} in {template!r}")
-        return str(scope[key])
-
-    return _PLACEHOLDER.sub(repl, template)
-
-
-def _dig(body, reply_path, scope):
-    """Navigate a dotted reply_path with [index]/[key]/[] segments.
-
-    `[]` means 'collect this field across a list'. A bracketed name that is a
-    capture is substituted first (deployments[current_deployment].httpBase).
-    """
-    path = _subst(reply_path, scope)
-    tokens = re.findall(r"[^.\[\]]+|\[\]|\[[^\]]*\]", path)
-    cur = body
-    for tok in tokens:
-        if tok == "[]":
-            if not isinstance(cur, list):
-                raise FlowError(f"[] on non-list at {reply_path!r}")
-            return cur  # caller reads the trailing field off each element
-        if tok.startswith("[") and tok.endswith("]"):
-            inner = tok[1:-1]
-            cur = cur[int(inner)] if inner.lstrip("-").isdigit() else cur[inner]
-        else:
-            cur = cur[tok]
-    return cur
-
-
-def _collect(body, reply_path, scope):
-    """Like _dig, but for a `[]` path returns the field off every element."""
-    path = _subst(reply_path, scope)
-    if "[]" not in path:
-        return _dig(body, reply_path, scope)
-    before, after = path.split("[]", 1)
-    arr = _dig(body, before.rstrip("."), scope)
-    field = after.lstrip(".")
-    return [_dig(el, field, {}) if field else el for el in arr]
-
-
-def _available(expr, inputs, captures):
-    """Whether an optional field's source can be resolved on this attempt."""
-    kind, _, rest = expr.partition(":")
-    if kind == "input":
-        return rest in inputs
-    if kind == "capture":
-        return rest in captures
-    return True  # literal / handshake / credential are always available
-
-
-def _resolve_source(expr, inputs, captures, seal):
-    kind, _, rest = expr.partition(":")
-    if kind == "input":
-        return inputs[rest]
-    if kind == "capture":
-        return captures[rest]
-    if kind == "literal":
-        return rest
-    if kind == "credential":
-        return f"<credential:{rest}>"
-    if kind == "handshake":
-        name, _, suffix = rest.partition(".")
-        return seal(name, suffix or "sealed")
-    raise FlowError(f"unknown source kind in {expr!r}")
-
-
-def run_flow(method, inputs, replies, seal=None):
-    """Execute a token_flow against canned replies keyed by request id.
-
-    Returns (captures, devices) where devices is the list the `result` block
-    enumerates, each a dict of its issued credential values.
-    """
-    flow = method["token_flow"]
-    captures = {}
-    seal = seal or (lambda name, part: f"<{name}:{part}>")
-
-    def scope():
-        return {**inputs, **captures}
-
-    for req in flow["requests"]:
-        rid = req["id"]
-        # Resolving these is the point even though the reply is canned:
-        # a placeholder or source that cannot resolve is the bug we catch.
-        _subst(req["path"], scope())
-        host = req.get("host")
-        if host and host.get("source") == "capture":
-            captures[host["capture"]]  # must already exist
-        for header in req.get("headers", []):
-            _resolve_source(header["source"], inputs, captures, seal)
-        for field in req.get("body", []):
-            if field.get("optional") and not _available(field["source"], inputs, captures):
-                continue  # a retry-only field (captcha, 2FA) absent on this attempt
-            _resolve_source(field["source"], inputs, captures, seal)
-        reply = replies[rid]
-        for cap in req.get("captures", []):
-            try:
-                captures[cap["name"]] = _collect(reply, cap["reply_path"], scope())
-            except (KeyError, IndexError, FlowError):
-                # A field that only some replies carry (a captcha id on a
-                # captcha_required answer) is simply not produced when absent.
-                pass
-
-    devices = _extract_devices(method, replies)
-    return captures, devices
-
-
-def _leaf(reply_path):
-    """The final field name of a reply_path ('data[].secret_key' -> secret_key)."""
-    return re.split(r"[.\[\]]", reply_path.rstrip("]"))[-1]
-
-
-def _extract_devices(method, replies):
-    """Read the per-device credentials out, following result + issues_credentials.
-
-    Credentials whose `request` is the result's own request are read from each
-    device object; credentials from another request are joined back by the
-    result's id_field (eufyMake's DSK fetch).
-    """
-    flow = method["token_flow"]
-    result = flow.get("result")
-    issues = method.get("issues_credentials", {})
-    if not result:
-        return []
-
-    from_reply = replies[result["from"]]
-    container = result["container"]
-    if container == "map":
-        mapping = _dig(from_reply, result["key_path"], {})
-        devices = [{"_id": k, "_obj": v} for k, v in mapping.items()]
-    elif container == "list":
-        arr = _dig(from_reply, result["key_path"], {})
-        idf = result["id_field"]
-        devices = [{"_id": el[idf], "_obj": el} for el in arr]
-    else:  # single
-        devices = [{"_id": None, "_obj": from_reply}]
-
-    for name in result.get("per_device", []):
-        spec = issues[name]
-        req = spec.get("request")
-        rp = spec["reply_path"]
-        if req and req != result["from"]:
-            # A secondary request's reply, joined back onto each device. Matched
-            # positionally here, since the canned replies share the device order.
-            arr = _collect(replies[req], rp, {})
-            for dev, value in zip(devices, arr, strict=False):
-                dev[name] = value
-        elif container == "map" and rp == result["key_path"]:
-            for dev in devices:
-                dev[name] = dev["_id"]  # the credential IS the map key (the BLID)
-        else:
-            for dev in devices:
-                dev[name] = dev["_obj"].get(_leaf(rp))
-    return devices
+    def __call__(self, method, url, headers, body):
+        self.asked.append((method, url, headers, body))
+        return self.replies[len(self.asked) - 1]
 
 
 # --------------------------------------------------------------------------- #
@@ -300,132 +141,290 @@ def test_every_source_and_placeholder_resolves_in_order(method):
 
 
 # --------------------------------------------------------------------------- #
-# The iRobot flow, driven against a reply shaped like the vendor's.
+# The iRobot flow, driven against replies shaped like the vendor's.
 # --------------------------------------------------------------------------- #
-ROOMBA_BLID = "3176D6C8B1234567"
-ROOMBA_PASSWORD = ":1:1486937829:gktkDoYpWaDxCfGh"
+BLID = "3176D6C8B1234567"
+ROBOT = {"password": ":1:1486937829:gktkDoYpWaDxCfGh", "name": "Rosie", "sku": "R981020", "softwareVer": "3.x"}
+ME = {"country_code": "US", "email": "me+robots@example.com", "password": "p&ss=w\u00f6rd %"}
+DIRECTORY = {
+    "gigya": {"api_key": "3_test_key", "datacenter_domain": "us1.gigya.com"},
+    "current_deployment": "v0.11",
+    "deployments": {
+        "v005": {"httpBase": "https://old.example.com"},
+        "v0.11": {"httpBase": "https://unauth3.prod.iot.irobotapi.com"},
+    },
+}
+SIGNED_IN = {"errorCode": 0, "UID": "abc-uid", "UIDSignature": "sig==", "signatureTimestamp": "1700000000"}
+
+
+def _roomba(*replies):
+    vendor = Vendor(*replies)
+    return vendor, lambda: flow.run(_load("irobot-roomba.yaml"), ME, vendor)
 
 
 def test_roomba_flow_yields_the_blid_and_password():
-    method = _load("irobot-roomba.yaml")
-    inputs = {"country_code": "US", "email": "nobody@example.com", "password": "pw"}
-    replies = {
-        "discover": {
-            "gigya": {"api_key": "3_test_key", "datacenter_domain": "us1.gigya.com"},
-            "current_deployment": "v011",
-            "deployments": {"v011": {"httpBase": "https://unauth2.prod.iot.irobotapi.com"}},
-        },
-        "gigya_login": {
-            "errorCode": 0,
-            "UID": "abc-uid",
-            "UIDSignature": "sig==",
-            "signatureTimestamp": "1700000000",
-        },
-        "irobot_login": {
-            "robots": {
-                ROOMBA_BLID: {
-                    "password": ROOMBA_PASSWORD,
-                    "name": "Roomba",
-                    "sku": "R981020",
-                    "softwareVer": "3.x",
-                }
-            }
-        },
+    vendor, run = _roomba(DIRECTORY, SIGNED_IN, {"robots": {BLID: ROBOT, "not a robot": None}})
+    (robot,) = run()
+    assert (robot.id, robot.entry["name"]) == (BLID, "Rosie")
+    assert robot.credentials == {"blid": BLID, "password": ROBOT["password"]}
+    assert ROBOT["password"] not in repr(robot)
+
+    discover, gigya, irobot = vendor.asked
+    assert discover == (
+        "GET", "https://disc-prod.iot.irobotapi.com/v1/discover/endpoints?country_code=US", {}, None,
+    )  # fmt: skip
+    # A form, with the characters that mean something in one escaped.
+    assert gigya[:3] == (
+        "POST", "https://accounts.us1.gigya.com/accounts.login",
+        {"Content-Type": "application/x-www-form-urlencoded"},
+    )  # fmt: skip
+    assert parse_qs(gigya[3].decode("ascii"), strict_parsing=True) == {
+        "apiKey": ["3_test_key"], "loginID": [ME["email"]], "password": [ME["password"]], "targetEnv": ["mobile"],
+    }  # fmt: skip
+    # The API base is that of the deployment the directory calls current.
+    assert irobot[:3] == (
+        "POST", "https://unauth3.prod.iot.irobotapi.com/v2/login", {"Content-Type": "application/json"},
+    )  # fmt: skip
+    body = json.loads(irobot[3])
+    assert body.pop("app_id").startswith("ANDROID-")
+    assert body == {
+        "assume_robot_ownership": 0,  # the number, as dorita980 sends it
+        "gigya": {"uid": "abc-uid", "signature": "sig==", "timestamp": "1700000000"},
     }
-    captures, devices = run_flow(method, inputs, replies)
-
-    # The discovery indirection resolved: the deployment named by
-    # current_deployment supplied the API base the login was addressed to.
-    assert captures["http_base"] == "https://unauth2.prod.iot.irobotapi.com"
-    assert captures["gigya_uid"] == "abc-uid"
-    assert len(devices) == 1
-    dev = devices[0]
-    assert dev["blid"] == ROOMBA_BLID
-    assert dev["password"] == ROOMBA_PASSWORD
 
 
-def test_roomba_flow_needs_the_login_base_before_it_can_log_in():
-    """Drop the deployment the discovery named and the flow fails at resolve."""
-    method = _load("irobot-roomba.yaml")
-    inputs = {"country_code": "US", "email": "n@e.com", "password": "pw"}
-    replies = {
-        "discover": {
-            "gigya": {"api_key": "k", "datacenter_domain": "us1.gigya.com"},
-            "current_deployment": "v011",
-            "deployments": {},  # the named deployment is missing
-        },
-        "gigya_login": {"errorCode": 0, "UID": "u", "UIDSignature": "s", "signatureTimestamp": "1"},
-        "irobot_login": {"robots": {}},
-    }
-    with pytest.raises((FlowError, KeyError)):
-        run_flow(method, inputs, replies)
+def test_the_account_password_only_goes_to_the_sign_in():
+    vendor, run = _roomba(DIRECTORY, SIGNED_IN, {"robots": {}})
+    assert run() == []
+    sent = [str(asked) for asked in vendor.asked]
+    assert ["password" in text for text in sent] == [False, True, False]
+
+
+@pytest.mark.parametrize(
+    "replies, meaning, said",
+    [
+        ([{"current_deployment": "v0.11", "deployments": {}}], "", "gigya"),  # a country that isn't served
+        ([DIRECTORY | {"deployments": {}}, SIGNED_IN], "", "http_base"),
+        ([DIRECTORY, {"errorCode": 403042, "errorDetails": "invalid loginID or password"}],
+         "bad_credentials", 'accounts.us1.gigya.com says "invalid loginID or password"'),
+        ([DIRECTORY, {"errorCode": 403120, "errorMessage": "Account temporarily locked out"}],
+         "account_locked", "locked out"),
+        ([DIRECTORY, SIGNED_IN, (401, {})], "reauthenticate", "HTTP 401"),
+        ([DIRECTORY, SIGNED_IN, (500, {"reason": "no \x1b[2Jrobots"})], "other", "no [2Jrobots"),
+        ([DIRECTORY, SIGNED_IN, {"errorMessage": "No mqtt slot"}], "", "No mqtt slot"),  # with a status of 200
+        ([DIRECTORY, SIGNED_IN, ["not", "an", "object"]], "", "HTTP 200"),
+    ],
+)  # fmt: skip
+def test_a_refusal_is_told_in_the_vendors_own_words(replies, meaning, said):
+    _, run = _roomba(*replies)
+    with pytest.raises(flow.FlowError) as stopped:
+        run()
+    assert stopped.value.meaning == meaning
+    assert said in str(stopped.value)
+    assert ME["password"] not in str(stopped.value)
+
+
+def test_a_constant_that_reads_as_json_is_sent_as_that_value():
+    """The 2025 robots' sign-in asks for its tokens with a flag and an object, not with text."""
+    vendor = Vendor(DIRECTORY, SIGNED_IN, {"robots": {BLID: ROBOT}})
+    (robot,) = flow.run(_load("irobot-roomba-v4.yaml"), ME, vendor)
+    body = json.loads(vendor.asked[2][3])
+    assert body["multiple_authorizer_token_support"] is True
+    assert body["authorizer_params"] == {"devices_per_token": 5}
+    assert robot.id == BLID
+    assert flow._literal('"0"') == "0"  # in quotes, it is text
 
 
 # --------------------------------------------------------------------------- #
 # The eufyMake E1 flow: list carries secret_key + p2p_did, DSK fetch joins in.
 # --------------------------------------------------------------------------- #
-E1_SN = "Z1AB2300000000A1"
+def _seal(name, text):
+    return f"<{name} of {text}>"
 
 
 def test_eufymake_e1_flow_yields_the_three_per_device_keys():
-    method = _load("eufymake-e1.yaml")
-    inputs = {"email": "nobody@example.com", "password": "pw", "region": "US"}
+    printers = [
+        {"station_sn": sn, "station_name": "E1", "secret_key": f"key-{sn}", "p2p_did": f"did-{sn}"}
+        for sn in ("Z1", "Z2")
+    ]
+    keys = [{"station_sn": sn, "dsk_key": f"dsk-{sn}", "expiration": 123} for sn in ("Z2", "Z1")]
+    vendor = Vendor(
+        {"code": 0, "data": {"auth_token": "tok-123", "user_id": "42", "domain": "https://make-app.ankermake.com"}},
+        {"code": 0, "data": printers},
+        {"code": 0, "data": {"dsk_keys": keys}},
+    )
+    me = {"email": "nobody@example.com", "password": "pw", "region": "US"}
+    found = flow.run(_load("eufymake-e1.yaml"), me, vendor, _seal)
 
-    sealed = {}
-
-    def seal(name, part):
-        # Stubbed seal: records that it was asked for the sealed password and
-        # the ephemeral public key, so the test can assert the login wired both.
-        sealed[part] = f"{name}/{part}"
-        return sealed[part]
-
-    replies = {
-        "login": {
-            "code": 0,
-            "data": {
-                "auth_token": "tok-123",
-                "user_id": "42",
-                "domain": "https://make-app.ankermake.com",
-                "token_expires_at": 9999999999,
-            },
-        },
-        "list_printers": {
-            "code": 0,
-            "data": [
-                {
-                    "station_sn": E1_SN,
-                    "station_name": "E1",
-                    "station_model": "E1",
-                    "secret_key": "0123456789abcdef0123456789abcdef",
-                    "p2p_did": "EUFY-123456-ABCDE",
-                }
-            ],
-        },
-        "fetch_dsk": {
-            "code": 0,
-            "data": {"dsk_keys": [{"station_sn": E1_SN, "dsk_key": "DSK-RAW-abc", "expiration": 123}]},
-        },
+    # The MQTT key and the id come from the list. The P2P key is joined from another reply, in another order.
+    assert {d.id: d.credentials for d in found} == {
+        sn: {"secret_key": f"key-{sn}", "p2p_did": f"did-{sn}", "dsk_key": f"dsk-{sn}"} for sn in ("Z1", "Z2")
     }
-    captures, devices = run_flow(method, inputs, replies, seal=seal)
+    login, listing, fetch = vendor.asked
+    assert login[1] == "https://make-app.ankermake.com/v2/passport/login"
+    assert json.loads(login[3]) == {  # nothing about a captcha or a code: those are for a second try
+        "email": "nobody@example.com",
+        "password": "<password_seal of pw>",
+        "client_secret_info": {"public_key": "<password_seal.public_key of None>"},
+        "ab": "US",
+    }
+    assert listing[2]["X-Auth-Token"] == "tok-123" and listing[3] == b"{}"
+    assert json.loads(fetch[3]) == {"station_sns": ["Z1", "Z2"], "invalid_dsks": {}}
 
-    assert captures["auth_token"] == "tok-123"
-    assert captures["api_host"] == "https://make-app.ankermake.com"
-    assert captures["station_sns"] == [E1_SN]  # the [] capture collected across data[]
-    assert sealed["sealed"] and sealed["public_key"]  # both halves of the seal were used
 
-    assert len(devices) == 1
-    dev = devices[0]
-    assert dev["_id"] == E1_SN
-    assert dev["secret_key"] == "0123456789abcdef0123456789abcdef"  # MQTT key, from the list
-    assert dev["p2p_did"] == "EUFY-123456-ABCDE"
-    assert dev["dsk_key"] == "DSK-RAW-abc"  # P2P key, joined from the DSK fetch
+def test_a_printer_without_keys_does_not_cost_you_the_others():
+    printers = [{"station_sn": "Z1"}, {"station_sn": "Z2", "secret_key": "k"}]
+    login = {"code": 0, "data": {"auth_token": "t", "domain": "https://make-app.ankermake.com"}}
+    for keys in ({}, {"dsk_keys": None}, {"dsk_keys": [{"station_sn": "Z2"}, None]}):
+        vendor = Vendor(login, {"code": 0, "data": printers}, {"code": 0, "data": keys})
+        found = flow.run(_load("eufymake-e1.yaml"), {"email": "", "password": "", "region": "US"}, vendor, _seal)
+        assert {d.id: d.credentials for d in found} == {"Z1": {}, "Z2": {"secret_key": "k"}}
+
+
+@pytest.mark.parametrize("region, host", [("CA", "make-app"), ("DE", "make-app-eu")])
+def test_eufymake_e1_regions_pick_the_host(region, host):
+    vendor = Vendor({"code": 26006})
+    with pytest.raises(flow.FlowError) as stopped:
+        flow.run(_load("eufymake-e1.yaml"), {"email": "", "password": "", "region": region}, vendor, _seal)
+    assert stopped.value.meaning == "bad_credentials"
+    assert vendor.asked[0][1].startswith(f"https://{host}.ankermake.com/")
+
+
+def test_a_flow_that_needs_encryption_we_lack_sends_nothing():
+    vendor = Vendor()
+    with pytest.raises(flow.FlowError, match="password_seal"):
+        flow.run(_load("eufymake-e1.yaml"), {"email": "", "password": "", "region": "US"}, vendor)
+    assert vendor.asked == []
 
 
 def test_eufymake_e1_mqtt_and_dsk_keys_are_distinct_credentials():
     """The whole point of the correction: two different per-device keys."""
-    method = _load("eufymake-e1.yaml")
-    issues = method["issues_credentials"]
+    issues = _load("eufymake-e1.yaml")["issues_credentials"]
     assert issues["secret_key"]["request"] == "list_printers"
     assert issues["dsk_key"]["request"] == "fetch_dsk"
     assert "3DPrintAnkerMake" in issues["secret_key"]["notes"]  # the fixed MQTT IV
     assert "P2P" in issues["dsk_key"]["notes"]
+
+
+# --------------------------------------------------------------------------- #
+# Reading a reply, and making a call for real, against a server on this computer.
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "path, want",
+    [
+        ("a.b[1].c", 2),
+        ("a.b[].c", [1, 2]),
+        ("map[v0.11].base", "x"),
+        ("", {"a": {"b": [{"c": 1}, {"c": 2}]}, "map": {"v0.11": {"base": "x"}}}),
+    ],
+)
+def test_a_reply_path_leads_somewhere(path, want):
+    assert flow.dig({"a": {"b": [{"c": 1}, {"c": 2}]}, "map": {"v0.11": {"base": "x"}}}, path) == want
+
+
+@pytest.mark.parametrize("path", ["x", "a.x", "a[0]", "b[7]", "b[x]", "b.c", "text.c", "none.c", "none[].c"])
+def test_a_reply_path_that_leads_nowhere_says_so(path):
+    with pytest.raises(flow.MISSING):
+        flow.dig({"a": {}, "b": [1], "text": "t", "none": None}, path)
+
+
+class _Server(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.server.got.append(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        status, body = {"/yes": (200, b'{"a": 1}'), "/no": (500, b'{"reason": "no"}'), "/away": (302, b"{}")}.get(
+            self.path, (404, b"<html>")
+        )
+        self.send_response(status)
+        if status == 302:
+            self.send_header("Location", "/yes")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_POST = do_GET
+
+    def log_message(self, *_args):
+        pass
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    """An HTTPS server with a certificate of its own. Its ``got`` lists what reached it."""
+    x509 = pytest.importorskip("cryptography.x509")
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    names = [x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(1)
+        .not_valid_before(now - datetime.timedelta(days=1))
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .add_extension(x509.SubjectAlternativeName(names), critical=False)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    pem = tmp_path_factory.mktemp("tls") / "both.pem"
+    pem.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+        + cert.public_bytes(serialization.Encoding.PEM)
+    )
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(pem)
+    with HTTPServer(("127.0.0.1", 0), _Server) as httpd:
+        httpd.handle_error = lambda *_args: None  # a client that hangs up is the point of one test
+        httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+        httpd.pem, httpd.url, httpd.got = pem, f"https://localhost:{httpd.server_port}", []
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        yield httpd
+        httpd.shutdown()
+
+
+@pytest.fixture
+def trusted(server, monkeypatch):
+    monkeypatch.setenv("no_proxy", "*")
+    monkeypatch.setenv("SSL_CERT_FILE", str(server.pem))
+    server.got.clear()
+    return server
+
+
+@pytest.mark.parametrize(
+    "path, want", [("/yes", (200, {"a": 1})), ("/no", (500, {"reason": "no"})), ("/away", (302, {}))]
+)
+def test_a_refusal_is_a_reply_like_any_other_and_a_redirect_is_not_followed(trusted, path, want):
+    assert flow.https("POST", trusted.url + path, {}, b"password") == want
+    assert trusted.got == [b"password"]  # once
+
+
+def test_a_web_page_is_no_answer(trusted):
+    with pytest.raises(flow.FlowError, match="localhost answered HTTP 404"):
+        flow.https("POST", trusted.url + "/page", {}, b"password")
+
+
+def test_a_server_that_cannot_prove_who_it_is_gets_nothing(server, monkeypatch):
+    monkeypatch.setenv("no_proxy", "*")
+    server.got.clear()
+    with pytest.raises(flow.FlowError, match="CERTIFICATE_VERIFY_FAILED") as stopped:
+        flow.https("POST", server.url + "/yes", {}, b"password")
+    assert stopped.value.meaning == "unreachable" and server.got == []
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:9/", "file:///etc/passwd", "https:///x", "accounts.example.com"])
+def test_anything_but_https_is_refused(url):
+    with pytest.raises(flow.FlowError, match="nothing was sent"):
+        flow.https("POST", url, {}, b"password")
+
+
+def test_a_server_that_is_not_there_is_unreachable(monkeypatch):
+    monkeypatch.setenv("no_proxy", "*")
+    with pytest.raises(flow.FlowError, match="could not reach 127.0.0.1") as stopped:
+        flow.https("GET", "https://127.0.0.1:9/", {}, None)
+    assert stopped.value.meaning == "unreachable"
