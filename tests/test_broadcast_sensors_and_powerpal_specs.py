@@ -64,6 +64,16 @@ def test_eye_sensor_company_id():
     assert data["company_id"] == int(data["company_id_hex"], 16) == int.from_bytes(bytes.fromhex("9a08"), "little")
 
 
+def test_eye_sensor_matcher_checks_the_version_byte():
+    # 0x089A is every Teltonika product; the version byte after it is what says EYE.
+    spec = load("teltonika-eye-sensor")
+    matcher = spec["device"]["discovery"]["methods"][0]["ble"]["manufacturer_data"]
+    assert matcher["company_id"] == 2202
+    assert matcher.get("match", "prefix") == "prefix" and matcher["pattern"] == "01"
+    example = bytes.fromhex(spec["payload_formats"]["EyeSensorBroadcast"]["example"])
+    assert example.startswith(bytes.fromhex(matcher["pattern"]))
+
+
 def rainpoint(data: bytes) -> dict:
     fields = {f["name"]: f for f in load("rainpoint-hcs048b")["payload_formats"]["FlowMeterBroadcast"]["fields"]}
     out = {"battery_low": bool(data[fields["status"]["index"]] & 0x20)}
