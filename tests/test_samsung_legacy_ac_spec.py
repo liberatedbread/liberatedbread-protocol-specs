@@ -290,3 +290,20 @@ def test_no_key_material_or_private_addresses_leak():
 
 def attrs_option_bits(spec) -> dict:
     return spec["protocol_details"]["samsung_dplug"]["option_code"]["bits"]
+
+
+def test_udp_discovery_sends_fixed_bytes_and_keeps_only_replies_with_a_mac(spec):
+    method = spec["device"]["discovery"]["methods"][0]["udp_broadcast"]
+    assert "probe_template" not in method
+    probe = bytes.fromhex(method["probe_hex"]).decode("ascii")
+    lines = probe.split("\r\n")
+    assert lines[0] == "NOTIFY * HTTP/1.1"
+    assert "MESSAGE_TYPE: CONTROLLER_START" in lines
+    assert "SPEC_VER: MSpec-1.00" in lines
+    assert probe.endswith("\r\n\r\n")
+    (condition,) = method["response_match"]
+    assert condition["source"] == "header:MAC_ADDR"
+    pattern = re.compile(condition["value"])
+    assert pattern.search(UNIT_MAC.replace(":", ""))
+    assert pattern.search(UNIT_MAC)
+    assert not pattern.search("uuid:2f402f80-da50-11e1-9b23-0017880a1b2c")
