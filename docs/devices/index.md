@@ -78,13 +78,15 @@ spec's `device.setup` block; the patterns are explained in
 | [Aranet4 CO2 Sensor](aranet4.md) | BLE | Complete | None needed (broadcast); bonding for history (high) | SAF Tehnika JSC |
 | [Bluetti Power Station](bluetti-power-station.md) | BLE | Complete | None needed | Bluetti (Shenzhen Poweroak) |
 | [Marstek Venus E V2 / V3](marstek-venus-e.md) | BLE (read-only normal commands) | Identify-only (untested) | V2 direct BLE; dedicated versioned parser; V3 unproven (medium) | Marstek Energy |
-| [Johnson JLX LDM330/LDM130 Laser Distance Meters](jlx-laser-distance-meter.md) | BLE | Spec Available | None needed (medium) | Johnson Level & Tool (Precaster Enterprises OEM) |
+| [Johnson JLX LDM330/LDM130 Laser Distance Meters](jlx-laser-distance-meter.md) | BLE | Minimally verified (LDM330) | None needed (medium) | Johnson Level & Tool (Precaster Enterprises OEM) |
 | [Bosch GLM Laser Distance Meters](bosch-glm-rangefinder.md) | BLE | Spec Available (untested) | None needed (medium) | Bosch |
 | [Leica DISTO D1 / D110 Laser Distance Meters](leica-disto-d1.md) | BLE | Spec Available (untested) | None needed (medium) | Leica Geosystems |
 | [Amazon Cloud Cam](amazon-cloud-cam.md) | BLE (setup only) | Spec Available (untested, no video) | Wi-Fi over Bluetooth (low) | Amazon |
 | [Belkin Wemo Smart Devices](wemo-devices.md) | WiFi | In Progress | [SoftAP + SOAP](wemo-setup.md) (medium) | Belkin |
 | [Anki Vector Robot](vector-robot.md) | WiFi + BLE | Research | BLE provisioning (high) | Anki / Digital Dream Labs |
 | [Matic Robot (4MA0001)](matic-robot.md) | WiFi (Hermes gRPC/TLS) + BLE enrollment | Identify-only (untested) | Local-adapter passkey enrollment (high); factory-fresh Wi-Fi onboarding not reconstructed | Matic Robots |
+| [Frigidaire Portable AC](frigidaire-portable-ac.md) | WiFi | Spec Available | Cloud account only (low) | Frigidaire (Electrolux) |
+| [Frigidaire Window AC](frigidaire-window-ac.md) | WiFi | Spec Available | Cloud account only (low) | Frigidaire (Electrolux) |
 | [Frigidaire Connected ACs](frigidaire-ac.md) | WiFi | Research | Cloud account only (low) | Frigidaire (Electrolux) |
 | [Roku External Control Protocol](roku-ecp.md) | WiFi | Complete | On-device UI (high) | Roku / TCL |
 | [Android TV / Google TV Remote](android-tv-remote.md) | WiFi | Spec Available | On-TV pairing code (medium) | Google / various |
@@ -135,7 +137,7 @@ spec's `device.setup` block; the patterns are explained in
 | [OBD-II Bluetooth Adapters](obd2-bluetooth-adapter.md) | BLE + Bluetooth Classic | Complete | Pairing (medium) | Generic / ScanTool / Vgate |
 | [OBDLink MX+](obdlink-mx-plus.md) | BLE + Bluetooth Classic | In Progress | Button pairing (medium) | OBD Solutions / ScanTool |
 | [RaceChrono DIY GPS and CAN Devices](racechrono-ble-diy.md) | BLE | Spec Available (untested) | None needed (medium) | Home-built |
-| [Quin / Daviky Smart Pill Boxes](quin-pillcalendar.md) | Bluetooth Classic SPP (BLE discovery) | Spec Available | None needed; wake box (medium) | ZHUHAI QUIN TECHNOLOGY / Daviky |
+| [Quin / Daviky Smart Pill Boxes](quin-pillcalendar.md) | Bluetooth Classic SPP (BLE discovery) | Mostly verified (A170) | None needed; wake box (medium) | ZHUHAI QUIN TECHNOLOGY / Daviky |
 | [Quin / Daviky A-1281 Pill Dispenser](quin-a1281.md) | Bluetooth Classic SPP (BLE discovery) | Spec Available | None needed; wake it (medium) | ZHUHAI QUIN TECHNOLOGY / Daviky |
 | [Triumph Tiger 900](triumph-tiger-900.md) | OBD-II (CAN) | In Progress | None needed | Triumph Motorcycles |
 | [BMW Motorcycle Diagnostics](bmw-motorcycle-diagnostics.md) | OBD-II (BMW D-CAN) | In Progress | None needed | BMW Motorrad |

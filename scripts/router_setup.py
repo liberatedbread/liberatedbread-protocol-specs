@@ -68,7 +68,8 @@ if __name__ == "__main__" and (sys.version_info < (3, 10) or not find_spec("yaml
 import yaml
 
 import _lan_inventory as lan
-from generate_blocklists import Rule, load_entries, load_specs, select
+from _specs import load_specs
+from generate_blocklists import Rule, load_entries, select
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT = REPO_ROOT / "router-setup"
