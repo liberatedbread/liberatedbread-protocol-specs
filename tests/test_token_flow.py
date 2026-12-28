@@ -30,6 +30,7 @@ wire.
 from __future__ import annotations
 
 import re
+from urllib.parse import quote, urlsplit
 
 import pytest
 
@@ -142,6 +143,71 @@ def _resolve_source(expr, inputs, captures, seal):
     raise FlowError(f"unknown source kind in {expr!r}")
 
 
+_HOSTNAME = re.compile(
+    r"(?=.{1,253}\Z)(?:(?!-)[A-Za-z0-9-]{1,63}(?<!-)\.)+[A-Za-z][A-Za-z0-9-]{0,62}(?<!-)\Z"
+)
+
+
+def _safe_base(value):
+    """A captured base URL, as a client must accept it: https, a plain host."""
+    url = str(value) if "://" in str(value) else f"https://{value}"
+    _check_url(url)
+    return url.rstrip("/")
+
+
+def _check_url(url):
+    parts = urlsplit(url)
+    if parts.scheme != "https":
+        raise FlowError(f"refusing a non-https URL {url!r}")
+    if parts.username is not None or parts.password is not None or "@" in parts.netloc:
+        raise FlowError(f"refusing user-info in {url!r}")
+    if not _HOSTNAME.match(parts.hostname or ""):
+        raise FlowError(f"refusing host {parts.hostname!r} in {url!r}")
+
+
+def _url(req, inputs, captures):
+    """Build a request's URL the way docs/api/spec-format.md tells a client to.
+
+    A value in the host part is validated as a hostname, a captured base must be
+    https, and a value in the path or query is percent-encoded.
+    """
+    scope = {**inputs, **captures}
+    path = req["path"]
+    host = req.get("host")
+    base = ""
+    if host:
+        if host["source"] == "literal":
+            base = host["value"]
+        elif host["source"] == "region_table":
+            table = host["table"]
+            region = inputs.get("region")
+            picked = [g["host"] for g in table.get("groups", []) if region in g["regions"]]
+            base = picked[0] if picked else table["default"]
+        else:
+            base = captures[host["capture"]]
+        base = _safe_base(base)
+    elif path.startswith("{"):
+        name, _, path = path[1:].partition("}")
+        base = _safe_base(scope[name])
+    else:
+        scheme, sep, rest = path.partition("://")
+        authority, slash, tail = rest.partition("/")
+        authority = _subst(authority, scope)
+        if not _HOSTNAME.match(authority):  # the whole host, before it is joined to anything
+            raise FlowError(f"refusing host {authority!r} built from {req['path']!r}")
+        base, path = f"{scheme}{sep}{authority}", f"{slash}{tail}"
+
+    def encoded(match):
+        key = match.group(1)
+        if key not in scope:
+            raise FlowError(f"unresolved placeholder {{{key}}} in {req['path']!r}")
+        return quote(str(scope[key]), safe="")
+
+    url = base + _PLACEHOLDER.sub(encoded, path)
+    _check_url(url)
+    return url
+
+
 def run_flow(method, inputs, replies, seal=None):
     """Execute a token_flow against canned replies keyed by request id.
 
@@ -155,6 +221,7 @@ def run_flow(method, inputs, replies, seal=None):
     def scope():
         return {**inputs, **captures}
 
+    urls = {}
     for req in flow["requests"]:
         rid = req["id"]
         # Resolving these is the point even though the reply is canned:
@@ -163,6 +230,7 @@ def run_flow(method, inputs, replies, seal=None):
         host = req.get("host")
         if host and host.get("source") == "capture":
             captures[host["capture"]]  # must already exist
+        urls[rid] = _url(req, inputs, captures)
         for header in req.get("headers", []):
             _resolve_source(header["source"], inputs, captures, seal)
         for field in req.get("body", []):
@@ -179,6 +247,7 @@ def run_flow(method, inputs, replies, seal=None):
                 pass
 
     devices = _extract_devices(method, replies)
+    run_flow.urls = urls  # the last run's URLs, for the tests that look at them
     return captures, devices
 
 
@@ -425,3 +494,122 @@ def test_eufymake_e1_mqtt_and_dsk_keys_are_distinct_credentials():
     assert issues["dsk_key"]["request"] == "fetch_dsk"
     assert "3DPrintAnkerMake" in issues["secret_key"]["notes"]  # the fixed MQTT IV
     assert "P2P" in issues["dsk_key"]["notes"]
+
+
+# --------------------------------------------------------------------------- #
+# Captured values are untrusted: URLs stay https, hosts stay hostnames, and a
+# secret input never comes back out as a stored credential.
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("method", [m for _, m in FLOWS], ids=FLOW_IDS)
+def test_every_flow_url_is_https_or_comes_from_a_checked_capture(method):
+    for req in method["token_flow"]["requests"]:
+        host = req.get("host")
+        if host and host["source"] == "literal":
+            assert host["value"].startswith("https://"), req["id"]
+        elif host and host["source"] == "region_table":
+            table = host["table"]
+            for value in [table["default"], *(g["host"] for g in table.get("groups", []))]:
+                assert value.startswith("https://"), req["id"]
+        elif not host and not req["path"].startswith("{"):
+            # A placeholder may sit in the host, as in accounts.{datacenter};
+            # the scheme itself is never one.
+            assert req["path"].startswith("https://"), req["id"]
+        # Otherwise the base is a capture, which _url checks at run time.
+
+
+ROOMBA_REPLIES = {
+    "discover": {
+        "gigya": {"api_key": "k", "datacenter_domain": "us1.gigya.com"},
+        "current_deployment": "v011",
+        "deployments": {"v011": {"httpBase": "https://unauth2.prod.iot.irobotapi.com"}},
+    },
+    "gigya_login": {"errorCode": 0, "UID": "u", "UIDSignature": "s", "signatureTimestamp": "1"},
+    "irobot_login": {"robots": {ROOMBA_BLID: {"password": ROOMBA_PASSWORD}}},
+}
+
+
+def _roomba(**discover):
+    replies = {**ROOMBA_REPLIES, "discover": {**ROOMBA_REPLIES["discover"], **discover}}
+    inputs = {"country_code": "US", "email": "n@example.com", "password": "pw"}
+    return run_flow(_load("irobot-roomba"), inputs, replies)
+
+
+def test_the_roomba_urls_are_https_and_a_query_value_is_encoded():
+    method = _load("irobot-roomba")
+    inputs = {"country_code": "US&evil=1", "email": "n@example.com", "password": "pw"}
+    run_flow(method, inputs, ROOMBA_REPLIES)
+    urls = run_flow.urls
+    assert all(url.startswith("https://") for url in urls.values())
+    assert urls["discover"].endswith("country_code=US%26evil%3D1")
+    assert urls["gigya_login"] == "https://accounts.us1.gigya.com/accounts.login"
+    assert urls["irobot_login"] == "https://unauth2.prod.iot.irobotapi.com/v2/login"
+
+
+@pytest.mark.parametrize("gigya", [
+    {"api_key": "k", "datacenter_domain": "evil.example/x?"},
+    {"api_key": "k", "datacenter_domain": "us1.gigya.com@evil.example"},
+    {"api_key": "k", "datacenter_domain": "evil.example:8443#"},
+    {"api_key": "k", "datacenter_domain": "us1 gigya.com"},
+])
+def test_a_captured_host_that_is_not_a_hostname_is_refused(gigya):
+    with pytest.raises(FlowError):
+        _roomba(gigya=gigya)
+
+
+@pytest.mark.parametrize("base", [
+    "http://unauth2.prod.iot.irobotapi.com",
+    "https://user@evil.example",
+    "ftp://evil.example",
+    "https://evil.example\\@good.example",
+])
+def test_a_captured_base_url_must_stay_https_with_a_plain_host(base):
+    with pytest.raises(FlowError):
+        _roomba(deployments={"v011": {"httpBase": base}})
+
+
+def test_the_eufymake_api_host_capture_must_stay_https():
+    method = _load("eufymake-e1")
+    inputs = {"email": "n@example.com", "password": "pw", "region": "US"}
+    replies = {
+        "login": {"code": 0, "data": {"auth_token": "t", "user_id": "1", "domain": "http://evil.example"}},
+        "list_printers": {"code": 0, "data": []},
+        "fetch_dsk": {"code": 0, "data": {"dsk_keys": []}},
+    }
+    with pytest.raises(FlowError):
+        run_flow(method, inputs, replies)
+    replies["login"]["data"]["domain"] = "make-app.ankermake.com"  # no scheme: https is assumed
+    run_flow(method, inputs, replies)
+    assert run_flow.urls["list_printers"] == "https://make-app.ankermake.com/v1/app/query_fdm_list"
+
+
+@pytest.mark.parametrize("method", [m for _, m in FLOWS], ids=FLOW_IDS)
+def test_no_secret_input_is_an_issued_credential(method):
+    """A secret input (a password, a one-time code) is used and never stored."""
+    secrets = {i["name"] for i in method["token_flow"].get("inputs", []) if i.get("secret")}
+    for name, issued in (method.get("issues_credentials") or {}).items():
+        for key in ("source", "reply_path"):
+            value = str(issued.get(key) or "")
+            assert not any(value == f"input:{s}" for s in secrets), f"{name}.{key}"
+
+
+def test_a_secret_input_never_comes_back_as_a_stored_value():
+    """Run both real flows with distinctive secrets and look for them in the output."""
+    secret = "S3cret-Never-Stored"
+    _, roomba = run_flow(
+        _load("irobot-roomba"),
+        {"country_code": "US", "email": "n@example.com", "password": secret},
+        ROOMBA_REPLIES,
+    )
+    _, e1 = run_flow(
+        _load("eufymake-e1"),
+        {"email": "n@example.com", "password": secret, "region": "US", "verification_code": secret},
+        {
+            "login": {"code": 0, "data": {"auth_token": "t", "user_id": "1",
+                                          "domain": "https://make-app.ankermake.com"}},
+            "list_printers": {"code": 0, "data": [{"station_sn": E1_SN, "secret_key": "k", "p2p_did": "d"}]},
+            "fetch_dsk": {"code": 0, "data": {"dsk_keys": [{"station_sn": E1_SN, "dsk_key": "x"}]}},
+        },
+    )
+    assert roomba and e1
+    for device in [*roomba, *e1]:
+        assert secret not in repr({k: v for k, v in device.items() if k != "_obj"})

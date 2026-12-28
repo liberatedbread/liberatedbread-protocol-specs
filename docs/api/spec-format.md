@@ -969,6 +969,21 @@ The pieces:
 - **`path`** may carry `{name}` placeholders filled from inputs and captures,
   and may be absolute (`https://accounts.{datacenter}/accounts.login`) or a bare
   path with a `host` selector.
+- **Captured values are untrusted.** They come out of a server reply, and the
+  account password is about to be sent wherever they point. A client must:
+    - validate a value substituted into the host part of a URL (`{datacenter}`
+      above) as a plain DNS hostname — letters, digits, `-` and `.` only, no
+      `@`, `/`, `:`, `?`, `#` or whitespace — and refuse the flow otherwise;
+    - treat a captured base URL (`host: {source: capture}`, or a path that
+      starts with `{http_base}`) the same way: its scheme must be `https`
+      (prefix `https://` when the value carries no scheme; refuse `http` or
+      anything else), with no user-info, and its host must pass the same check;
+    - percent-encode every value substituted into a path segment or the query
+      string, so a value can never add a segment, a parameter or a fragment.
+
+  Every URL a flow builds, literal, region-table or captured, is `https`.
+  `tests/test_token_flow.py` holds the catalogue to this: its executor builds
+  each URL the way a client must and refuses one that breaks these rules.
 - **`success`** states how a client knows a call worked where a `200` can still
   carry a business error (`reply_path: code, equals: 0`), and **`outcomes`** name
   the failures to recognise — from a fixed `meaning` vocabulary

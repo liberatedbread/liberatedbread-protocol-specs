@@ -51,6 +51,246 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its services, message frame and first requests, from a live sensor. Reading a swing is
   still open.
 
+- **Anova Precision Oven, original and 2.0** (`anova-precision-oven`): Anova's documented cloud
+  connection with an access token, oven state, stop, start and temperature unit, plus the local
+  route known for the original oven. Not tried on an Anova oven.
+
+- **NETGEAR Nighthawk and Orbi routers** (`netgear-soap-routers`): the local SOAP API for
+  attached devices, traffic meter, blocking a device, guest Wi-Fi and restart. The exact-version
+  Orbi RBR20 spec stays as it is. Not tried on a NETGEAR router.
+
+- **Meshtastic LoRa radios** (`meshtastic-radio`): Bluetooth service, PIN pairing, the state
+  download, the message fields a client needs, and the USB serial and TCP framing. Not tried on
+  a Meshtastic radio.
+
+- **Arlo battery cameras with your own base station** (`arlo-pro-base-station-cameras`):
+  joining, message framing, motion and battery reports, arming and the local video stream. Not
+  tried on an Arlo camera.
+
+- **Bluetooth Mesh lights** (`bluetooth-mesh-light`): added how the Sengled B1C-NB7 plug reports
+  power, read from Sengled's app. Not tried on a Sengled plug.
+
+- **Honeywell HPA250B Bluetooth air purifier** (`honeywell-hpa250b`): power, fan modes, VOC and
+  pollen modes, timer and panel light, with state and filter life. Not tried on an HPA250B.
+
+- **NutriBullet Balance (NB-205) blender** (`nutribullet-balance`): the built-in scale and the
+  blend and motor status. Blend profiles are included as advanced commands, because they can run
+  the motor and no stop command is known. Not tried on a Balance.
+
+- **Air Mentor Pro (8096-AP) air monitor** (`air-mentor-pro`): CO2, PM2.5, PM10, volatile
+  compounds, temperature and humidity, all from its broadcasts. Not tried on an Air Mentor.
+
+- **Oregon Scientific Weather@Home stations (EMR211, RAR213HG, BAR218HG)**
+  (`oregon-weather-at-home`): indoor and outdoor temperature and humidity, highs and lows,
+  hourly history and battery. Not tried on a Weather@Home station.
+
+- **Grundfos ALPHA3 heating pump** (`grundfos-alpha3`): flow, head, power, speed, energy and
+  running time. Changing the mode is described but not offered as a control. Not tried on an
+  ALPHA3.
+
+- **Logitech POP Home Switch without its hub or cloud** (`logitech-pop-switch`): presses from
+  the button's broadcast, and single, double and long presses over a connection. Not tried on a
+  POP switch.
+
+- **Duravit SensoWash Starck f shower toilet** (`duravit-sensowash-starck-f`): wash, dryer,
+  flush, lid and settings, and whether someone is seated. A button on the toilet hands out the
+  key. Not tried on a SensoWash.
+
+- **Geberit AquaClean shower toilets (Mera, Sela, Tuma, Cama)** (`geberit-aquaclean`): stop,
+  shower, dryer, lid and odour extraction, with the state messages. The Alba is not covered. Not
+  tried on an AquaClean.
+
+- **OOLER bed heating and cooling** (`ooler-sleep-system`): power, pump mode, temperature,
+  cleaning, water level and room readings, with the weekly schedule's layout. Not tried on an
+  OOLER.
+
+- **Eaton HALO Home lights** (`eaton-halo-home`): brightness and colour temperature over their
+  Bluetooth mesh, without the cloud once the passphrase is saved. Not tried on a HALO Home
+  light.
+
+- **Flexwarm / 8K heated coat** (`flexwarm-8k-heated-coat`): target temperature for each zone,
+  zone choice, power off, battery and temperatures. The coat's own presets are read, and the
+  spec stops at 45 °C. Not tried on a Flexwarm coat.
+
+- **Härkila HEAT Control clothing** (`harkila-heat-control`): pairing with a key the client
+  makes up, target temperature from 30 to 53 °C, heat on and off, and the garment's replies. Not
+  tried on a Härkila garment.
+
+- **Keis iControl heated clothing controller** (`keis-icontrol`): off, low, medium and high, the
+  current level, and the button press that adds a new phone. Not tried on a Keis controller.
+
+- **Hotronic XLP BT packs for heated socks and foot warmers** (`hotronic-xlp-bt`): heat
+  settings, off, battery, state, charging and flashing the lights. Storage mode is marked
+  advanced because it heats to empty the battery. Not tried on a Hotronic pack.
+
+- **Digitsole Warm Series V7 heated insoles** (`digitsole-warm-series`): start at 20 to 45 °C,
+  stop, timer, targets and the battery of each side. Not tried on a pair of Digitsole insoles.
+
+- **First-generation clim8 heated clothing (Clim8 and Glove8)** (`clim8-core8-glove8`):
+  temperature, heater and battery messages, and sleep for gloves. Not tried on a clim8 garment.
+
+- **Second-generation clim8 heated clothing (Power8 and core8+)** (`clim8-power8`): temperature,
+  power, humidity, heat mode and timer readings, sleep and wake, and how to change the mode
+  safely. Not tried on a clim8 garment.
+
+- **ThermaCELL ProFLEX Heated Insoles and Heat Pack** (`thermacell-heated-insoles`): heat
+  levels, PIN, charging and battery for the insoles and the pocket warmer. They keep heating
+  when the app closes. Not tried on a ThermaCELL.
+
+- **Quanta Vici Smart Heated Gloves** (`quanta-vici-heated-gear`): target temperature, heat
+  levels, measured temperature, battery and charge state. Off in temperature mode is a 20 °C
+  target, so the heater may still run in the cold. Not tried on a Quanta Vici glove.
+
+- **Heatlover Heated Clothing** (`heatlover-heated-gear`): on, off, temperatures from 38 to 55
+  °C, motion detection and status for up to three heaters. Not tried on a Heatlover garment.
+
+- **WARMFT Heated Gear** (`warmft-heated-gear`): temperature, duration, off and status for
+  heated socks, clothing and accessories with one or two zones. Not tried on a WARMFT product.
+
+- **Savior Heat and Snow Deer Heated Gear** (`savior-heat`): heat levels, temperature, off
+  timer, power off, battery and status. Not tried on a Savior or Snow Deer product.
+
+- **Macna Heated Motorcycle Gear** (`macna-heated-gear`): four heat levels, off timer, power,
+  battery and status. It shares its UUIDs with Savior Heat, but Savior's power-off frame turns
+  Macna gear on. Not tried on a Macna product.
+
+- **Furygan Fury Heat System Gloves** (`furygan-heat-system`): the opening exchange, heat levels
+  with Boost, preheating, status and battery. Not tried on a Furygan glove.
+
+- **Dr.warm Heated Gear** (`dr-warm-heated-gear`): off, temperature, battery and status for
+  heated insoles, socks and clothing. Not tried on a Dr.warm product.
+
+- **Thermrup Smart Heat Duo Insoles** (`thermrup-smart-heat`): on, off, temperature from 40 to
+  65 °C, battery and status, and how the app keeps a pair in step. Not tried on a Thermrup
+  insole.
+
+- **A&D UA-651BLE blood pressure monitor** (`and-ua-651ble`): pairing order, clock, and stored
+  readings with pulse and time over the standard Bluetooth service. Not tried on a UA-651BLE.
+
+- **greenTEG CORE body temperature sensor** (`greenteg-core`): core and skin temperature, heart
+  rate, heat strain and reading quality from the vendor's published service, plus the
+  temperature in its broadcast. Not tried on a CORE.
+
+- **Favero Assioma pedals** (`favero-assioma`): power, balance and cadence over the standard
+  Cycling Power service. Calibration and crank length are left to the Favero app. Not tried on
+  an Assioma.
+
+- **OpenBCI Ganglion** (`openbci-ganglion`): start and stop, both packet formats (firmware 2 and
+  3), contact test and scaling. Not tried on a Ganglion.
+
+- **Rapsodo MLM2PRO golf launch monitor** (`rapsodo-mlm2pro`): battery, versions and warnings
+  without a login, and the layout of a shot. Rapsodo's own keys are left out, so shots need
+  access from Rapsodo. Not tried on an MLM2PRO.
+
+- **Shearwater dive computers** (`shearwater-dive-computers`): model, serial number, firmware
+  and dive log download. Clock and firmware writes are left out. Not tried on a Shearwater.
+
+- **SOOIL Dana insulin pumps** (`sooil-dana-insulin-pumps`): how to recognise one and leave it
+  alone. Commands, keys and pairing secrets are left out on purpose; use AndroidAPS. Not tried
+  on a Dana pump.
+
+- **BACtrack C6, C8, Mobile and Vio breathalyzers** (`bactrack-breathalyzers`): start a test,
+  follow the countdown, read the result, errors and battery. Never a guide to whether you can
+  drive. Not tried on a BACtrack.
+
+- **Zephyr BioHarness 3 and HxM BT chest straps** (`zephyr-bioharness`): frame and check byte,
+  heart rate, speed, breathing, skin temperature and posture, and the raw signals. Not tried on
+  a Zephyr.
+
+- **GME XRS Connect UHF CB radios** (`gme-xrs-connect`): channel, zone, volume, squelch,
+  scanning and status over Bluetooth, from the maker's published AT commands. The commands that
+  transmit are left out, and the Bluetooth service is not published. Not tried on a GME.
+
+- **CTEK CS ONE battery charger (Gen 2)** (`ctek-cs-one-gen2`): battery voltage, current,
+  temperature, charge level and time left. Read-only, from an open-source gateway. Not tried on
+  a CTEK.
+
+- **Tohnichi CEM3-G-BT torque wrench** (`tohnichi-cem3-g-bt`): torque, angle and pass or fail
+  for each tightening, plus unit, limits and ID, from the maker's manual. Not tried on a
+  Tohnichi.
+
+- **RADEX RD1212-BT Geiger counter** (`radex-rd1212-bt`): the dose rate, up to 2.55 µSv/h.
+  Higher readings are not worked out, so it is not for safety use. Not tried on a RADEX.
+
+- **Casella dBadge2 noise dosimeter** (`casella-dbadge2`): levels, dose, run time and battery
+  from the broadcast, and live readings, start, pause and stop over a connection. Not tried on a
+  Casella.
+
+- **Tanita body composition monitors (My TANITA)** (`tanita-mytanita-body-composition`): start a
+  measurement and collect stored weight, fat, muscle, water and more. Saving a profile is left
+  out. Not tried on a Tanita.
+
+- **SKF QuickCollect vibration sensor (CMDT 391)** (`skf-quickcollect-cmdt-391`): velocity,
+  enveloped acceleration, temperature, waveforms and battery. Not tried on an SKF.
+
+- **SOLA GO! smart digital level** (`sola-go-smart`): the angle as it moves, and commands for
+  unit, hold, relative angle, beeper and auto power off. Not tried on a SOLA.
+
+- **Hanna HALO2 pH tester** (`hanna-halo2`): pH, millivolts, temperature, status and battery as
+  text. Calibration commands are left out. Not tried on a Hanna.
+
+- **Honeywell BW Solo gas detector** (`honeywell-bw-solo`): gas reading, alarm, unit and
+  battery. Reads only, and never a substitute for the detector's own alarm. Not tried on a BW
+  Solo.
+
+- **Nix Mini 2 and Pro 2 color sensors** (`nix-mini-2-pro-2`): lamp, raw scans, the formula to
+  turn them into XYZ, and battery. Not tried on a Nix.
+
+- **Testo Smart Probes (405i, 549i)** (`testo-smart-probes`): air speed, temperature, pressure
+  and battery, from two open-source programs. The other probes are not confirmed. Not tried on a
+  Testo.
+
+- **Cassia Bluetooth gateways (E1000, X1000, X2000, S2000)** (`cassia-bluetooth-gateways`):
+  scan, connect, read, write and listen to Bluetooth devices over the LAN with HTTP, from the
+  maker's API guide. Not tried on a Cassia.
+
+- **Shokz OpenRun Pro 2 and OpenSwim Pro** (`shokz-headphones`): battery level, equalizer,
+  language and playback over the headphones' control channel. From Gadgetbridge. Not tried on
+  Shokz headphones.
+
+- **Godox UL60Bi Lite video light** (`godox-ul60bi-lite`): the vendor message for on, off,
+  brightness and colour temperature over standard Bluetooth Mesh. Identify-only for now. Not
+  tried on a Godox.
+
+- **SpeedyBee flight controllers** (`speedybee-flight-controllers`): the Bluetooth unlock, and
+  reading the firmware name and battery. Nothing that starts a motor is listed. Identify-only.
+  Not tried on a SpeedyBee.
+
+- **BBC micro:bit V1 and V2** (`bbc-microbit`): motion, compass, buttons, temperature, display,
+  events and UART from the official profile, with the UART directions corrected. Not tried on a
+  micro:bit.
+
+- **Nordic Thingy:52 sensor kit** (`nordic-thingy52`): climate, air quality, motion, light and
+  sounds, from Nordic's own documentation and firmware. Not tried on a Thingy:52.
+
+- **Adafruit Bluefruit LE modules and boards** (`adafruit-bluefruit-le`): the UART service and
+  the controller packets for buttons, colours and phone sensors. Not tried on a Bluefruit.
+
+- **Arduino Nano 33 BLE Sense with the Science Journal firmware** (`arduino-nano-ble-sense`):
+  motion, climate, light, proximity and sound readings. Not tried on an Arduino board.
+
+- **Epson LabelWorks LW-600P label printer** (`epson-labelworks-lw600p`): status, tape width,
+  feed, cut and printing, from open-source drivers. Epson's app is no longer in the Play Store.
+  Not tried on an LW-600P.
+
+- **Zebra ZQ510, ZQ511, ZQ520 and ZQ521 printers** (`zebra-zq5-mobile-printers`): Zebra's
+  Bluetooth LE service for ZPL and CPCL, with identity and status requests. Identify-only. Not
+  tried on a Zebra.
+
+- **OM SYSTEM and Olympus cameras** (`om-system-cameras`): wake the camera and start its Wi-Fi
+  over Bluetooth, then list and download pictures over HTTP. Identify-only. Not tried on an OM
+  SYSTEM camera.
+
+- **Dual XGPS150A and XGPS160 GPS receivers** (`dual-xgps-receivers`): position as standard NMEA
+  text, plus battery and settings messages, from Dual's own SDKs. Not tried on a Dual receiver.
+
+- **BLE-MIDI reference** (`ble-midi`): the standard for notes over Bluetooth. Covers CME WIDI
+  adapters, KORG nanoKEY Studio, nanoKONTROL Studio and microKEY Air, and Roland GO:PIANO88. Not
+  tried on a MIDI product.
+
+- **Bluetooth leads** (`docs/research/bluetooth-leads-2026-12.md`): 105 more products that use
+  Bluetooth but whose protocol we do not have.
+
 - **Teltonika EYE Sensor** (`teltonika-eye-sensor`): temperature, humidity, movement, tilt,
   magnet and battery from its broadcast. From the vendor's documentation. Not tried on an EYE
   Sensor.

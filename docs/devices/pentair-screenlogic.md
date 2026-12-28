@@ -157,6 +157,7 @@ except in the IntelliChem reply, which is mostly big-endian.
 | 12530 | u32 0, u32 circuit id, u32 0/1 | Circuit off/on **(advanced)** |
 | 12528 | u32 0, u32 body, u32 temperature | Heat setpoint **(advanced)** |
 | 12538 | u32 0, u32 body, u32 mode | Heat mode: 0 off, 1 solar, 2 solar preferred, 3 heater, 4 don't change **(advanced)** |
+| 12538 | u32 0, u32 body, u32 0 | Heat off for the pool or spa (`pool_heat_off`, `spa_heat_off`), a fixed frame and not advanced |
 | 12576 | u32 0, pool %, spa %, super chlorinate, hours | Chlorinator output **(advanced)** |
 | 12594 | u32 0, pH x100, ORP, calcium, alkalinity, CYA, salt | IntelliChem setpoints **(advanced)** |
 | 12556 | u32 0, u32 command | Colour-light show |
