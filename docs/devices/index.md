@@ -200,6 +200,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Yeelight Wi-Fi Lights (LAN)](yeelight-wifi.md) | WiFi (TCP 55443) | Spec Available | App + LAN Control toggle (low) | Yeelight (Yeelink) |
 | [Gree Air Conditioner (LAN)](gree-ac-lan.md) | WiFi (UDP 7000) | Spec Available | SoftAP + bind (low) | Gree |
 | [Midea Air Conditioner (LAN)](midea-ac-lan.md) | WiFi (TCP 6444) | Spec Available | Token from cloud once (low) | Midea |
+| [Daikin Wi-Fi Adapters (BRP069/BRP072/BRP084)](daikin-wifi-adapters.md) | WiFi (HTTP 80; HTTPS 443 on BRP072C; UDP 30050 discovery) | Identify-only (untested; key=value reply handler required) | Vendor app onboarding; key + terminal UUID on BRP072C (low) | Daikin (active; no local API on Onecta adapters below fw 2.8.0) |
 | [Radio Thermostat CT30/50/80](radiothermostat-ct50.md) | WiFi (HTTP 80) | Spec Available | SoftAP; disable dead cloud (low) | Radio Thermostat (RTCOA) |
 | [Smarter iKettle / Coffee](smarter-ikettle.md) | WiFi (port 2081) | Spec Available | SoftAP (low) | Smarter |
 | [WeatherFlow Tempest](weatherflow-tempest-udp.md) | WiFi (UDP 50222) | Spec Available | App onboarding (low) | WeatherFlow-Tempest |
@@ -292,6 +293,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Sensel Morph (USB)](sensel-morph.md) | USB serial (binary registers) | Identify-only (untested) | Cable only (high) | Sensel (product discontinued) |
 | [Oral-B iO Smart Brush and iO Sense Charger](oral-b-io-smartbrush.md) | BLE GATT + manufacturer advertisements | Spec Available | None needed for brush reads; charger provisioning unresolved | Procter & Gamble |
 | [Eye-Fi X2 / Mobi / Mobi Pro Wi-Fi SD Cards](eye-fi-cards.md) | WiFi (card-initiated HTTP/SOAP 59278) | Spec Available (untested) | Existing card configuration required; reset-card activation unsolved | Eye-Fi (services discontinued) |
+| [Pentair ScreenLogic / ScreenLogic2 Protocol Adapter](pentair-screenlogic.md) | LAN (UDP 1444 discovery; binary TCP, port 80) | Spec Available (untested; read-only entities) | Wired, no credential on the LAN (medium) | Pentair (active; cloud only for remote access) |
 | [Truma iNet X / iNet X Pro](truma-inet-x.md) | BLE (CBOR; strict read-only) | Spec Available (untested) | Add-device Just Works bond (medium) | Truma |
 | [Truma iNet Box (legacy)](truma-inet-box.md) | BLE Nordic UART (ASCII TRBT) | Spec Available (untested) | Pairing unknown; read-only confirmation (low) | Truma |
 | [94Fifty Smart Sensor Basketball](94fifty-basketball.md) | Bluetooth Classic | Spec Available (untested) | none (medium) | InfoMotion Sports Technologies Inc. |
@@ -395,6 +397,8 @@ spec's `device.setup` block; the patterns are explained in
 | [BowFlex SelectTech 560 Smart Dumbbells](bowflex-selecttech-560.md) | BLE | Identify-only (untested; GATT table only, formats and challenge handshake unknown) | None needed (sensor works standalone); app-layer challenge unresolved (low) | BowFlex / Nautilus (Chapter 11 2024; app delisted) |
 | [Fossil Hybrid HR / Gen 6 Hybrid (Skagen, Citizen CZ)](fossil-hybrid-hr.md) | BLE (AES-keyed session, encrypted file transfer) | Identify-only (untested) | Owner-exported 16-byte watch key (high) | Fossil (abandoned smartwatches) |
 | [BGH Smart Control (Wi-Fi ACs and HPA-4911 kit)](bgh-smart-control.md) | WiFi (UDP 20910/20911) | Identify-only (untested; asynchronous climate-state handler required) | Setup AP join frame, then IR pairing and codec learning (medium) | BGH (cloud shut down 2025-12-31) |
+| [Fujitsu FGLair Wi-Fi adapters (UTY-TFSXW1/TFSXZ1, Ayla)](fujitsu-fglair.md) | WiFi (HTTP 80 + module callbacks, AES/HMAC) | Identify-only (untested; needs an Ayla LAN-mode server and a cloud-fetched LAN key) | FGLair app (WPS or AC-UTY- AP), then LAN key fetched once from Ayla cloud (medium) | Fujitsu General (FGLair superseded by AIRSTAGE) |
+| [Samsung legacy Wi-Fi air conditioners (Smart Air Conditioner era)](samsung-legacy-ac.md) | WiFi (TLS 1.0 line-XML on 2878; HTTPS REST on 8888) | Identify-only (untested; TLS 1.0 mutual-TLS handler required) | WPS or SMARTAIRCON AP, then token by powering the unit on within 30 s (medium) | Samsung (Smart Appliance service shut down 2026-12-01) |
 | [Coway Airmega Wi-Fi Purifiers (local server)](coway-air-purifier-local.md) | WiFi (MQTT/TLS, fan-initiated; BLE or hotspot setup) | Identify-only (untested; dedicated fan-as-MQTT-client handler required) | BLE or hotspot setup pointed at an owner-run server (high) | Coway (active) |
 | [GE Cync / C by GE Bluetooth lights, plugs and switches (Telink BLE mesh)](ge-cync-ble-mesh.md) | BLE (Telink mesh, AES session) | Identify-only (untested) | Owner-exported mesh name, password and node addresses; dedicated Telink handler (high) | GE Lighting / Savant (active) |
 | [EcoFlow Power Stations (BLE)](ecoflow-ble.md) | BLE (ECDH + AES-128-CBC session) | Identify-only (untested) | Owner's account user ID, looked up once; dedicated session handler (high) | EcoFlow (active) |
