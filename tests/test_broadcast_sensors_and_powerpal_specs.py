@@ -111,6 +111,18 @@ def test_powerpal_pairing_code():
     assert (123123).to_bytes(4, code["endianness"]).hex() == "f3e00100"
 
 
+def test_powerpal_unlock_runs_on_every_connection():
+    spec = load("powerpal")
+    unlock = characteristic(spec, "59da0011")["commands"]["unlock"]
+    assert unlock["parameters"]["code"]["source"] == "credential:pairing_code"
+    first = spec["initialization"][0]
+    assert first["characteristic"] == characteristic(spec, "59da0011")["uuid"]
+    assert first.get("when", "connect") == "connect"
+    # The code differs per unit, so the step cannot carry fixed bytes.
+    assert "write" not in first
+    assert "credential:pairing_code" in first["description"]
+
+
 def test_powerpal_measurement():
     spec = load("powerpal")
     want = spec["protocol_details"]["worked_example"]
