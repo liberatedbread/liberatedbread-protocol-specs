@@ -20,6 +20,8 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
+from _specs import load_yaml as load
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEVICES_DIR = REPO_ROOT / "device-specs" / "devices"
 
@@ -62,16 +64,6 @@ def schema_categories() -> set[str]:
     would keep passing while doing it.
     """
     return set(_schema()["properties"]["device"]["properties"]["category"]["enum"])
-
-
-def load(path: Path) -> dict:
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
-
-
-@pytest.fixture(scope="module")
-def specs() -> dict[str, dict]:
-    assert SPEC_PATHS, "no device specs found"
-    return {path.stem: load(path) for path in SPEC_PATHS}
 
 
 def setups(specs: dict[str, dict]):
@@ -3386,27 +3378,6 @@ def test_every_ble_spec_can_be_matched_by_something(specs):
     )
 
 
-def test_gaps_md_states_the_real_spec_count(specs):
-    """A hand-written count drifts, silently, and then it is just wrong.
-
-    GAPS.md claimed 92/92 while the catalogue was validating 137. The number is
-    the one thing in that file a machine can check, so it should be checked.
-    """
-    devices = len(SPEC_PATHS)
-    examples = len(
-        list((REPO_ROOT / "device-specs" / "examples").glob("*.yaml"))
-    )
-    total = devices + examples
-    text = (REPO_ROOT / "GAPS.md").read_text(encoding="utf-8")
-    expected = (
-        f"## Validation: {total}/{total} passing "
-        f"({devices} device specs + {examples} example)"
-    )
-    assert expected in text, (
-        f"GAPS.md validation line is stale; it should read:\n  {expected}"
-    )
-
-
 # ── MQTT commands are renderable on their own ───────────────────────────────
 # A consumer publishes to `path` with `body` or `arguments` as the payload and
 # nothing else. Everything the topic and payload need must therefore be
@@ -3999,7 +3970,7 @@ def _declared_fixed_addresses(path: Path, parsed_specs=None) -> frozenset:
     )
     if doc is None:
         try:
-            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+            doc = load(path)
         except yaml.YAMLError:
             return frozenset()  # validate_specs.py owns reporting parse errors
 

@@ -286,6 +286,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Scripts and tests load specs through one module**, `scripts/_specs.py`, in place of about
+  twenty copies. It uses the C YAML parser, so `validate_specs.py` takes 4 seconds, not 14, and
+  it rejects a key written twice in one mapping, which PyYAML silently resolves to the last one.
+
+- **`GAPS.md` no longer carries a spec count.** Nearly every spec PR had to edit that line.
+
+- **The APK monitor writes candidate specs under `workspace/`**, not inside the validated
+  `device-specs/` tree. It refuses to merge a spec that is invalid, that already exists, or that
+  a reviewer did not pass on clean-room compliance.
+
 - **`advanced` now means the result would surprise you.** About 190 commands lose
   the flag, because what they do is clear from the name: setting a temperature,
   heated clothing, plugs, sprinklers, reboots, lighting a grill, opening a garage
@@ -307,6 +317,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   finds them as before. Entries from before the move give the old path.
 
 ### Fixed
+
+- **The JSON API build now applies the same checks as the CI gate.** It skipped the one for
+  `allowed` values outside an integer type's range.
+
+- **Helper scripts that gave wrong answers without an error.** Among them: a glyph could load
+  outside content through a `<style>` element, `check_links.py` called a domain that no longer
+  exists "blocked", `run_static_target.sh` tried to run the paths it was printing,
+  `fetch_apks_apkeep.sh` dropped its download options under GNU parallel, and `wemo_setup.py`
+  rejected the option order in its own examples. The Hue and Roku discovery scripts now fetch a
+  description only from the device that replied.
+
+- **Stale docs**: category, setup-type and transport lists that had fallen behind the schema,
+  links to paths that do not exist, and the Google Play download command.
 
 - **Instant Pot state was read from the wrong byte** (`instant-pot-smart-bluetooth`). A
   cooker that was off showed as keeping warm. The state now comes from byte 5, and byte 4

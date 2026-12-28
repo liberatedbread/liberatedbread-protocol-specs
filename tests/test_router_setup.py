@@ -23,7 +23,6 @@ import pytest
 
 import _lan_inventory as lan
 import router_setup as rs
-from generate_blocklists import load_specs
 
 ROBOT = rs.Choice("80:a5:89:00:00:01", "192.168.1.50", "Roomba", "irobot-roomba", ("internet",))
 LG = rs.Choice("50:14:79:00:00:02", "192.168.1.51", "LG TV", "lg-webos", ("updates", "ads"))
@@ -32,11 +31,6 @@ LAMP = rs.Choice("aa:bb:cc:00:00:04", "192.168.1.53", "Lamp", None, (), ("192.16
 PLUG = rs.Choice("aa:bb:cc:00:00:05", "192.168.1.54", "Plug")
 ALL = [ROBOT, LG, ROKU, LAMP, PLUG]
 HOME = lan.Network("192.168.1.20", ipaddress.ip_network("192.168.1.0/24"), "192.168.1.1")
-
-
-@pytest.fixture(scope="module")
-def specs() -> dict[str, dict]:
-    return load_specs()
 
 
 def _plan(specs, devices, router="openwrt") -> rs.Plan:
