@@ -13,6 +13,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   because an unpaired device cannot reconnect outside pairing mode. Also adds the Mug 3's
   shorter factory reset and removes one unit's key from the notes.
 
+- **Gerbing Thermogauge tested on hardware** (`gerbing-thermogauge`): heat levels, battery
+  notifications and use without pairing are confirmed on a 7 V controller. It keeps its heat
+  level when the Bluetooth link drops, so clients have to turn it off first. The device type
+  byte does not reliably say how many outputs there are.
+
+- **Parrot Zik firmware is still downloadable** (`parrot-zik`): direct links, sizes and hashes
+  for the last Zik 2 and Zik 3 versions, and how an upload resumes.
+
+- **Firmware update protocols** for Nautilus and Schwinn consoles
+  (`nautilus-schwinn-consoles`) and Echelon machines with a FreqChip radio
+  (`echelon-connect`). From the vendors' apps; not tried.
+
 - **Roomba Max 705 Vac** (`irobot-roomba-v4`): local control over MQTT, its factory reset and
   its firmware signature check. The 104, 105, 205 and Combo 405 still have no known local
   control. From public research and the vendor's files; not tried on a robot.
