@@ -8,6 +8,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Products whose maker, service or app is gone or going**, from public open-source
+  clients. None was tried on hardware by this project. The formats have worked examples in
+  `tests/test_dead_product_specs.py`.
+  - **Google Clips camera** (`google-clips`): pairing, capture and picture downloads with no
+    Google app or account.
+  - **Samsung Gear VR controller** (`samsung-gear-vr-controller`): touchpad, buttons and
+    motion at 206 samples a second.
+  - **Tile trackers** (`tile-trackers`): ringing without the Tile app, which is being closed.
+    Each Tile's key has to be fetched from the account once.
+  - **IKAWA Home coffee roaster** (`ikawa-home-roaster`): profiles and live readings. The app
+    is promised only until 31 December 2026.
+  - **Plum Lightpad** (`plum-lightpad`): Wi-Fi set-up over Bluetooth, control, events and
+    factory reset without the dead cloud.
+  - **Kamado Joe iKamand** (`kamado-joe-ikamand`): set-up, temperatures and cooks.
+  - **Samsung SmartCam** (`samsung-smartcam-snh`): set-up from new, movement and settings.
+    The path of the video stream is not recorded.
+  - **SanDisk Connect Wireless Stick** (`sandisk-connect-wireless-stick`): files over WebDAV.
+  - **Levi's jacket with Jacquard by Google** (`levis-jacquard-jacket`): the threads in the
+    cuff and the light.
+  - **Sevenhugs Smart Remote** (`sevenhugs-smart-remote`, identify-only): pairing, encryption
+    and buttons that call local addresses.
+  - **Lockitron Bolt** (`lockitron-bolt`): lock and unlock, for owners who still have their
+    access key.
+  - **Martian Notifier watch** (`martian-notifier`): battery, version, clock and date.
+    Notifications are still open.
+  - **Autarco solar inverters** (`autarco-inverter-modbus`): Modbus TCP without the paid
+    monitoring site.
+  - **Airzone** (`airzone-local-api`) and **Grizzl-E EV chargers** (`grizzl-e-ev-charger`):
+    the free local interface next to a cloud that now costs money.
+  - **Flame Boss controllers** (`flame-boss-controllers`): temperatures, target and alarms
+    over the controller's own MQTT broker, from the maker's notes.
+  - **Tank Utility / Generac propane monitor** (`tank-utility-monitor`, identify-only): what a
+    server of your own has to answer now that the service is closed.
+  - **ActronConnect module** (`actronconnect-module`): readings only. No local way to change
+    anything is known.
+
+- **`GAPS.md` lists discontinued products without a spec**: how to find each one, what is
+  known, what is missing, and what to write down if you own one.
+
+- **Zepp 2 swing sensor notes** (`research-notes/zepp-swing-sensors.md`): how it advertises,
+  its services, message frame and first requests, from a live sensor. Reading a swing is
+  still open.
+
 - **Anova Precision Oven, original and 2.0** (`anova-precision-oven`): Anova's documented cloud
   connection with an access token, oven state, stop, start and temperature unit, plus the local
   route known for the original oven. Not tried on an Anova oven.
