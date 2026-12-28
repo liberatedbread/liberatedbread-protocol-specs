@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Worked examples for products whose maker, service or app is gone or going.
 
-Airzone, Autarco, Google Clips, Gear VR controller, IKAWA Home, iKamand, Jacquard
-jacket, Lockitron Bolt, Martian Notifier, Plum Lightpad, Samsung SmartCam, Sevenhugs
-Smart Remote and Tile. Every algorithm is written out here from the spec's own description, and every
+ActronConnect, Airzone, Autarco, Flame Boss, Google Clips, Gear VR controller, IKAWA
+Home, iKamand, Jacquard jacket, Lockitron Bolt, Martian Notifier, Plum Lightpad, Samsung
+SmartCam, Sevenhugs Smart Remote, Tank Utility and Tile. Every algorithm is written out here from the spec's own description, and every
 key and reading is invented.
 """
 
@@ -16,6 +16,7 @@ import hmac
 import json
 import re
 import struct
+from pathlib import Path
 
 import pytest
 from catalogue import load_spec
@@ -554,6 +555,8 @@ def test_airzone_bodies_name_a_zone():
         "set_temperature": {"setpoint": 21.5},
         "set_mode": {"mode": 3},
     }
+    mode = spec["commands"]["set_mode"]["parameters"]["mode"]
+    assert dict(zip(mode["allowed"], mode["labels"], strict=True))[6] == "auxiliary heating"
 
 
 # --- Autarco ----------------------------------------------------------------
@@ -605,3 +608,112 @@ def test_autarco_replies():
     # Power has to roughly match voltage times current on the three phases.
     total = sum(got[f"ac_voltage_l{n}"] * got[f"ac_current_l{n}"] for n in (1, 2, 3))
     assert abs(total - got["ac_power"]) < 0.05 * got["ac_power"]
+
+
+# --- Flame Boss -------------------------------------------------------------
+
+
+def test_flame_boss_bodies_are_json():
+    spec = load_spec("flame-boss-controllers")
+    values = {
+        "device_id": "123456",
+        "tenths_c": 1070,
+        "enabled": "true",
+        "probe": 2,
+        "action": '"keep_warm"',
+        "done_tenths_c": 930,
+        "warm_tenths_c": 660,
+        "slot": 0,
+        "ssid": "Example Home",
+        "password": "example password",
+    }
+    sent = {}
+    for name, command in spec["commands"].items():
+        if command["transport"] != "mqtt":
+            assert (command["method"], command["path"]) == ("GET", "/switch")
+            continue
+        body = command["body"]
+        for key in command["parameters"]:
+            body = body.replace("{" + key + "}", str(values[key]))
+        assert command["path"].replace("{device_id}", "123456") == "flameboss/123456/recv"
+        sent[name] = json.loads(body)
+    assert sent["sync"] == {"name": "sync"}
+    assert sent["set_target"] == {"name": "set_temp", "value": 1070}
+    assert sent["set_pit_alarm"] == {"name": "pit_alarm", "enabled": True, "range": 1070}
+    assert sent["set_meat_alarm"]["action"] == "keep_warm"
+    assert sent["silence"] == {"name": "alarm_ack"}
+    # Every choice for the meat alarm has to leave valid JSON behind.
+    alarm = spec["commands"]["set_meat_alarm"]["parameters"]["action"]
+    assert [json.loads(choice) for choice in alarm["allowed"]] == [False, True, "keep_warm"]
+
+
+def test_flame_boss_page_example_reads_as_described():
+    page = (Path(__file__).parents[1] / "docs/devices/flame-boss-controllers.md").read_text(
+        encoding="utf-8"
+    )
+    reading = json.loads(re.search(r'^\{"name":"temps","cook_id".*$', page, re.M)[0])
+    celsius = [None if t == -32767 else t / 10 for t in reading["temps"]]
+    assert celsius == [107.2, 65.5, None, None]
+    assert reading["blower"] / 100 == 25
+    # 1070 tenths of a degree Celsius is the 225 °F that the page and the spec promise.
+    assert round(reading["set_temp"] / 10 * 9 / 5 + 32) == 225
+
+
+def test_flame_boss_older_firmware_writes_hexadecimal():
+    notes = load_spec("flame-boss-controllers")["protocol_details"]["older_firmware"]["notes"]
+    digits = re.search(r"\b[0-9a-f]{20,}\b", notes)[0]
+    assert json.loads(bytes.fromhex(digits)) == {"name": "sync"}
+
+
+# --- Tank Utility -----------------------------------------------------------
+
+
+def test_tank_utility_exchange():
+    server = load_spec("tank-utility-monitor")["protocol_details"]["replacement_server"]
+    clock, readings = server["exchange"]
+    asked = json.loads(clock["request_example"])
+    assert re.fullmatch(r"[0-9a-f]{24}", asked["deviceId"])
+    assert json.loads(clock["reply"]) == {"error": "", "statusCode": 200}
+
+    known = {field["name"] for field in server["reading_fields"]}
+    rows = json.loads(readings["request_example"])
+    assert rows and all(set(row) <= known and 0 <= row["tank"] <= 100 for row in rows)
+
+    answer = json.loads(readings["reply"])
+    # Nothing in the answer may offer new firmware or change a setting.
+    assert answer["updateAvailable"] is False and answer["fotaAvailable"] is False
+    rest = {k: v for k, v in answer.items() if k not in ("updateAvailable", "fotaAvailable")}
+    assert rest.pop("statusCode") == 200 and rest.pop("error") == "" and rest.pop("bandwidth") == 0
+    assert set(rest.values()) == {-1}
+
+
+def test_tank_utility_setup_body_fits():
+    spec = load_spec("tank-utility-monitor")
+    steps = spec["device"]["setup"]["methods"][0]["steps"]
+    action = next(step["action"] for step in steps if step["action"].startswith("POST"))
+    template = action[action.index("{") :]
+    body = template.replace("<name>", "n" * 32).replace("<password>", "p" * 32)
+    body = body.replace("<your DNS server>", "192.0.2.53")
+    assert set(json.loads(body)) == {
+        "bssid", "ssid", "pass", "ip", "mask", "gw", "dns1", "dns2", "phymode",
+    }  # fmt: skip
+    # The monitor takes at most 1000 bytes, headers included.
+    assert len(body.encode()) + 256 <= 1000
+
+
+# --- ActronConnect ----------------------------------------------------------
+
+
+def test_actronconnect_only_reads():
+    spec = load_spec("actronconnect-module")
+    assert {command["method"] for command in spec["commands"].values()} == {"GET"}
+    paths = {endpoint["path"] for endpoint in spec["http_endpoints"]}
+    assert {command["path"] for command in spec["commands"].values()} == paths
+    assert {entity["state_endpoint"] for entity in spec["entities"]} <= paths
+    fields = {
+        field["name"]
+        for endpoint in spec["http_endpoints"]
+        for field in endpoint["response_body"]["fields"]
+    }
+    for entity in spec["entities"]:
+        assert re.search(r"Field (\w+)", entity["notes"])[1] in fields

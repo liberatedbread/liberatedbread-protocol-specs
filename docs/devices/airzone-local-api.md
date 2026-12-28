@@ -46,11 +46,12 @@ Port 3000. `POST` reads and `PUT` changes.
 |-------|--------|
 | `on` | 0 or 1 |
 | `setpoint` | Between the zone's `minTemp` and `maxTemp` |
-| `mode` | 1 stop, 2 cooling, 3 heating, 4 fan, 5 dry, 7 auto |
+| `mode` | 1 stop, 2 cooling, 3 heating, 4 fan, 5 dry, 6 auxiliary heating, 7 auto |
 | `speed` | 0 auto, 1 to 3, up to 7 on some units |
 | `units` | 0 Celsius, 1 Fahrenheit |
 
-The mode belongs to the whole system. Send it to the zone that has a `modes` field.
+The mode belongs to the whole system. Send it to the zone that has a `modes` field, and
+only send a number from that list. Airzone's manual leaves out 6; aioairzone has it.
 
 !!! note "If requests fail for no reason"
     Many of these web servers fail when the headers and the body of a request arrive in

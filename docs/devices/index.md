@@ -425,6 +425,9 @@ spec's `device.setup` block; the patterns are explained in
 | [Airzone Air Conditioning (Local API)](airzone-local-api.md) | WiFi / Ethernet (HTTP, maker's Local API) | Spec Available (untested) | Installer or cloud app (low) | Airzone |
 | [Grizzl-E Wi-Fi EV Chargers](grizzl-e-ev-charger.md) | WiFi (HTTP, read-only) | Spec Available (readings; untested) | Maker's manual (low) | United Chargers |
 | [Autarco Solar Inverters (Modbus TCP)](autarco-inverter-modbus.md) | WiFi / Ethernet (Modbus TCP 502) | Spec Available (untested) | Stick already on the network (medium) | Autarco / Solis |
+| [Flame Boss Controllers (200 to 500, EGG Genius)](flame-boss-controllers.md) | WiFi (MQTT on the controller) + BLE | Spec Available (untested) | Own access point (medium) | Flame Boss |
+| [Tank Utility / Generac Propane Monitor](tank-utility-monitor.md) | WiFi (HTTP, sent by the monitor) | Identify-only (untested; needs your own server) | SoftAP and a DNS override (medium) | Tank Utility / Generac |
+| [ActronConnect Module](actronconnect-module.md) | WiFi (HTTP, read-only) | Spec Available (readings; untested) | Module already on the network (low) | Actron Air |
 
 ## Not everything here was liberated
 

@@ -37,6 +37,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     monitoring site.
   - **Airzone** (`airzone-local-api`) and **Grizzl-E EV chargers** (`grizzl-e-ev-charger`):
     the free local interface next to a cloud that now costs money.
+  - **Flame Boss controllers** (`flame-boss-controllers`): temperatures, target and alarms
+    over the controller's own MQTT broker, from the maker's notes.
+  - **Tank Utility / Generac propane monitor** (`tank-utility-monitor`, identify-only): what a
+    server of your own has to answer now that the service is closed.
+  - **ActronConnect module** (`actronconnect-module`): readings only. No local way to change
+    anything is known.
 
 - **`GAPS.md` lists discontinued products without a spec**: how to find each one, what is
   known, what is missing, and what to write down if you own one.
