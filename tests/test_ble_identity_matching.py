@@ -691,3 +691,10 @@ def test_the_h5108_example_decodes_as_stated():
     magnitude = (raw & 0x7FFFFF) // 1000 / 10
     assert (-magnitude if raw & 0x800000 else magnitude) == -18.0
     assert data[5] & 0x7F == 100
+
+
+def test_banlanx_is_known_by_its_model_name_not_by_sp6():
+    for name in ("SP601E", "SP621E", "SP630E", "SP63AE", "SP64AE"):
+        assert "banlanx-sp6xxe" in matching(name), name
+    for name in ("SP6", "SP6 Pro", "SP650", "SP6000-Speaker"):
+        assert "banlanx-sp6xxe" not in matching(name), name
