@@ -162,7 +162,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Tuya Wi-Fi Gas Sensor (rqbj family)](tuya-wifi-gas-sensor.md) | WiFi (Tuya LAN TCP 6668) | Spec Available | Tuya pairing + local-key extraction (medium) | Tuya OEM |
 | [June Oven (stock firmware)](june-oven.md) | WiFi (stock: cloud-only) | Research | Cloud account — shutdown 2026-09-22 (low) | June Life / Weber |
 | [June Oven — Project July (second gen)](june-oven-project-july.md) | WiFi (documented local HTTPS/HTTP + signed WebSocket) | Identify only (untested; signed cook backlog) | July 0.9.1 USB/APX installer + local PIN (medium) | June Life / Project July |
-| [Brava Oven](brava-oven.md) | WiFi (cloud-only, no local surface) | Research | Cloud account — vendor defunct, cloud zombie (low) | Brava / Middleby |
+| [Brava Oven](brava-oven.md) | WiFi (app control is cloud-only) | Research | Cloud account — vendor defunct, cloud zombie (low) | Brava / Middleby |
 | [Green Mountain Grills Wi-Fi Pellet Grills](green-mountain-grills.md) | WiFi (UDP 8080) | Spec Available (untested) | Vendor app Wi-Fi mode, Server Mode off (low) | Green Mountain Grills |
 | [iPixel Color LED Panels](ipixel-color-led-panel.md) | BLE | Spec Available | None needed | TIRO / Heaton (JTPD-03-011, HCZ-001/002 SKUs) |
 | [Triones / HappyLighting LED Strips](qh-happylighting-led-strips.md) | BLE | Spec Available | None needed | Qianghe (QHM) |
@@ -280,6 +280,9 @@ spec's `device.setup` block; the patterns are explained in
 | [Hioki Instruments with the Z3210 Adapter](hioki-z3210-instruments.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | Hioki |
 | [OWON Bluetooth Multimeters](owon-bluetooth-multimeter.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | OWON |
 | [Skywatch BL Pocket Weather Stations](skywatch-bl.md) | BLE | Spec Available (untested) | Pair on first use; `ble_direct` (medium) | JDC Electronic SA |
+| [Teltonika EYE Sensor (BTSMP1)](teltonika-eye-sensor.md) | BLE (passive) | Spec Available (untested) | None required; `ble_direct` (medium) | Teltonika |
+| [RainPoint HCS048B Water Flow Meter](rainpoint-hcs048b.md) | BLE (passive) | Spec Available (untested) | None required; `ble_direct` (medium) | RainPoint |
+| [Powerpal Energy Monitor](powerpal.md) | BLE | Spec Available (untested) | Once in the vendor's app, then read it with its six-digit code (medium) | Powerpal |
 | [Atlas Wearables Wristband](atlas-wristband.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | Atlas Wearables (Shut down) |
 | [Pantelligent Smart Frying Pan](pantelligent.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | Pantelligent (Shut down) |
 | [Revogi Delite Bluetooth Lights](revogi-delite.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | Revogi (Unsupported) |
