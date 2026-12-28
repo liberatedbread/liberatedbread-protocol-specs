@@ -120,7 +120,7 @@ def test_a_json_body_is_a_document_that_nothing_wraps():
             blanks = {b[1:-1] for b in PLACEHOLDER.findall(command["body"])}
             assert blanks == set(command.get("parameters") or {}), f"{name} {command_name}"
             assert isinstance(json.loads(PLACEHOLDER.sub("0", command["body"])), dict | list)
-    assert declared == {"sengled-wifi-bulb", "wiz-wifi-light"}
+    assert declared == {"anova-precision-oven", "sengled-wifi-bulb", "wiz-wifi-light"}
 
 
 def test_every_sengled_and_wiz_command_says_its_body_is_json():
