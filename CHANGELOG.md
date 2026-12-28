@@ -13,6 +13,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   because an unpaired device cannot reconnect outside pairing mode. Also adds the Mug 3's
   shorter factory reset and removes one unit's key from the notes.
 
+- **Roomba Max 705 Vac** (`irobot-roomba-v4`): local control over MQTT, its factory reset and
+  its firmware signature check. The 104, 105, 205 and Combo 405 still have no known local
+  control. From public research and the vendor's files; not tried on a robot.
+
+- **`local_access.internet_block_safe`**: set to `false` when only some models in a spec work
+  without the cloud. The router helper then does not suggest blocking the device.
+
+- **Wemo**: Switch F7C027 as its own device, coffee maker modes, the appliance attribute
+  format, and joining Wi-Fi on Outdoor Plugs that take no channel. Corrects the model numbers
+  of the Motion sensor (F7C028) and Link (F7C031), and the Crock-Pot's second control URL.
+
 - **Huepar S60-BT laser distance meters** (`huepar-s60-bt`): measure, continuous mode, units,
   reference point, angle and stored readings. From the vendor's app; not tried on a meter.
 

@@ -97,7 +97,11 @@ Then read `fc54000f` back and compare. The claim lasts until a factory reset.
 
 The formula gives exactly the value the official app wrote to our Mug 2. Using it to claim a
 mug is reported to work on a new Mug 3, but has not been tried on a reset Mug 2. If the mug
-refuses it, set it up once in the Ember app, which needs no account.
+refuses it, set it up once in the Ember app, which needs no account. We have not tested
+whether the app can claim a mug with its internet access blocked.
+
+A random value does not work. python-ember-mug 1.4.0b2 tries one, and what it sends is also
+too long: 14 random bytes become 28 hex characters, then 40 bytes of Base64. The mug takes 20.
 
 ## Factory reset and rebinding
 
