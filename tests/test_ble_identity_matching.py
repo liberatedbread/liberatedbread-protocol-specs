@@ -568,7 +568,10 @@ def short(uuid16):
 
 
 # Classic service classes, serial modules and SDK examples: no product's own.
-GENERIC = {short(u) for u in ("00ff", "1000", "ffd5", "ffe0", "ffe5")}
+# fcd2 is BTHome's: every BTHome sensor, whatever its brand, sends it.
+GENERIC = {short(u) for u in ("00ff", "1000", "ffd5", "ffe0", "ffe5", "fcd2")}
+# The spec that IS the shared protocol may still claim its own UUID.
+GENERIC_OWNERS = {"bthome-v2": {short("fcd2")}}
 
 
 def test_generic_services_never_identify_alone():
@@ -581,12 +584,23 @@ def test_generic_services_never_identify_alone():
             for m in device.get("discovery", {}).get("methods") or []
             if m.get("type") == "ble_scan"
         ]
+        generic = GENERIC - GENERIC_OWNERS.get(stem, set())
         if any(
-            GENERIC & set(b.get("service_uuids") or []) and not b.get("require_name_and_service")
+            generic & set(b.get("service_uuids") or []) and not b.get("require_name_and_service")
             for b in blocks
         ):
             offenders.append(stem)
     assert not offenders, "Go by name, or set require_name_and_service: " + ", ".join(offenders)
+
+
+def test_a_bthome_advertisement_is_not_a_b_parasite_or_an_atc_thermometer():
+    bthome = [short("fcd2")]
+    claimed = matching("SBHT-003C", bthome)
+    assert "b-parasite-ble" not in claimed
+    assert "xiaomi-lywsd03mmc" not in claimed
+    assert "bthome-v2" in claimed
+    assert "b-parasite-ble" in matching("prst", bthome)
+    assert "xiaomi-lywsd03mmc" in matching("ATC_A1B2C3", bthome)
 
 
 def matching(name, services=(), company=None):
