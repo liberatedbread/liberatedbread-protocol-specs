@@ -19,6 +19,7 @@
 #   June Intelligent Oven (june-oven)
 #   June Intelligent Oven (Project July, second generation) (june-oven-project-july)
 #   LG webOS TV Second Screen Protocol (lg-webos)
+#   Samsung legacy Wi-Fi room air conditioners (Smart Air Conditioner / Smart Home era) (samsung-legacy-ac)
 #   TP-Link Kasa Smart Plug (tplink-kasa-smart-plug)
 #
 # Time sources. NOT blocked: a device that loses its clock loses its schedules.
@@ -79,6 +80,7 @@ add name=aps1-api.tplinkra.com type=NXDOMAIN comment="liberatedbread:all: tplink
 add name=cert.iotp.coway.com type=NXDOMAIN comment="liberatedbread:all: coway-air-purifier-local"
 add name=dev-devices-ota.junelife.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=deventry.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
+add name=device-auth.samsungsmartappliance.com type=NXDOMAIN comment="liberatedbread:all: samsung-legacy-ac"
 add name=devices-ota.walker-cloud.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=devs-gw.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=devs.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
@@ -95,6 +97,7 @@ add name=n-use1-devs.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: 
 add name=nsu.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=rdx2.lgtvsdp.com match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=rootca-fs.iocareus.com.s3.ap-northeast-2.amazonaws.com type=NXDOMAIN comment="liberatedbread:all: coway-air-purifier-local"
+add name=s1.samsungsmartappliance.com type=NXDOMAIN comment="liberatedbread:all: samsung-legacy-ac"
 add name=snu.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=su-dev.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=su-ssl.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
