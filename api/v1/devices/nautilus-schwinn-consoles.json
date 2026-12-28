@@ -178,6 +178,40 @@
       "unit": "%"
     }
   ],
+  "features": [
+    {
+      "dfu": {
+        "dfu_mode": {
+          "notes": "The app sends the whole image over the connection it already has. How the console looks while it installs is not established."
+        },
+        "enter": {
+          "command": "begin_update",
+          "how": "command",
+          "notes": "The user has to confirm on the console."
+        },
+        "image": {
+          "algorithm": "crc_only",
+          "format": "A 22-byte header, 96 bytes of metadata, then console, Bluetooth, audio and animation images.",
+          "notes": "Three packages, all for machine class 43. The app names a Bowflex 3D Trainer, and does not say which consoles are class 43. Nothing in the app checks a signature; whether the console does is not known. One of the four stored checksums, for the Bluetooth image, does not match its contents in any of the packages, for unknown reasons.\n",
+          "signing": "unknown",
+          "source": "bundled_in_app"
+        },
+        "mechanisms": [
+          "vendor_ble"
+        ],
+        "notes": "From static analysis of the vendor's app. Never tried. Steps are in protocol_details.firmware_update.",
+        "recovery": {
+          "interrupted": "unknown"
+        },
+        "services": [
+          "05da75e0-2f49-11e6-93a8-0002a5d5c51b"
+        ],
+        "transport": "ble",
+        "verification": "reported"
+      },
+      "type": "firmware_update"
+    }
+  ],
   "helpful_urls": [
     {
       "description": "The client these facts come from (GPL-3.0).",
@@ -215,6 +249,57 @@
           "name": "power",
           "scale": 0.01,
           "unit": "W"
+        }
+      ]
+    },
+    "ConsoleInfo": {
+      "description": "Answer to console_info, 29 bytes. Little-endian.",
+      "fields": [
+        {
+          "description": "0 means success, as in every answer.",
+          "index": 3,
+          "length": 1,
+          "name": "status"
+        },
+        {
+          "description": "0x60.",
+          "index": 4,
+          "length": 1,
+          "name": "command"
+        },
+        {
+          "index": 6,
+          "length": 1,
+          "name": "protocol_version"
+        },
+        {
+          "description": "Must match the package. All three known packages are for class 43.",
+          "index": 11,
+          "length": 2,
+          "name": "machine_class"
+        },
+        {
+          "index": 14,
+          "length": 2,
+          "name": "sector_size",
+          "unit": "B"
+        },
+        {
+          "index": 17,
+          "length": 2,
+          "name": "sector_count"
+        },
+        {
+          "index": 20,
+          "length": 4,
+          "name": "package_length",
+          "unit": "B"
+        },
+        {
+          "description": "CRC-32 with every bit inverted.",
+          "index": 25,
+          "length": 4,
+          "name": "package_crc"
         }
       ]
     },
@@ -364,11 +449,58 @@
       ]
     }
   },
+  "protocol_details": {
+    "firmware_update": {
+      "commands": {
+        "100": "Install it",
+        "101": "Cancel",
+        "103": "Ask how many bytes have arrived",
+        "104": "Open an update session",
+        "105": "Ask whether the user has confirmed",
+        "96": "Console information",
+        "97": "Prepare a sector: cb, sector number, cb, size",
+        "98": "Store the sector and return its checksum: cd ff ff ff ff",
+        "99": "Check the whole package"
+      },
+      "frame": "Length of the whole message, 00, checksum, 00, command, then any data. The checksum makes all the bytes add up to 0, modulo 256.",
+      "sequence": [
+        "Subscribe to the acknowledgement. After every command, wait for it and then read the data record. Byte 3 is the status, 0 for success.",
+        "Send 0x60. Stop unless the machine class and the sector size, 4096, match the package.",
+        "Send 0x68, then 0x69 every 2 seconds while its status is 16. The user is being asked on the console.",
+        "For each sector, counting from 0, send 0x61 and write the sector's bytes to the stream. The last one is padded with ff.",
+        "Send 0x67 until the count at bytes 6-7 stops growing. If it is complete send 0x62, and compare the inverted CRC-32 at bytes 6-9 with the sector's. If either is wrong, send the sector again, at most 3 times.",
+        "Send 0x63, and only if it succeeds 0x64."
+      ],
+      "vectors": [
+        {
+          "command": 96,
+          "data_hex": "",
+          "frame_hex": "05009b0060"
+        },
+        {
+          "command": 97,
+          "data_hex": "cb0100cb0010",
+          "frame_hex": "0b00ed0061cb0100cb0010"
+        },
+        {
+          "command": 101,
+          "data_hex": "",
+          "frame_hex": "0500960065"
+        },
+        {
+          "command": 104,
+          "data_hex": "",
+          "frame_hex": "0500930068"
+        }
+      ]
+    }
+  },
   "remaining_unknowns": [
     "Any command that changes resistance, incline or speed.",
     "Whether start_stream is needed.",
     "How the console says whether it is set to miles or kilometres.",
-    "How stored workouts are transferred."
+    "How stored workouts are transferred.",
+    "Which consoles have the firmware update service, and what an unfinished update does."
   ],
   "services": [
     {
@@ -416,6 +548,83 @@
       "name": "Console",
       "notes": "One machine has one of the services in identification.service_uuids. The characteristics are the same in all of them.",
       "uuid": "b1f93401-d4bd-4839-b7d7-b7434e9656cc"
+    },
+    {
+      "characteristics": [
+        {
+          "commands": {
+            "begin_update": {
+              "advanced": true,
+              "advanced_reason": "Starts a firmware update. What an unfinished one does to the console is not known.",
+              "description": "Open an update session. The console then asks the user to confirm on its own screen.",
+              "value": [
+                5,
+                0,
+                147,
+                0,
+                104
+              ],
+              "verification": "reported"
+            },
+            "cancel_update": {
+              "description": "Cancel an open update session.",
+              "value": [
+                5,
+                0,
+                150,
+                0,
+                101
+              ],
+              "verification": "reported"
+            },
+            "console_info": {
+              "description": "Ask for the machine class and what firmware package is loaded. Changes nothing.",
+              "notes": "The answer is ConsoleInfo, read from the data record.",
+              "value": [
+                5,
+                0,
+                155,
+                0,
+                96
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Update command",
+          "notes": "See protocol_details.firmware_update for the frame and the full list.",
+          "properties": [
+            "write"
+          ],
+          "uuid": "1717b3c0-9803-11e3-90e1-0002a5d5c51b"
+        },
+        {
+          "name": "Update acknowledgement",
+          "notes": "Byte 1 is the command being answered. Read the data record when it arrives.",
+          "properties": [
+            "notify"
+          ],
+          "uuid": "35ddd0a0-9803-11e3-9a8b-0002a5d5c51b"
+        },
+        {
+          "name": "Update data record",
+          "notes": "The answer to the last command.",
+          "properties": [
+            "read"
+          ],
+          "uuid": "4ed124e0-9803-11e3-b14c-0002a5d5c51b"
+        },
+        {
+          "name": "Update stream",
+          "notes": "Takes the 4096-byte sectors, split to fit the connection. The app waits 14 ms between pieces.",
+          "properties": [
+            "write"
+          ],
+          "uuid": "ec865fc0-9803-11e3-8bf6-0002a5d5c51b"
+        }
+      ],
+      "name": "Firmware update",
+      "notes": "Used by the vendor's Bowflex Toolbox app. Which consoles have it is not known. The command characteristic has the same identifier as the one above but takes different messages here.",
+      "uuid": "05da75e0-2f49-11e6-93a8-0002a5d5c51b"
     }
   ]
 }
