@@ -44,10 +44,8 @@ history. Kickstarter-era device (~2014), sold at ~$289.
   sequence counter, then a signed world-to-body quaternion in x, y, w, z order,
   then signed X, Y, Z acceleration in milli-g. About 47.6 packets per second.
 - It connects without a pairing step.
-- That the Agile VBT sensor is Beast hardware is an inference, from the shared
-  UUIDs and from the author's unit, whose MAC starts `be:a5:7f` (a made-up prefix:
-  the locally administered bit is set). Nobody reports running it against a
-  Beast-branded unit.
+- That the Agile VBT sensor is Beast hardware is an inference from the shared
+  UUIDs. Nobody reports running it against a Beast-branded unit.
 
 ## Open questions
 - Which characteristics carry commands, and what the other five in service A do.
