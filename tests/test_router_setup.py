@@ -129,6 +129,28 @@ def test_a_hostile_device_name_cannot_reach_the_router(tmp_path, specs, router):
     assert "$(reboot)" not in script and "`reboot" not in script and "/system reset" not in script
 
 
+@pytest.mark.parametrize("host", [
+    "a.com' ; reboot ; '",
+    "x name=y",
+    "evil.com\n/system reset",
+    "$(reboot).example.com",
+    "-x.example.com",
+    "192.168.1.1",
+    "example",
+])
+def test_a_blocklist_name_that_is_not_a_dns_name_is_refused(specs, monkeypatch, host):
+    """A host goes unquoted into RouterOS and inside single quotes in a root shell."""
+    rule = rs.Rule(host, True, ("lg-webos",), ("update",), "reported")
+    monkeypatch.setattr(rs, "select", lambda entries, profile: SimpleNamespace(block=[rule], vetoed=[]))
+    with pytest.raises(SystemExit, match="not a plain DNS name"):
+        _plan(specs, [LG])
+
+
+def test_every_catalogue_blocklist_name_is_a_plain_dns_name(specs):
+    plan = _plan(specs, [LG])
+    assert plan.names and all(rs.DNS_NAME.match(r.host) for r in plan.names)
+
+
 # --------------------------------------------------------------------- OpenWrt
 
 MIXES = [ALL, [ROBOT], [LG], [ROKU], [LAMP], [PLUG], []]
