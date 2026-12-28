@@ -185,6 +185,25 @@ def test_every_equipment_write_is_advanced_with_a_reason():
     assert "chlorine" in advisory["summary"] and "heater" in advisory["summary"]
 
 
+def test_heat_off_is_a_fixed_one_tap_frame():
+    # Turning heating off is the way back from every heat write, so it carries no flag.
+    for name, body in (("pool_heat_off", 0), ("spa_heat_off", 1)):
+        command = COMMANDS[name]
+        assert set(command["parameters"]) == {"message_id"}, name
+        assert not command.get("advanced"), name
+        assert render(command) == frame(0, 12538, struct.pack("<III", 0, body, 0)), name
+        assert render(command) == render(COMMANDS["set_heat_mode"], body=body, mode=0), name
+
+
+def test_discovery_requires_the_pentair_name():
+    method = SPEC["device"]["discovery"]["methods"][0]["udp_broadcast"]
+    conditions = {m["source"]: m for m in method["response_match"]}
+    name = conditions["binary:gateway_name"]
+    assert name["match"] == "prefix" and name["value"] == "Pentair:"
+    reply = bytes.fromhex(PROTOCOL["discovery"]["synthetic_reply_hex"])
+    assert reply[12:].rstrip(b"\0").decode().startswith(name["value"])
+
+
 def test_discovery_reply_decodes():
     disc = PROTOCOL["discovery"]
     probe = SPEC["device"]["discovery"]["methods"][0]["udp_broadcast"]
