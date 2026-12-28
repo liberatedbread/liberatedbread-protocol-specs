@@ -23,7 +23,6 @@ import pytest
 
 import _lan_inventory as lan
 import router_setup as rs
-from generate_blocklists import load_specs
 
 ROBOT = rs.Choice("80:a5:89:00:00:01", "192.168.1.50", "Roomba", "irobot-roomba", ("internet",))
 LG = rs.Choice("50:14:79:00:00:02", "192.168.1.51", "LG TV", "lg-webos", ("updates", "ads"))
@@ -32,11 +31,6 @@ LAMP = rs.Choice("aa:bb:cc:00:00:04", "192.168.1.53", "Lamp", None, (), ("192.16
 PLUG = rs.Choice("aa:bb:cc:00:00:05", "192.168.1.54", "Plug")
 ALL = [ROBOT, LG, ROKU, LAMP, PLUG]
 HOME = lan.Network("192.168.1.20", ipaddress.ip_network("192.168.1.0/24"), "192.168.1.1")
-
-
-@pytest.fixture(scope="module")
-def specs() -> dict[str, dict]:
-    return load_specs()
 
 
 def _plan(specs, devices, router="openwrt") -> rs.Plan:
@@ -523,7 +517,7 @@ def _ask(specs, devices, answers, setup=None) -> tuple[rs.Setup, list[str]]:
     ("lg-webos", "ua"),
     ("roku-ecp", "a"),
     ("bose-soundtouch", "n"),  # a speaker that streams is useless when cut off
-    ("irobot-roomba-v4", "n"),  # no known local control
+    ("irobot-roomba-v4", "n"),  # local control is model-specific, so do not block blindly
     (None, "n"),
 ])  # fmt: skip
 def test_the_suggestion_never_breaks_what_a_device_is_for(specs, stem, letters):
@@ -753,3 +747,9 @@ def test_the_saved_choices_are_not_committed():
     """They hold the owner's MAC addresses."""
     ignored = (rs.REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert f"{rs.OUT.name}/" in ignored
+
+
+def test_a_mixed_family_is_told_apart_before_blocking(specs):
+    """Only some V4 Roombas have local control, so the warning has to say so."""
+    out = rs.warnings("irobot-roomba-v4", specs["irobot-roomba-v4"])
+    assert any("Identify the exact model" in line for line in out)

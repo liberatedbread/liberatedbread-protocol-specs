@@ -1,11 +1,8 @@
 # GAPS.md
 
-Last updated: 2026-12-23
-
 This file is a record of the ORIGINAL 27-target research wave and what
 became of it. It is not a live list of everything the catalogue is missing
--- the catalogue has roughly five times as many specs as that wave produced,
-and per-spec gaps live in each spec's own `evidence` and
+-- the catalogue has many times more specs than that wave produced, and per-spec gaps live in each spec's own `evidence` and
 `remaining_unknowns` blocks, where the person who found them was standing.
 
 ## Remaining Gaps: 1
@@ -97,10 +94,3 @@ network-action, DELETE and named-cover-state handlers. All four are
 `identify_only`, not fake plaintext-HTTP integrations. Per-protocol open
 questions and hardware verification gaps remain in the specs rather than being
 flattened into this file.
-
-## Validation: 414/414 passing (413 device specs + 1 example)
-
-Pinned by `test_gaps_md_states_the_real_spec_count` in
-`tests/test_device_specs.py`: this line said 92/92 for a fortnight after
-the catalogue passed 130, which is the failure mode of every hand-written
-count. It fails the suite now rather than quietly misleading a reader.

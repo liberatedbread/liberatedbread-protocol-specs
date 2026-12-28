@@ -15,14 +15,11 @@ import zlib
 from pathlib import Path
 
 import pytest
-import yaml
+
+from catalogue import catalogue
 
 ROOT = Path(__file__).resolve().parents[1]
-DEVICES = ROOT / "device-specs" / "devices"
-CATALOGUE = {
-    path.stem: yaml.load(path.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
-    for path in sorted(DEVICES.glob("*.yaml"))
-}
+CATALOGUE = catalogue()
 
 HEX_TOKEN = re.compile(r"^(?:[0-9A-Fa-f]{2}|\{(\w+)\})$")
 
