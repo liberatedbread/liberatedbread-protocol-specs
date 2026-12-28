@@ -30,13 +30,11 @@ wire.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
-import yaml
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DEVICES = REPO_ROOT / "device-specs" / "devices"
+from catalogue import catalogue, load_spec
+
 
 _PLACEHOLDER = re.compile(r"\{([a-zA-Z0-9_]+)\}")
 _SOURCE_KINDS = ("input", "capture", "literal", "handshake", "credential")
@@ -47,12 +45,11 @@ _SOURCE_KINDS = ("input", "capture", "literal", "handshake", "credential")
 # --------------------------------------------------------------------------- #
 def _methods_with_flows():
     found = []
-    for path in sorted(DEVICES.glob("*.yaml")):
-        spec = yaml.safe_load(path.read_text())
+    for stem, spec in catalogue().items():
         methods = spec.get("device", {}).get("setup", {}).get("methods", []) or []
         for method in methods:
             if "token_flow" in method:
-                found.append((path.name, method))
+                found.append((f"{stem}.yaml", method))
     return found
 
 
@@ -60,12 +57,11 @@ FLOWS = _methods_with_flows()
 FLOW_IDS = [name for name, _ in FLOWS]
 
 
-def _load(device):
-    spec = yaml.safe_load((DEVICES / device).read_text())
-    for method in spec["device"]["setup"]["methods"]:
+def _load(stem):
+    for method in load_spec(stem)["device"]["setup"]["methods"]:
         if "token_flow" in method:
             return method
-    raise AssertionError(f"no token_flow in {device}")
+    raise AssertionError(f"no token_flow in {stem}")
 
 
 # --------------------------------------------------------------------------- #
@@ -307,7 +303,7 @@ ROOMBA_PASSWORD = ":1:1486937829:gktkDoYpWaDxCfGh"
 
 
 def test_roomba_flow_yields_the_blid_and_password():
-    method = _load("irobot-roomba.yaml")
+    method = _load("irobot-roomba")
     inputs = {"country_code": "US", "email": "nobody@example.com", "password": "pw"}
     replies = {
         "discover": {
@@ -346,7 +342,7 @@ def test_roomba_flow_yields_the_blid_and_password():
 
 def test_roomba_flow_needs_the_login_base_before_it_can_log_in():
     """Drop the deployment the discovery named and the flow fails at resolve."""
-    method = _load("irobot-roomba.yaml")
+    method = _load("irobot-roomba")
     inputs = {"country_code": "US", "email": "n@e.com", "password": "pw"}
     replies = {
         "discover": {
@@ -368,7 +364,7 @@ E1_SN = "Z1AB2300000000A1"
 
 
 def test_eufymake_e1_flow_yields_the_three_per_device_keys():
-    method = _load("eufymake-e1.yaml")
+    method = _load("eufymake-e1")
     inputs = {"email": "nobody@example.com", "password": "pw", "region": "US"}
 
     sealed = {}
@@ -423,7 +419,7 @@ def test_eufymake_e1_flow_yields_the_three_per_device_keys():
 
 def test_eufymake_e1_mqtt_and_dsk_keys_are_distinct_credentials():
     """The whole point of the correction: two different per-device keys."""
-    method = _load("eufymake-e1.yaml")
+    method = _load("eufymake-e1")
     issues = method["issues_credentials"]
     assert issues["secret_key"]["request"] == "list_printers"
     assert issues["dsk_key"]["request"] == "fetch_dsk"

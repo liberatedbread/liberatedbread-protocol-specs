@@ -1,10 +1,10 @@
 """Regression tests for advertised-name/service identity collisions."""
 
 import re
-from functools import lru_cache
 from pathlib import Path
 
-import yaml
+from _specs import load_yaml
+from catalogue import catalogue as specs
 
 ROOT = Path(__file__).resolve().parents[1]
 FFF0 = "0000fff0-0000-1000-8000-00805f9b34fb"
@@ -12,24 +12,12 @@ FF00 = "0000ff00-0000-1000-8000-00805f9b34fb"
 AF30 = "0000af30-0000-1000-8000-00805f9b34fb"
 
 
-def load(path):
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
-
-
-@lru_cache(maxsize=1)
-def specs():
-    return {
-        path.stem: load(path)
-        for path in (ROOT / "device-specs" / "devices").glob("*.yaml")
-    }
-
-
 def test_fff0_is_not_an_identity_signal():
     offenders = []
     paths = list((ROOT / "device-specs" / "devices").glob("*.yaml"))
     paths += list((ROOT / "device-specs" / "examples").glob("*.yaml"))
     for path in paths:
-        device = load(path)["device"]
+        device = load_yaml(path)["device"]
         if FFF0 in (device.get("identification", {}).get("service_uuids") or []):
             offenders.append(f"{path.stem}: identification")
         for method in device.get("discovery", {}).get("methods") or []:
@@ -334,7 +322,7 @@ def test_nus_is_never_an_identity_signal():
     paths = list((ROOT / "device-specs" / "devices").glob("*.yaml"))
     paths += list((ROOT / "device-specs" / "examples").glob("*.yaml"))
     for path in paths:
-        device = load(path)["device"]
+        device = load_yaml(path)["device"]
         identities = [device.get("identification") or {}]
         identities += [
             variant.get("identification") or {}
