@@ -178,7 +178,7 @@ block.
 See `device-specs/devices/fujitsu-fglair.yaml` for the full spec, including
 the cloud endpoints and hosts. Its `protocol_details.ayla_lan.test_vectors`
 are built from an invented key and invented randoms, and
-`scripts/test_fujitsu_fglair_spec.py` recomputes the derived keys, the
+`tests/test_fujitsu_fglair_spec.py` recomputes the derived keys, the
 chained ciphertexts and the signatures from the rules above.
 
 ### Firmware update

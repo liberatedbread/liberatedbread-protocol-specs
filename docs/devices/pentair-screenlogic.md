@@ -193,7 +193,7 @@ states sit at a variable offset in the status reply, so reading one means
 walking the circuit list.
 
 See `device-specs/devices/pentair-screenlogic.yaml` for the full
-machine-readable spec, and `scripts/test_pentair_screenlogic_spec.py` for the
+machine-readable spec, and `tests/test_pentair_screenlogic_spec.py` for the
 vectors.
 
 ## Tools Used

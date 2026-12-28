@@ -182,7 +182,7 @@ in half degrees. The spec's `protocol_details.dsiot` has the swing leaves per
 mode, the compressor leaves and a worked write.
 
 See `device-specs/devices/daikin-wifi-adapters.yaml` for the full spec.
-`scripts/test_daikin_wifi_adapters_spec.py` re-parses every example reply. It
+`tests/test_daikin_wifi_adapters_spec.py` re-parses every example reply. It
 rebuilds each set command from the control-info example by the
 read-modify-write rule, and checks the hex encodings of the JSON API.
 
