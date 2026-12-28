@@ -6,6 +6,8 @@
 #   - cagnulein/qdomyos-zwift (GPL-3.0, afd4f90): names, identifiers, frame
 #     lengths and offsets, read as facts. No code was copied.
 #   - Schwinn 170 owner's manual: how to make the console sync.
+#   - Bowflex Toolbox for Android 1.00: the firmware update service, by
+#     static analysis.
 
 device:
   name: "Nautilus / Schwinn Cardio Console (170, 270, B616, E, M and T series)"
@@ -135,7 +137,55 @@ services:
         properties: ["notify"]
         notes: "Decode by length; see payload_formats."
 
+  - uuid: "05da75e0-2f49-11e6-93a8-0002a5d5c51b"
+    name: "Firmware update"
+    notes: "Used by the vendor's Bowflex Toolbox app. Which consoles have it is not known. The command characteristic has the same identifier as the one above but takes different messages here."
+    characteristics:
+      - uuid: "1717b3c0-9803-11e3-90e1-0002a5d5c51b"
+        name: "Update command"
+        properties: ["write"]
+        notes: "See protocol_details.firmware_update for the frame and the full list."
+        commands:
+          console_info:
+            description: "Ask for the machine class and what firmware package is loaded. Changes nothing."
+            value: [0x05, 0x00, 0x9B, 0x00, 0x60]
+            notes: "The answer is ConsoleInfo, read from the data record."
+            verification: "reported"
+          begin_update:
+            description: "Open an update session. The console then asks the user to confirm on its own screen."
+            value: [0x05, 0x00, 0x93, 0x00, 0x68]
+            advanced: true
+            advanced_reason: "Starts a firmware update. What an unfinished one does to the console is not known."
+            verification: "reported"
+          cancel_update:
+            description: "Cancel an open update session."
+            value: [0x05, 0x00, 0x96, 0x00, 0x65]
+            verification: "reported"
+      - uuid: "35ddd0a0-9803-11e3-9a8b-0002a5d5c51b"
+        name: "Update acknowledgement"
+        properties: ["notify"]
+        notes: "Byte 1 is the command being answered. Read the data record when it arrives."
+      - uuid: "4ed124e0-9803-11e3-b14c-0002a5d5c51b"
+        name: "Update data record"
+        properties: ["read"]
+        notes: "The answer to the last command."
+      - uuid: "ec865fc0-9803-11e3-8bf6-0002a5d5c51b"
+        name: "Update stream"
+        properties: ["write"]
+        notes: "Takes the 4096-byte sectors, split to fit the connection. The app waits 14 ms between pieces."
+
 payload_formats:
+  ConsoleInfo:
+    description: "Answer to console_info, 29 bytes. Little-endian."
+    fields:
+      - {index: 3, length: 1, name: "status", description: "0 means success, as in every answer."}
+      - {index: 4, length: 1, name: "command", description: "0x60."}
+      - {index: 6, length: 1, name: "protocol_version"}
+      - {index: 11, length: 2, name: "machine_class", description: "Must match the package. All three known packages are for class 43."}
+      - {index: 14, length: 2, name: "sector_size", unit: "B"}
+      - {index: 17, length: 2, name: "sector_count"}
+      - {index: 20, length: 4, name: "package_length", unit: "B"}
+      - {index: 25, length: 4, name: "package_crc", description: "CRC-32 with every bit inverted."}
   BikeRide:
     description: "Nautilus B-series, 14 bytes. Two-byte values are little-endian in every message."
     fields:
@@ -186,6 +236,58 @@ payload_formats:
       - {index: 3, length: 2, name: "speed", unit: "mph", scale: 0.01}
       - {index: 6, length: 1, name: "incline", unit: "%", description: "Not sent by the T628."}
 
+features:
+  - type: "firmware_update"
+    dfu:
+      mechanisms: ["vendor_ble"]
+      transport: "ble"
+      services: ["05da75e0-2f49-11e6-93a8-0002a5d5c51b"]
+      image:
+        signing: "unknown"
+        algorithm: "crc_only"
+        source: "bundled_in_app"
+        format: "A 22-byte header, 96 bytes of metadata, then console, Bluetooth, audio and animation images."
+        notes: >
+          Three packages, all for machine class 43. The app names a Bowflex 3D
+          Trainer, and does not say which consoles are class 43. Nothing in
+          the app checks a signature; whether the console does is not known.
+          One of the four stored checksums, for the Bluetooth image, does not
+          match its contents in any of the packages, for unknown reasons.
+      enter:
+        how: "command"
+        command: "begin_update"
+        notes: "The user has to confirm on the console."
+      recovery:
+        interrupted: "unknown"
+      verification: "reported"
+      notes: "From static analysis of the vendor's app. Never tried. Steps are in protocol_details.firmware_update."
+
+protocol_details:
+  firmware_update:
+    frame: "Length of the whole message, 00, checksum, 00, command, then any data. The checksum makes all the bytes add up to 0, modulo 256."
+    commands:
+      0x60: "Console information"
+      0x61: "Prepare a sector: cb, sector number, cb, size"
+      0x62: "Store the sector and return its checksum: cd ff ff ff ff"
+      0x63: "Check the whole package"
+      0x64: "Install it"
+      0x65: "Cancel"
+      0x67: "Ask how many bytes have arrived"
+      0x68: "Open an update session"
+      0x69: "Ask whether the user has confirmed"
+    sequence:
+      - "Subscribe to the acknowledgement. After every command, wait for it and then read the data record. Byte 3 is the status, 0 for success."
+      - "Send 0x60. Stop unless the machine class and the sector size, 4096, match the package."
+      - "Send 0x68, then 0x69 every 2 seconds while its status is 16. The user is being asked on the console."
+      - "For each sector, counting from 0, send 0x61 and write the sector's bytes to the stream. The last one is padded with ff."
+      - "Send 0x67 until the count at bytes 6-7 stops growing. If it is complete send 0x62, and compare the inverted CRC-32 at bytes 6-9 with the sector's. If either is wrong, send the sector again, at most 3 times."
+      - "Send 0x63, and only if it succeeds 0x64."
+    vectors:
+      - {command: 0x60, data_hex: "", frame_hex: "05009b0060"}
+      - {command: 0x61, data_hex: "cb0100cb0010", frame_hex: "0b00ed0061cb0100cb0010"}
+      - {command: 0x65, data_hex: "", frame_hex: "0500960065"}
+      - {command: 0x68, data_hex: "", frame_hex: "0500930068"}
+
 entities:
   - {platform: "sensor", name: "Speed"}
   - {platform: "sensor", name: "Cadence", unit: "rpm"}
@@ -199,6 +301,7 @@ remaining_unknowns:
   - "Whether start_stream is needed."
   - "How the console says whether it is set to miles or kilometres."
   - "How stored workouts are transferred."
+  - "Which consoles have the firmware update service, and what an unfinished update does."
 
 helpful_urls:
   - title: "qdomyos-zwift"

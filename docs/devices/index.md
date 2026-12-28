@@ -29,7 +29,7 @@ spec's `device.setup` block; the patterns are explained in
 
 | Device | Protocol | Status | Setup | Manufacturer |
 |--------|----------|--------|-------|-------------|
-| [Ember Mug](ember-mug.md) | BLE | Complete | None needed | Ember Technologies |
+| [Ember Mug](ember-mug.md) | BLE | Complete | Pairing, and a claim if new or reset | Ember Technologies |
 | [Bluetooth LED Name Badge](bluetooth-led-name-badge.md) | BLE | Complete | None needed | Generic (multiple vendors) |
 | [iDotMatrix](idotmatrix.md) | BLE | Complete | None needed | iDotMatrix / LedHun |
 | [LEDs2RAVE4 / Lunchbox Dream LED](leds2rave4-lunchbox-led.md) | BLE | Minimally verified (SPOTLED) | None needed | LEDs2RAVE4 / Lunchbox Packs (SP107E / SP110E / SPOTLED) |
@@ -370,7 +370,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Cricut legacy USB cutters](cricut-legacy-usb.md) | USB serial (query-only) | Spec Available (untested) | Manual model/port selection (medium) | Cricut / Provo Craft |
 | [Oclean BLE Smart Toothbrushes](oclean-toothbrushes.md) | BLE | Identify-only (untested) | Dedicated DIS-first model-routed handler required | Oclean |
 | [Lenz Heated Wear Battery Packs](lenz-heat-battery.md) | BLE GATT (ASCII records) | Spec Available (untested) | None needed; 10 s button hold for pairing mode (medium) | Lenz Products |
-| [Gerbing / Gyde Thermogauge](gerbing-thermogauge.md) | BLE | Spec Available (untested) | None needed | Gerbing / Gyde (line discontinued) |
+| [Gerbing / Gyde Thermogauge](gerbing-thermogauge.md) | BLE | Spec Available (minimally verified) | None needed | Gerbing / Gyde (line discontinued) |
 | [HOTWIRED / ADDHEAT / Venture Heat Heated Gear](hotwired-heated-gear.md) | BLE | Spec Available (untested) | None needed | MEC Addheat / Comoto / Venture Heat |
 | [Laifen Wave and Wave Pro](laifen-wave.md) | BLE GATT (version-scoped AA and 0x5A) | Identify-only (untested) | Exact-dialect, length/XOR-validating handler required; pairing unknown | Laifen |
 | [BlueMaestro Tempo Disc Environmental Sensors](bluemaestro-tempo-disc.md) | BLE (passive) | Identify-only (untested) | Dedicated measurement handler required | Blue Maestro |
