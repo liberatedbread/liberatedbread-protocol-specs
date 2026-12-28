@@ -8,6 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Teltonika EYE Sensor** (`teltonika-eye-sensor`): temperature, humidity, movement, tilt,
+  magnet and battery from its broadcast. From the vendor's documentation. Not tried on an EYE
+  Sensor.
+
+- **RainPoint HCS048B water flow meter** (`rainpoint-hcs048b`): last run, today and lifetime
+  totals and low battery from its broadcast. Not tried on a meter.
+
+- **Powerpal energy monitor** (`powerpal`): pulse counts and battery without the vendor's app
+  or cloud, once it has been set up. Not tried on a Powerpal.
+
+- **Brava oven** (`brava-oven`): corrects the claim that it has no Bluetooth. Newer ovens pair
+  with a wireless probe, but there is still no known way to control one locally. Adds where the
+  software versions and recipes are published, and what works without the cloud.
+
 - **Ember mugs: how to claim and pair** (`ember-mug`): the claim key is computed from the
   mug's BLE address, checked against our Mug 2 capture. Pairing is now marked as required,
   because an unpaired device cannot reconnect outside pairing mode. Also adds the Mug 3's
