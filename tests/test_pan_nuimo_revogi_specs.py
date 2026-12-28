@@ -66,6 +66,13 @@ def test_every_revogi_command_is_a_well_formed_frame():
     assert commands["power_on"]["value"][7] == 0xFE
 
 
+def test_revogi_factory_reset_is_advanced():
+    commands = characteristic(load("revogi-delite"), "0000fff3")["commands"]
+    assert commands["restore_defaults"]["advanced"] is True
+    assert "erased" in commands["restore_defaults"]["advanced_reason"]
+    assert not any(c.get("advanced") for n, c in commands.items() if n != "restore_defaults")
+
+
 def test_revogi_does_not_claim_the_shared_service():
     spec = load("revogi-delite")
     assert "service_uuids" not in spec["device"]["identification"]
