@@ -1,0 +1,625 @@
+{
+  "device": {
+    "category": "camera",
+    "companion_apps": [
+      {
+        "name": "Google Clips",
+        "notes": "Withdrawn. Not needed.",
+        "package": "com.google.android.apps.cerebra.links",
+        "platform": "android",
+        "role": "historical"
+      }
+    ],
+    "discovery": {
+      "identity": {
+        "display": "local_name",
+        "stable_keys": [
+          "address"
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "manufacturer_data": {
+              "company_id": 224,
+              "description": "Bit 0 of the first payload byte is 1 while the camera can be paired, and 0 once it has a key.\n"
+            }
+          },
+          "notes": "The open client matches the company number alone. Whether the service is advertised is not recorded.\n",
+          "type": "ble_scan",
+          "verification": "reported"
+        }
+      ],
+      "static_ip_required": false
+    },
+    "host_compatibility": [
+      {
+        "basis": "openclips author, BlueZ 5.87 with firmware 1.8.",
+        "notes": "Writes through BlueZ's D-Bus interface (what bleak uses) hang the camera's Bluetooth chip until a factory reset. Single ATT write requests at MTU 512 work, for example with btgatt-client -m 512.\n",
+        "stack": "bluez",
+        "status": "degraded",
+        "symptom": "stall_then_empty",
+        "verification": "reported",
+        "workaround": "raw_att"
+      },
+      {
+        "basis": "The author expects native stacks to work, and nobody has tried.",
+        "stack": "corebluetooth",
+        "status": "unknown",
+        "verification": "hypothesis"
+      },
+      {
+        "basis": "Google's own app was for Android.",
+        "stack": "android",
+        "status": "compatible",
+        "verification": "reported"
+      }
+    ],
+    "identification": {
+      "manufacturer_data": {
+        "company_id": 224,
+        "company_id_hex": "0x00E0"
+      },
+      "notes": "Company 224 is Google, which other Google products use too. After connecting, check for service 00000003-0003-1000-8000-001a11000100.\n"
+    },
+    "manufacturer": "Google",
+    "manufacturer_status": "abandoned",
+    "model": "GC-6013",
+    "name": "Google Clips Camera (GC-6013)",
+    "notes": "A small clip-on camera (2018) that picks its own moments while its lens cover is open. Google stopped selling it in October 2019 and later withdrew its Android app. It has no web page, no USB data and no other client.\nBluetooth LE carries every command. Pictures come over Wi-Fi: a command makes the camera open its own network, and a small HTTP server on it hands out JPEGs. No account and no internet are involved.\nA client makes a key with the camera once, in the one to two minutes after a factory reset, and keeps it. Later connections prove that key and encrypt everything with AES-EAX.\nCommands below are the decrypted request. On air each one is encrypted and then prefixed with its length: see protocol_details.framing and protocol_details.session.\n",
+    "openness": {
+      "reverse_engineered": true,
+      "status": "undocumented"
+    },
+    "pairing": {
+      "bonding": "none",
+      "confidence": "medium",
+      "enter_pairing_mode": {
+        "indicator": "Top and bottom white LEDs alternate.",
+        "procedures": [
+          {
+            "basis": "openclips docs/HARDWARE.md. The window is given as roughly one to two minutes.",
+            "hold_seconds": 15,
+            "name": "Factory reset with the pinhole",
+            "verified": false
+          }
+        ],
+        "required": true,
+        "window_seconds": 60
+      },
+      "exclusivity": {
+        "notes": "The camera usually answers one connection per wake. Do all the work in one connection.",
+        "single_bond": "unknown",
+        "single_connection": "unknown"
+      },
+      "pin": {
+        "notes": "No PIN: both sides work out a 32-byte key from a P-256 exchange.",
+        "source": "derived"
+      },
+      "required": true,
+      "security_mode": "app_layer",
+      "unpair": {
+        "clears": "The pairing key and the clock.",
+        "requires_factory_reset": true,
+        "supported": false
+      }
+    },
+    "protocol": "ble",
+    "setup": {
+      "confidence": "medium",
+      "credentials": {
+        "issued_to_client": [
+          "The pairing key (worked out by both sides)",
+          "Name and passphrase of the camera's own Wi-Fi, over the encrypted link"
+        ],
+        "stored_on_device": [
+          "The pairing key"
+        ],
+        "wifi_passphrase_protection": "not_applicable"
+      },
+      "factory_reset": {
+        "applicable": true,
+        "confidence": "medium",
+        "effect": "Erases the pairing key and sets the clock back to 2000-01-01.",
+        "procedures": [
+          {
+            "basis": "openclips docs/HARDWARE.md, from its author's own camera.",
+            "glyph": "generic/pinhole-reset.svg",
+            "hold_seconds": 15,
+            "indicator": "The LED turns amber. After release, the top and bottom white LEDs alternate.",
+            "name": "Pinhole on the bottom",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "With the camera on, push a pin into the hole on the bottom and hold it for 15 seconds.",
+                "actor": "user",
+                "expect": "The LED turns amber."
+              },
+              {
+                "action": "Let go.",
+                "actor": "user",
+                "expect": "The top and bottom white LEDs alternate for one to two minutes."
+              }
+            ],
+            "verified": false
+          }
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "pairing_required": false,
+            "read_characteristic": "80010001-0003-1000-8000-001a11000100",
+            "service_uuid": "00000003-0003-1000-8000-001a11000100",
+            "write_characteristic": "00010001-0003-1000-8000-001a11000100"
+          },
+          "description": "Exchange P-256 public keys while the camera is in its set-up window.",
+          "name": "Pair after a factory reset",
+          "role": "primary",
+          "steps": [
+            {
+              "action": "Factory-reset the camera (see factory_reset) and wait for the two white LEDs to alternate.",
+              "actor": "user",
+              "expect": "The advertisement's set-up bit reads 1. The window closes after one to two minutes."
+            },
+            {
+              "action": "Connect, ask for an ATT MTU of 512 and enable indications.",
+              "actor": "client"
+            },
+            {
+              "action": "Send PUBLIC_QUERY, then INITIATE_PAIRING with your 64-byte public key and a name. Neither is encrypted.",
+              "actor": "client",
+              "expect": "Status 1 and the camera's 64-byte public key."
+            },
+            {
+              "action": "Work out the pairing key (protocol_details.session.pairing_key) and store it for this camera.",
+              "actor": "client"
+            },
+            {
+              "action": "Open an encrypted session (top-level initialization), then send SET_UPDATE_REQUIRED false once.",
+              "actor": "client",
+              "expect": "Without this message the camera never starts capturing."
+            }
+          ],
+          "troubleshooting": [
+            {
+              "causes": [
+                "The main processor is asleep. Press the shutter button briefly and connect again."
+              ],
+              "symptom": "Requests go unanswered although the camera connects."
+            },
+            {
+              "causes": [
+                "A long or prepared write reached the camera. Try a short pinhole press. If that fails, only a factory reset helps, and it erases the pairing."
+              ],
+              "symptom": "ATT error 'Unlikely Error', then nothing."
+            }
+          ],
+          "type": "ble_direct",
+          "verified": false
+        }
+      ],
+      "notes": "Nothing to provision: the camera never joins a home network. It has to be paired once, right after a factory reset (see pairing).",
+      "rejoin": {
+        "in_place_supported": true,
+        "notes": "Any client that has the pairing key can connect again. A new client without it needs a factory reset.",
+        "requires_factory_reset": false
+      },
+      "required": false
+    },
+    "testing": {
+      "status": "untested"
+    },
+    "transport": "ble-gatt",
+    "type": "wearable-camera"
+  },
+  "entities": [
+    {
+      "command_characteristic": "00010001-0003-1000-8000-001a11000100",
+      "commands": {
+        "press": "flash_leds"
+      },
+      "name": "Flash Lights",
+      "platform": "button"
+    },
+    {
+      "command_characteristic": "00010001-0003-1000-8000-001a11000100",
+      "commands": {
+        "press": "open_wifi"
+      },
+      "name": "Open Wi-Fi",
+      "platform": "button"
+    },
+    {
+      "command_characteristic": "00010001-0003-1000-8000-001a11000100",
+      "commands": {
+        "press": "complete_session"
+      },
+      "name": "Close Session",
+      "platform": "button"
+    }
+  ],
+  "evidence": {
+    "documentation_review": "Read from openclips at ad975bd. Its author checked pairing, the session, state messages, listing, deleting, Wi-Fi and full-size downloads on one camera with firmware 1.8. Moving to and restoring from the trash, and the triage field, are inferred from the withdrawn app.\n"
+  },
+  "helpful_urls": [
+    {
+      "description": "Python client for Linux: pair, capture, list and download.",
+      "kind": "implementation",
+      "title": "openclips",
+      "url": "https://github.com/kengggg/openclips"
+    },
+    {
+      "description": "The write-up this spec is built from, with each request marked as tried or inferred.",
+      "kind": "protocol_writeup",
+      "title": "openclips protocol notes",
+      "url": "https://github.com/kengggg/openclips/blob/main/docs/PROTOCOL.md"
+    }
+  ],
+  "http_endpoints": [
+    {
+      "description": "200 with no body.",
+      "method": "GET",
+      "name": "Check the server",
+      "path": "/keep_alive"
+    },
+    {
+      "description": "Protobuf: field 2 is the build.",
+      "method": "GET",
+      "name": "Firmware build",
+      "path": "/lens_version",
+      "response_body": {
+        "content_type": "application/x-protobuf"
+      }
+    },
+    {
+      "description": "Body {1: {1: session id, 2: moment id}, 2: size}, where size 1 is full and 2 is a thumbnail. Full answers with a JPEG of about 16 to 21 MB. A thumbnail can answer 500 for a new moment.\n",
+      "method": "POST",
+      "name": "Download a picture",
+      "path": "/fetch_moment",
+      "request_body": {
+        "content_type": "application/x-protobuf",
+        "fields": [
+          {
+            "name": "1.1",
+            "type": "fixed64"
+          },
+          {
+            "name": "1.2",
+            "type": "varint"
+          },
+          {
+            "name": "2",
+            "type": "varint"
+          }
+        ]
+      },
+      "response_body": {
+        "content_type": "image/jpeg"
+      }
+    },
+    {
+      "description": "Body {1: {1: session id, 2: moment id}}. The answer has not been decoded.",
+      "method": "POST",
+      "name": "Data about a picture",
+      "path": "/fetch_moment_metadata",
+      "request_body": {
+        "content_type": "application/x-protobuf"
+      },
+      "status": "unverified"
+    }
+  ],
+  "initialization": [
+    {
+      "characteristic": "80010001-0003-1000-8000-001a11000100",
+      "subscribe": true
+    },
+    {
+      "characteristic": "00010001-0003-1000-8000-001a11000100",
+      "description": "Send INITIATE_SECURE_CONNECTION (type 6) with 16 random bytes, not encrypted. The answer carries the camera's 16 random bytes and its 32-byte proof. Check the proof. If it is wrong, the camera was reset and the stored key is void.\n",
+      "expect_response": true
+    },
+    {
+      "characteristic": "00010001-0003-1000-8000-001a11000100",
+      "description": "Send COMPLETE_SECURE_CONNECTION (type 7) with your proof and a device number (1 works). The answer is the first encrypted message, and it lists the camera's full state.\n",
+      "expect_response": true
+    },
+    {
+      "characteristic": "00010001-0003-1000-8000-001a11000100",
+      "description": "Send disable_connection_timeouts, the time (PRIVATE_QUERY) and ACTIVE_USER_SETTINGS.",
+      "expect_response": true
+    }
+  ],
+  "keep_alive": [
+    {
+      "characteristic": "00010001-0003-1000-8000-001a11000100",
+      "command": "keep_alive",
+      "every_ms": 4000,
+      "notes": "While waiting for anything, and all the time the camera's Wi-Fi is on."
+    }
+  ],
+  "local_access": {
+    "internet_block_safe": true,
+    "status": "native",
+    "summary": "Everything runs over Bluetooth and the camera's own Wi-Fi."
+  },
+  "protocol_details": {
+    "capture": {
+      "finish": "Shut the cover, send complete_session, then list sessions and moments.",
+      "start": "The camera starts only when the lens cover goes from shut to open while it is awake. No command starts it.\n"
+    },
+    "framing": {
+      "body": "Protobuf in the set-up window. Afterwards AES-EAX ciphertext || 12-byte tag.",
+      "layout": "varint(length of body) || body, in both directions"
+    },
+    "media": {
+      "address": "http://192.168.49.10:8080 on firmware 1.8. Use the address in the answer.",
+      "ids": "A session id is the camera's clock in nanoseconds when the session began.",
+      "lease": "The DHCP lease lasts under a minute, so download at once and keep sending keep_alive over Bluetooth.",
+      "network": "WPA2, opened by the camera. Clips6013 on channel 3 was seen."
+    },
+    "requests": {
+      "ACTIVE_USER_SETTINGS": "51: {3: device number, 1: true}",
+      "COMPLETE_SECURE_CONNECTION": "7: {1: app proof, 2: device number}",
+      "DELETE_MOMENTS": "14: {1: {1: fixed64 session id, 2: packed moment ids}}. Permanent.",
+      "INITIATE_PAIRING": "4: {1: 1, 2: 64-byte public key, 3: name}. Answer {1: status, 3: camera public key}.",
+      "INITIATE_SECURE_CONNECTION": "6: {1: 16-byte nonce}. Answer {1: status, 2: camera nonce, 3: camera proof}.",
+      "INITIATE_WIFI_answer": "10: {1: status, 2: network name, 3: passphrase, 4: web address}",
+      "LIST_MOMENTS": "12: {1: fixed64 session id, 2 to 6: true}. Answer 2: moment ids, 5: times in ms, 6: float32 scores, best first. Blocks while the session is open.",
+      "LIST_SESSIONS": "11: {1: fixed64 newer than, 2: maximum}. Answer 2: session ids, 8 bytes little-endian each; 3: the open session.",
+      "PRIVATE_QUERY": "2: {1: fixed64 Unix time in ms}. Sets the clock. Answer field 13 is the serial number.",
+      "PUBLIC_QUERY": "1: {1: request id, 2: protocol version 26}. Set-up window only; afterwards it drops the link.",
+      "never_send": "ACK_NEW_CONTENT (40), GET_SYSTEM_LOGS (36), SET_SESSION_MODE (22): each hung a camera until a factory reset.",
+      "status": "Field 1 of most answers: 1 success, 2 failure."
+    },
+    "session": {
+      "app_proof": "HMAC-SHA256(pairing_key, 01 || app nonce || camera nonce)",
+      "camera_proof": "HMAC-SHA256(pairing_key, 02 || app nonce || camera nonce)",
+      "cipher": "AES-128-EAX with no header and a 12-byte tag. Nonce = nonce_base || counter, 3 bytes little-endian. Each direction counts its own messages from 1. A message that fails to decrypt does not advance the counter.\n",
+      "curve": "P-256. Public keys travel as X || Y, 64 bytes, big-endian, without a leading 04.",
+      "key_schedule": "info = app nonce || camera nonce. prk = HMAC-SHA256(key = ASCII \"links-session-key-hkdf-sha256\", message = pairing_key). t1 = HMAC-SHA256(prk, info || 01). t2 = HMAC-SHA256(prk, t1 || info || 02). keys = t1 || first 16 bytes of t2.\n",
+      "keys": {
+        "app_to_camera": "keys[16:32]",
+        "camera_to_app": "keys[0:16]",
+        "nonce_base": "keys[32:48]"
+      },
+      "pairing_key": "SHA-256(x || y) of the shared point, both coordinates 32 bytes little-endian"
+    },
+    "state": {
+      "activity": "2: {1: state}. 2 idle, 3 set-up, 4 capturing.",
+      "battery": "1: {1: percent, 2: charge state}",
+      "cover": "9: {1: cover open}",
+      "session": "3: {1: session id}, 0 when none is open",
+      "storage": "4: {1: level, 2: state}",
+      "wifi": "13: {1: state}. 2 starting, 3 ready, 6 timed out."
+    },
+    "test_vectors": {
+      "app_nonce": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+      "app_proof": "a9ce0e9dbff04e3cec1156b1d4243f024cc8ea96570023d8a9d27567c7c4ae03",
+      "camera_nonce": "b0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "camera_private": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+      "camera_proof": "8b07642d887472b76799e9316d08b103ae1da025c7b024af1af7ee50d51c349e",
+      "camera_public": "1f140146bfb1b251f84f4ddbe0d4cdcfd77afd984a9520e35794021f8312bb9eec995a08b1fa7704df3dcc0b50a9665263fb7711f95f9f8a449c5096e47c892b",
+      "host_private": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "keep_alive_seq_5": "1a00b00205",
+      "keep_alive_seq_5_on_air_first_message": "11d9c0a531e0b2a7655d6e9d682a4a65c54b",
+      "keys": "a2d072524744504c61d4b740b1e811e07d3724accec3fa064318e9e08ad82529bc5c4dc7298520de1390bccd72281ed4",
+      "origin": "Computed here from invented keys; not captured from a camera.",
+      "pairing_key": "e611d947945b6bc0af303eb82da0ac9b6d54902a719af9610247434566d1484d"
+    }
+  },
+  "protocol_handler": "google_clips",
+  "remaining_unknowns": [
+    "Whether macOS, iOS, Windows or Android can write to the camera without hanging it. One pairing attempt on each settles it.",
+    "Whether anything over Bluetooth can wake a sleeping camera. So far only the shutter button does.",
+    "How the original app kept the camera's Wi-Fi up for longer than a few downloads.",
+    "When thumbnails become available, and what /fetch_moment_metadata returns.",
+    "Whether firmware older than 1.8 behaves the same."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "commands": {
+            "clear_update_required": {
+              "command_id": 8,
+              "description": "SET_UPDATE_REQUIRED (type 8) with false. The factory setting stops the camera from ever capturing. Once is enough: it survives a restart.\n",
+              "parameters": {
+                "seq": {
+                  "auto": "sequence",
+                  "type": "varint"
+                }
+              },
+              "template": [
+                66,
+                2,
+                8,
+                0,
+                176,
+                2,
+                "{seq}"
+              ],
+              "verification": "reported"
+            },
+            "close_wifi": {
+              "command_id": 10,
+              "description": "CANCEL_WIFI (type 10).",
+              "parameters": {
+                "seq": {
+                  "auto": "sequence",
+                  "type": "varint"
+                }
+              },
+              "template": [
+                82,
+                0,
+                176,
+                2,
+                "{seq}"
+              ],
+              "verification": "reported"
+            },
+            "complete_session": {
+              "command_id": 21,
+              "description": "COMPLETE_CURRENT_SESSION (type 21). Closes the current recording session. Succeeds only once the lens cover is shut.\n",
+              "parameters": {
+                "seq": {
+                  "auto": "sequence",
+                  "type": "varint"
+                }
+              },
+              "template": [
+                170,
+                1,
+                0,
+                176,
+                2,
+                "{seq}"
+              ],
+              "verification": "reported"
+            },
+            "disable_connection_timeouts": {
+              "description": "DISABLE_CONNECTION_TIMEOUTS (type 2048). Send once after connecting.",
+              "parameters": {
+                "seq": {
+                  "auto": "sequence",
+                  "type": "varint"
+                }
+              },
+              "template": [
+                130,
+                128,
+                1,
+                0,
+                176,
+                2,
+                "{seq}"
+              ],
+              "verification": "reported"
+            },
+            "flash_leds": {
+              "command_id": 35,
+              "description": "FLASH_IDENTIFY_LEDS (type 35). Blinks the camera's lights.",
+              "locate": "flash",
+              "parameters": {
+                "seq": {
+                  "auto": "sequence",
+                  "type": "varint"
+                }
+              },
+              "template": [
+                154,
+                2,
+                0,
+                176,
+                2,
+                "{seq}"
+              ],
+              "verification": "reported"
+            },
+            "keep_alive": {
+              "command_id": 3,
+              "description": "KEEP_ALIVE (type 3). Keeps the link and the camera's Wi-Fi up.",
+              "parameters": {
+                "seq": {
+                  "auto": "sequence",
+                  "type": "varint"
+                }
+              },
+              "template": [
+                26,
+                0,
+                176,
+                2,
+                "{seq}"
+              ],
+              "verification": "reported"
+            },
+            "open_wifi": {
+              "command_id": 9,
+              "description": "INITIATE_WIFI (type 9) with {1: false, 2: true}. The camera opens its own Wi-Fi and answers with its name, passphrase and web address.\n",
+              "parameters": {
+                "seq": {
+                  "auto": "sequence",
+                  "type": "varint"
+                }
+              },
+              "template": [
+                74,
+                4,
+                8,
+                0,
+                16,
+                1,
+                176,
+                2,
+                "{seq}"
+              ],
+              "verification": "reported"
+            },
+            "shutter_press": {
+              "command_id": 42,
+              "description": "Shutter button down (type 42, value 1). Always follow it with shutter_release: a press alone hangs the link. Ignored while the camera is idle.\n",
+              "parameters": {
+                "seq": {
+                  "auto": "sequence",
+                  "type": "varint"
+                }
+              },
+              "template": [
+                210,
+                2,
+                2,
+                8,
+                1,
+                176,
+                2,
+                "{seq}"
+              ],
+              "verification": "reported"
+            },
+            "shutter_release": {
+              "command_id": 42,
+              "description": "Shutter button up (type 42, value 2).",
+              "parameters": {
+                "seq": {
+                  "auto": "sequence",
+                  "type": "varint"
+                }
+              },
+              "template": [
+                210,
+                2,
+                2,
+                8,
+                2,
+                176,
+                2,
+                "{seq}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Requests",
+          "notes": "One ATT write request per message, at most 512 bytes. Never a long or prepared write. `value` and `template` show the decrypted request, a protobuf message whose field number is the request type; field 38 is a sequence number that the answer repeats in field 40.\n",
+          "properties": [
+            "write"
+          ],
+          "role": "command",
+          "uuid": "00010001-0003-1000-8000-001a11000100"
+        },
+        {
+          "name": "Responses",
+          "notes": "Answers and state changes. Field number = request type + 1; field 40 repeats the sequence number; field 1 repeats for each state change (see protocol_details.state).\n",
+          "properties": [
+            "indicate"
+          ],
+          "role": "notify",
+          "uuid": "80010001-0003-1000-8000-001a11000100"
+        }
+      ],
+      "name": "Clips Host Protocol",
+      "uuid": "00000003-0003-1000-8000-001a11000100"
+    }
+  ]
+}
