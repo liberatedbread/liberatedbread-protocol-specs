@@ -410,6 +410,21 @@ spec's `device.setup` block; the patterns are explained in
 | [Oura Ring Gen3 and Ring 4](oura-ring.md) | BLE GATT (owner-key auth/history) | Identify-only (untested) | Existing owner key + BLE bond; dedicated authenticated sync handler | Oura Health Oy |
 | [Nura Nuraphone (original over-ear)](nura-nuraphone.md) | Bluetooth Classic RFCOMM/SPP | Identify-only (untested) | Existing 16-byte key + Classic bond; dedicated encrypted-session handler | Nura Operations Pty Ltd |
 | [Nest Learning Thermostat Gen 2 (NoLongerEvil v7 host server)](nest-learning-thermostat-gen2-nolongerevil.md) | WiFi (thermostat-initiated HTTP/JSON v7) | Identify-only (untested; read-only host profile) | Existing NLE network-layer modification + physical entry-key claim (reported) | Nest Labs (unsupported legacy generation) |
+| [Google Clips Camera (GC-6013)](google-clips.md) | BLE (P-256 + AES-EAX) + Wi-Fi downloads | Spec Available (untested) | Pair after a factory reset (medium) | Google |
+| [Samsung Gear VR Controller (SM-R324)](samsung-gear-vr-controller.md) | BLE | Spec Available (untested) | None needed (medium) | Samsung |
+| [IKAWA Home Coffee Roaster](ikawa-home-roaster.md) | BLE (framed protobuf) | Spec Available (untested) | None needed (medium) | IKAWA |
+| [Lockitron Bolt](lockitron-bolt.md) | BLE (HMAC-SHA1 + AES-CBC) | Spec Available (untested) | Needs the old access key (low) | Apigy / Chamberlain |
+| [Tile Bluetooth Trackers](tile-trackers.md) | BLE (HMAC-SHA256 channel) | Spec Available (untested) | Needs each Tile's key from the account (medium) | Tile / Life360 |
+| [Levi's Trucker Jacket with Jacquard by Google (2017)](levis-jacquard-jacket.md) | BLE | Spec Available (untested) | None needed (low) | Levi's / Google |
+| [Martian Notifier (MN200)](martian-notifier.md) | Bluetooth Classic (vendor RFCOMM) | Spec Available (battery, version and clock; untested) | Pairing from the watch's menu (medium) | Martian Watches |
+| [Kamado Joe iKamand](kamado-joe-ikamand.md) | WiFi (HTTP) | Spec Available (untested) | SoftAP (medium) | Kamado Joe / Desora |
+| [SanDisk Connect Wireless Stick](sandisk-connect-wireless-stick.md) | WiFi (WebDAV) | Spec Available (untested) | Own access point (medium) | SanDisk / Western Digital |
+| [Samsung SmartCam (SNH models)](samsung-smartcam-snh.md) | WiFi (HTTP Digest, RTSP) | Spec Available (untested) | SoftAP (medium) | Samsung Techwin / Hanwha Vision |
+| [Plum Lightpad (P1000)](plum-lightpad.md) | WiFi (HTTPS + UDP + TCP) + BLE setup | Spec Available (untested) | Wi-Fi over BLE (medium) | Plum / Ube |
+| [Sevenhugs Smart Remote (SR1A)](sevenhugs-smart-remote.md) | WiFi (HTTP, HomeKit-style encryption) | Identify-only (untested; dedicated handler required) | Code on its screen (medium) | Sevenhugs |
+| [Airzone Air Conditioning (Local API)](airzone-local-api.md) | WiFi / Ethernet (HTTP, maker's Local API) | Spec Available (untested) | Installer or cloud app (low) | Airzone |
+| [Grizzl-E Wi-Fi EV Chargers](grizzl-e-ev-charger.md) | WiFi (HTTP, read-only) | Spec Available (readings; untested) | Maker's manual (low) | United Chargers |
+| [Autarco Solar Inverters (Modbus TCP)](autarco-inverter-modbus.md) | WiFi / Ethernet (Modbus TCP 502) | Spec Available (untested) | Stick already on the network (medium) | Autarco / Solis |
 
 ## Not everything here was liberated
 

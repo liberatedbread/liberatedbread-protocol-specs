@@ -1139,6 +1139,12 @@ def test_entity_roles_come_from_the_documented_vocabulary(specs):
 # A camera spec is NOT in this state and is exempted below: its surface is the
 # `camera:` block, which a viewer consumes directly.
 ENTITYLESS_CONTROL_SURFACES = {
+    "airzone-local-api": "Every command names a system and a zone that the owner "
+                         "picks from the read_zones answer, and an entity has "
+                         "no way to stand for one zone out of many.",
+    "sandisk-connect-wireless-stick": "A WebDAV file share: every command needs a "
+                                      "file path, so there is nothing to bind to "
+                                      "a button.",
     "chromecast-castv2": "CASTV2 is a TLS protobuf session, not a request per "
                          "command; the five commands are the vocabulary, and "
                          "what binds them is a session a renderer cannot open "
@@ -3838,6 +3844,12 @@ PLACEHOLDER_LAN_ADDRESSES = frozenset(
 # such a field needs no entry here at all — several below carry a stem only so
 # the device's cross-stem docs are covered too.
 PRODUCT_FIXED_LAN_ADDRESSES = {
+    # Google Clips' own access point, as the camera reports it (firmware 1.8).
+    "192.168.49.10": frozenset({"google-clips"}),
+    # The Samsung SmartCam's set-up network and the SanDisk stick's own network.
+    # The specs declare them; the device pages repeat them.
+    "192.168.123.1": frozenset({"samsung-smartcam-snh"}),
+    "172.25.63.1": frozenset({"sandisk-connect-wireless-stick"}),
     # Frigidaire v2.0 cleartext exception target (garadget's Particle/Photon
     # SoftAP shares the address but is vouched for by garadget.yaml's ap_ip).
     # ServerlessNabaztag's head-button setup AP uses the same product-fixed IP.
@@ -3879,9 +3891,11 @@ PRODUCT_FIXED_LAN_ADDRESSES = {
     # Aqara hub setup-AP HTTPS default (from the Aqara Home 4.2.1 app binary; the
     # address is the app's built-in default, the path is a placeholder).
     "192.168.5.1": frozenset({"aqara-hub"}),
-    # Rachio Gen 2 / Rabbit Air setup AP gateway; Schlage BR400 bridge softAP.
+    # Rachio Gen 2 / Rabbit Air setup AP gateway; Schlage BR400 bridge softAP;
+    # the iKamand's setup AP.
     "192.168.10.1": frozenset({
         "rachio-controller", "rabbit-air-purifier", "schlage-wifi-local-surface",
+        "kamado-joe-ikamand",
     }),
     # Parrot Bebop/Anafi and Insta360 camera APs.
     "192.168.42.1": frozenset({"parrot-arsdk-drone", "insta360-camera"}),
