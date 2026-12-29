@@ -7,7 +7,8 @@ Nothing here is about one vendor. The calls, where each value in them comes from
 what counts as success and where the devices are in the reply all come from the
 spec. docs/api/spec-format.md describes the format.
 
-A flow carries somebody's account password. So a call is HTTPS or isn't made, a
+A flow carries somebody's account password, and where that goes can come out of a
+server's reply. So a call goes over HTTPS to a plain host name or isn't made, a
 redirect is not followed, and no error repeats what was sent.
 """
 
@@ -18,14 +19,17 @@ import json
 import re
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 TIMEOUT = 20  # seconds for one call
 LIMIT = 8 << 20  # bytes of a reply to read, far more than an account's devices take
 MISSING = (KeyError, IndexError, TypeError, ValueError)  # what dig() raises
 WORDS = ("errorDetails", "errorMessage", "reason", "message", "msg")  # where vendors say what went wrong
+# The server for a call: https, a name that isn't an IP address, and perhaps a port and a path.
+LABEL = r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)"
+SERVER = re.compile(rf"https://(?:{LABEL}\.)+(?=[A-Za-z]){LABEL}(?::[0-9]+)?(?:/[A-Za-z0-9._~-]+)*/?")
 
 
 class FlowError(Exception):
@@ -90,6 +94,8 @@ def https(method: str, url: str, headers: dict[str, str], body: bytes | None) ->
     except (OSError, http.client.HTTPException) as err:
         why = getattr(err, "reason", None) or err
         raise FlowError(f"could not reach {where.hostname} ({why})", "unreachable") from None
+    except ValueError:  # its text would repeat the value
+        raise FlowError(f"a value for {where.hostname} doesn't fit in a request, so nothing was sent") from None
     try:
         return status, json.loads(data)
     except ValueError:
@@ -120,14 +126,17 @@ class _Values:
             raise FlowError(f"the next step needs {name}, and no reply had it")
         return have[name]
 
-    def fill(self, text: str) -> str:
-        """Put values where a path has their ``{names}``."""
-        kind = {name: "input" for name in self.input}
-        return re.sub(r"\{(\w+)\}", lambda m: str(self.get(f"{kind.get(m[1], 'capture')}:{m[1]}")), text)
+    def fill(self, text: str, safe: Callable[[str], str] = str) -> str:
+        """Put values where a text has their ``{names}``, each made *safe* for that place."""
 
-    def host(self, request: dict) -> str:
-        """What goes before the path, for a path that doesn't bring its own host."""
-        host = request.get("host") or {"source": "literal", "value": ""}
+        def value(match: re.Match) -> str:
+            name = match[1]
+            return safe(str(self.get(f"{'input' if name in self.input else 'capture'}:{name}")))
+
+        return re.sub(r"\{(\w+)\}", value, text)
+
+    def host(self, host: dict) -> str:
+        """What a request's ``host`` stands for."""
         if host["source"] == "capture":
             return str(self.get(f"capture:{host['capture']}"))
         if host["source"] == "region_table":
@@ -145,21 +154,52 @@ def _literal(text: str) -> object:
         return text
 
 
-def _call(request: dict, values: _Values) -> tuple[str, str, dict[str, str], bytes | None]:
-    """One of the spec's ``requests``, ready to send."""
-    url = values.host(request) + values.fill(request["path"])
-    headers = {h["name"]: str(values.get(h["source"])) for h in request.get("headers", [])}
-    if request["method"] == "GET":
-        return "GET", url, headers, None
-    form = request.get("encoding") == "form"
-    body: dict = {}
-    for item in request.get("body", []):
+def _part_of_a_name(text: str) -> str:
+    """A value for a place in the middle of a host name."""
+    if not re.fullmatch(r"[A-Za-z0-9.-]+", text):
+        raise FlowError(f"{printable(text)!r} can't be part of a server's name, so nothing was sent to it")
+    return text
+
+
+def _url(request: dict, values: _Values) -> str:
+    """Where a call goes. An earlier reply may name the server, so check that it names one and no more."""
+    path = request["path"]
+    if "host" in request:
+        server = values.host(request["host"])
+    elif path.startswith("{"):  # {http_base}/v2/login
+        server, path = re.match(r"(\{\w+\})(.*)", path).groups()
+        server = values.fill(server)
+    else:  # https://accounts.{datacenter}/accounts.login
+        server, path = re.match(r"(\w+://[^/]*)(.*)", path).groups()
+        server = values.fill(server, _part_of_a_name)
+    if "://" not in server:
+        server = f"https://{server}"
+    if not SERVER.fullmatch(server):
+        raise FlowError(f"{printable(server)!r} is not a plain https address, so nothing was sent to it")
+    return server.rstrip("/") + values.fill(path, lambda text: quote(text, safe=""))
+
+
+def _given(items: list[dict], values: _Values, json_body: bool = False) -> Iterator[tuple[dict, object]]:
+    """A call's headers or fields, each with its value. An optional one with no value yet is left out."""
+    for item in items:
         try:
-            value = values.get(item["source"], not form, item.get("seal_input", ""))
+            value = values.get(item["source"], json_body, item.get("seal_input", ""))
         except FlowError:
             if item.get("optional"):
                 continue
             raise
+        yield item, value
+
+
+def _call(request: dict, values: _Values) -> tuple[str, str, dict[str, str], bytes | None]:
+    """One of the spec's ``requests``, ready to send."""
+    url = _url(request, values)
+    headers = {item["name"]: str(value) for item, value in _given(request.get("headers", []), values)}
+    if request["method"] == "GET":
+        return "GET", url, headers, None
+    form = request.get("encoding") == "form"
+    body: dict = {}
+    for item, value in _given(request.get("body", []), values, not form):
         *parents, last = item["field"].split(".")
         into = body
         for name in parents:
@@ -184,11 +224,30 @@ def _fits(rule: dict, status: int, reply: object) -> bool:
     return status == rule.get("http_status", status)
 
 
-def _refusal(request: dict, url: str, status: int, reply: object) -> FlowError:
+def _outcome(request: dict, status: int, reply: object) -> dict | None:
+    """What the spec's ``outcomes`` say about a refusal, {} if they don't know it, or None for a success.
+
+    They come first, because a reply can carry the code for success and still want something more.
+    """
+    for outcome in request.get("outcomes", []):
+        if _fits(outcome, status, reply):
+            return outcome
+    return None if _fits(request.get("success") or {"http_status": 200}, status, reply) else {}
+
+
+def _keep(request: dict, reply: object, values: _Values) -> None:
+    """Remember the ``captures`` that this reply has."""
+    for capture in request.get("captures", []):
+        try:
+            values.capture[capture["name"]] = dig(reply, values.fill(capture["reply_path"]))
+        except MISSING:
+            pass  # not every reply has every field, and the call that needs it says so
+
+
+def _refusal(url: str, status: int, reply: object, meaning: str = "") -> FlowError:
     """What went wrong, in the vendor's own words if it gave any."""
     words = [reply[key] for key in WORDS if isinstance(reply, dict) and isinstance(reply.get(key), str)]
     said = next((text for word in words if (text := printable(word))), "")
-    meaning = next((o["meaning"] for o in request.get("outcomes", []) if _fits(o, status, reply)), "")
     host = urlsplit(url).hostname
     return FlowError(f'{host} says "{said}"' if said else f"{host} refused, without a reason (HTTP {status})", meaning)
 
@@ -235,7 +294,7 @@ def run(
     send: Callable[..., tuple[int, object]] = https,
     seal: Callable[..., str] | None = None,
 ) -> list[Found]:
-    """Make a setup method's calls in order, and return the devices on the account.
+    """Make a setup method's calls in order, once each, and return the devices on the account.
 
     *send* makes one call. *seal* does the encryption that a ``handshake`` describes, given its
     name and the text to seal. The standard library can't, so a flow that has one needs it.
@@ -247,16 +306,13 @@ def run(
     for request in flow["requests"]:
         verb, url, headers, body = _call(request, values)
         status, reply = send(verb, url, headers, body)
-        if not _fits(request.get("success") or {"http_status": 200}, status, reply):
-            raise _refusal(request, url, status, reply)
-        for capture in request.get("captures", []):
-            try:
-                values.capture[capture["name"]] = dig(reply, values.fill(capture["reply_path"]))
-            except MISSING:
-                pass  # not every reply has every field, and the call that needs it says so
+        refused = _outcome(request, status, reply)
+        if refused is not None:
+            raise _refusal(url, status, reply, refused.get("meaning", ""))
+        _keep(request, reply, values)
         if request["id"] == result["from"]:
             devices = _devices(result, reply)
             if devices is None:  # a refusal can come with a status of 200
-                raise _refusal(request, url, status, reply)
+                raise _refusal(url, status, reply)
         replies[request["id"]] = reply
     return [Found(id_, entry, _credentials(method, replies, id_, entry)) for id_, entry in devices]

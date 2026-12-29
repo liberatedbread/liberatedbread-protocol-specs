@@ -30,16 +30,19 @@ firewalled off the internet entirely.
 Covered: the Wi-Fi models of the **600, 800 and 900 series**, the **e, i, j and s
 series**, the **Combo j7, j9, 10 Max and Essential**, the **Vac Essential**, and
 the **Braava jet m6**. The spec's `variants` lists them by the first two
-characters of iRobot's model number.
+characters of iRobot's model number. The m6 shares discovery, credentials and MQTT
+framing, but vacuum-only commands, bin sensors and settings are not implied for it.
 
 !!! danger "The 2025 line has no local control to rely on"
     That is the "V4 protocol" reboot, such as the Roomba **105, 205, 405, 505 and
     705**. Owners of a 104 and a 105 found that they **refuse** connections on
     8883. Connection refused, not a timeout: there is nothing listening. The
     account route still returns a password, but it doesn't get you local control.
-    If you are buying a robot to control locally, pick one from the list above.
-    [iRobot Roomba V4](irobot-roomba-v4.md) has the whole list, what is known
-    about the 705's port, and the cloud protocol these models use.
+    The one exception so far is the **Max 705 Vac**: it has a local broker, but only
+    a client with a changed TLS library gets in. If you are buying a robot to
+    control locally, pick one from the list above.
+    [iRobot Roomba V4](irobot-roomba-v4.md) has the whole list, what is known about
+    the 705, and the cloud protocol these models use.
 
     **Go by the model number, not the name.** Two robots are sold as "Roomba 675".
     The one from the 600 series (`R675…`) works locally, and the 2025 Combo

@@ -72,8 +72,9 @@ import yaml
 
 import _irobot as irobot
 import _lan_inventory as lan
+from _specs import load_specs
 from _token_flow import FlowError
-from generate_blocklists import Rule, load_entries, load_specs, select
+from generate_blocklists import Rule, load_entries, select
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT = REPO_ROOT / "router-setup"
@@ -170,8 +171,19 @@ def make_plan(setup: Setup, specs: dict[str, dict]) -> Plan:
             if profile in dev.block and not any(dev.spec in r.devices for r in rules):
                 what = "update servers" if profile == "updates" else "ad servers"
                 plan.notes.append(f"{dev.name}: no {what} are known, so none are blocked.")
+    for host in names:
+        # Pasted unquoted into RouterOS (name=HOST) and inside single quotes in
+        # the OpenWrt script. Specs are validated, but a name that is not a
+        # plain DNS name must never reach a root shell or the router's console.
+        if not DNS_NAME.match(host):
+            raise SystemExit(f"Refusing to block {host!r}: it is not a plain DNS name.")
     plan.names = [names[host] for host in sorted(names)]
     return plan
+
+
+# Dot-separated labels of letters, digits, '-' and '_' (no label starts or ends
+# with '-'), a top-level label that starts with a letter, 253 characters at most.
+DNS_NAME = re.compile(r"(?=.{1,253}\Z)(?:(?!-)[A-Za-z0-9_-]{1,63}(?<!-)\.)+[A-Za-z][A-Za-z0-9-]{0,62}(?<!-)\Z")
 
 
 def known_updates(specs: dict[str, dict]) -> dict[str, int]:
@@ -842,8 +854,10 @@ def suggest(dev: lan.Device, specs: dict[str, dict], updates: dict[str, int]) ->
     category = spec["device"].get("category")
     if category == "tv":
         return "ua" if dev.spec in updates else "a"
-    native = (spec.get("local_access") or {}).get("status") == "native"
-    if native and category not in STREAMERS | {"network"}:
+    access = spec.get("local_access") or {}
+    native = access.get("status") == "native"
+    block_safe = access.get("internet_block_safe", True)
+    if native and block_safe and category not in STREAMERS | {"network"}:
         return "i"
     return "u" if dev.spec in updates else "n"
 
@@ -852,9 +866,13 @@ CHECK_FIRST = "a model we don't know, so check that you can control it from Libe
 
 
 def needs_cloud(spec: dict) -> bool:
-    """Whether its spec knows no way to control it without its vendor."""
-    status = (spec.get("local_access") or {}).get("status")
-    return bool((spec.get("cloud") or {}).get("required")) or status == "none_known"
+    """Whether its spec knows no way for every model of it to do without the vendor."""
+    access = spec.get("local_access") or {}
+    return (
+        bool((spec.get("cloud") or {}).get("required"))
+        or access.get("status") == "none_known"
+        or access.get("internet_block_safe") is False
+    )
 
 
 def warnings(dev: lan.Device, specs: dict[str, dict]) -> list[str]:
@@ -862,10 +880,13 @@ def warnings(dev: lan.Device, specs: dict[str, dict]) -> list[str]:
     if not dev.spec:
         return [f"This is {CHECK_FIRST}."] if dev.title else []
     out, spec = [], specs[dev.spec]
+    mixed = (spec.get("local_access") or {}).get("internet_block_safe") is False
     if spec["device"].get("category") in STREAMERS:
         out.append("Streaming apps on it need the internet, so 'i' stops those too.")
-    if needs_cloud(spec):
-        out.append("Its spec knows no way to control it without the vendor's cloud. Blocked, it may do nothing.")
+    if mixed and not dev.title:  # with a title, we know which model it is
+        out.append("Local control is model-specific. Identify the exact model before blocking it; some variants need the vendor's cloud.")
+    elif needs_cloud(spec):
+        out.append("Its spec knows no way to do without the vendor's cloud. Blocked, it may do nothing.")
     elif any(m.get("cloud") for m in (spec["device"].get("setup") or {}).get("methods") or []):
         out.append(
             "Finish adding it in Liberated Bread before you block it, and check that you can control it "

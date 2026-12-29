@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import re
 import struct
 from pathlib import Path
 
@@ -10,9 +11,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.padding import PKCS7
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = yaml.safe_load(
-    (ROOT / "device-specs/devices/eufymake-e1.yaml").read_text(encoding="utf-8")
-)
+SPEC = yaml.safe_load((ROOT / "device-specs/devices/eufymake-e1.yaml").read_text(encoding="utf-8"))
 DETAILS = SPEC["protocol_details"]
 IV = DETAILS["cloud_mqtt"]["encryption"]["iv_ascii"].encode("ascii")
 
@@ -247,6 +246,15 @@ def test_offline_ap_and_quality_claims_stay_bounded():
     assert ap["captured_ap_open_values"] == [0]
     assert ap["verification"] == "reported"
 
+    hotspot = ap["hotspot"]
+    assert hotspot["ssid_prefix"] == "eufymake"
+    assert hotspot["open_network"] is False
+    assert "last 8 digits" in hotspot["passphrase_source"]
+    # It is a printing network. Where consumers look for setup networks it
+    # would be offered as a way to give the printer Wi-Fi, which is not known.
+    assert "ssid_prefix" not in SPEC["device"]["identification"]
+    assert not any("softap" in m for m in SPEC["device"]["setup"]["methods"])
+
     quality = DETAILS["app_print_settings"]
     assert quality["official_max_resolution_dpi"] == 1440
     assert quality["editor_img_quality_values"] == [100, 200, 300]
@@ -260,8 +268,111 @@ def test_firmware_offer_is_metadata_only_and_capture_status_is_explicit():
     assert dfu["mechanisms"] == ["vendor_cloud"]
     assert "375,210,400" in dfu["image"]["notes"]
     assert "bf22b2b33c4f3ed9c032e4850920de90" in dfu["image"]["notes"]
-    assert "7bfcbca602dc3e2e03d5eca6a6b6adbab5f47b7be7d25c0e1740b674531be74b" in dfu["image"]["notes"]
+    assert (
+        "7bfcbca602dc3e2e03d5eca6a6b6adbab5f47b7be7d25c0e1740b674531be74b" in dfu["image"]["notes"]
+    )
     assert "not been decrypted, installed or accepted" in dfu["image"]["notes"]
     assert dfu["recovery"]["interrupted"] == "unknown"
     assert SPEC["device"]["testing"]["status"] == "untested"
     assert SPEC["device"]["testing"]["detail"] == "capture-verified"
+
+
+def _udp_search():
+    methods = SPEC["device"]["discovery"]["methods"]
+    return next(m["udp_broadcast"] for m in methods if m["type"] == "udp_broadcast")
+
+
+def test_lan_search_probe_and_reply_example():
+    lan = DETAILS["lan_discovery"]
+    search = _udp_search()
+    assert search["port"] == lan["port"] == 32108
+    # The reply goes to the probe's source port, so no fixed listen port.
+    assert "listen_port" not in search
+    assert search["probe_hex"] == lan["probe"] == struct.pack(">BBH", 0xF1, 0x30, 0).hex()
+
+    reply = bytes.fromhex(lan["synthetic_example"]["reply_hex"])
+    magic, kind, length = struct.unpack(">BBH", reply[:4])
+    assert (magic, kind, length) == (0xF1, lan["reply_type"], len(reply) - 4)
+    assert len(reply) == lan["reply_length"]
+    parts = {
+        f["field"]: reply[f["offset"] : f["offset"] + f["length"]] for f in lan["reply_payload"]
+    }
+    assert sum(len(p) for p in parts.values()) == length
+    values = {
+        name: int.from_bytes(raw, "big") if name == "number" else raw.rstrip(b"\0").decode("ascii")
+        for name, raw in parts.items()
+    }
+    sources = [k["source"] for k in search["identity_mapping"]["stable_keys"]]
+    assert sources == [f"binary:{name}" for name in lan["composed_fields"]]
+    text = lan["composed_fields"]["p2p_did"].format(**values)
+    assert text == lan["synthetic_example"]["p2p_did"]
+    assert text.split("-")[0] in lan["known_prefixes"]
+
+    # Other PPPP devices answer too; only this maker's ids pass.
+    (rule,) = search["response_match"]
+    assert (rule["source"], rule["match"]) == (sources[0], "regex")
+    assert re.search(rule["value"], text)
+    assert not re.search(rule["value"], "ABCD-123456-EFGHI")
+
+
+def test_login_lists_the_headers_the_server_requires():
+    """Without both, the live server answers 10000 and never checks the account."""
+    flows = [m["token_flow"] for m in SPEC["device"]["setup"]["methods"] if "token_flow" in m]
+    login = next(r for r in flows[0]["requests"] if r["id"] == "login")
+    headers = {h["name"]: h["source"] for h in login["headers"] if not h.get("optional")}
+    assert headers == {"App_name": "literal:anker_make", "Model_type": "literal:PC"}
+    required = DETAILS["account_login"]["required_headers"]
+    assert all(source == f"literal:{required[name]}" for name, source in headers.items())
+    missing = next(o for o in login["outcomes"] if o.get("equals") == 10000)
+    assert missing["meaning"] != "bad_credentials"
+
+
+def test_discovery_names_match_the_device_list_fields():
+    cloud = next(m["cloud"] for m in SPEC["device"]["discovery"]["methods"] if m["type"] == "cloud")
+    listing = cloud["device_list_endpoint"]
+    flow = next(m["token_flow"] for m in SPEC["device"]["setup"]["methods"] if "token_flow" in m)
+    request = next(r for r in flow["requests"] if r["id"] == "list_printers")
+    assert listing["url"] == request["path"]
+    keys = [k["source"].rsplit(".", 1)[1] for k in listing["response_mapping"]["stable_keys"]]
+    assert keys == SPEC["device"]["discovery"]["identity"]["stable_keys"]
+    assert flow["result"]["id_field"] in keys
+
+
+def test_local_session_client_frame_vector():
+    """A LAN session carries the cloud frame, in its own header and an XZYH unit."""
+    local = DETAILS["local_session"]
+    assert local["needs"] == ["p2p_did", "secret_key"]
+    cloud = DETAILS["cloud_mqtt"]["synthetic_vector"]
+    vector = local["synthetic_vector"]
+
+    padder = PKCS7(128).padder()
+    padded = padder.update(cloud["plaintext_json"].encode()) + padder.finalize()
+    encryptor = Cipher(algorithms.AES(bytes.fromhex(cloud["key_hex"])), modes.CBC(IV)).encryptor()
+    ciphertext = encryptor.update(padded) + encryptor.finalize()
+
+    header = bytes.fromhex(
+        re.search(r"MA, uint16 LE total length, ((?:[0-9a-f]{2} ?){8})", local["client_frame"])
+        .group(1)
+        .replace(" ", "")
+    )
+    frame = (
+        b"MA"
+        + struct.pack("<H", 64 + len(ciphertext) + 1)
+        + header
+        + struct.pack("<I", vector["epoch_seconds"])
+        + cloud["device_guid"].encode("ascii")
+        + bytes(12)
+        + ciphertext
+    )
+    checksum = 0
+    for byte in frame:
+        checksum ^= byte
+    frame += bytes([checksum])
+    unit = (
+        b"XZYH"
+        + struct.pack("<HI", 0x3A99, len(frame))
+        + bytes([3, 0, 0, vector["sign_code"], 0, 0])
+        + frame
+    )
+    assert unit.hex() == vector["unit_hex"]
+    assert len(unit) == 16 + 64 + 32 + 1

@@ -56,6 +56,14 @@ little-endian.
 Speed is in miles per hour on most of them. The B616 sends km/h unless its console is
 set to miles.
 
+## Firmware update
+
+The vendor's Bowflex Toolbox app updates some consoles over Bluetooth, on service
+`05da75e0-2f49-11e6-93a8-0002a5d5c51b`. The console asks the user to confirm on its own
+screen first. The firmware comes inside the app, in three packages for one machine class
+(43). Which models that covers isn't known, so check with the read-only `console_info`
+command before anything else. Nobody here has tried an update.
+
 See `device-specs/devices/nautilus-schwinn-consoles.yaml` for the full spec.
 
 ## References

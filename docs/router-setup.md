@@ -32,8 +32,8 @@ For UniFi, OPNsense and other routers, follow the steps at
     [getting its password](devices/irobot-roomba.md#getting-the-password).
 
     **Don't block a Roomba from the 2025 line, such as a 105, 205, 405, 505 or
-    705.** Those can only be controlled
-    [through iRobot's cloud](devices/irobot-roomba-v4.md).
+    705.** There is no dependable way to control one
+    [without iRobot's cloud](devices/irobot-roomba-v4.md).
     [Your iRobot account](#roombas-ask-your-irobot-account) can tell you whether
     you have one.
 

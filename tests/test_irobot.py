@@ -9,16 +9,10 @@ import os
 import pytest
 
 import _irobot as irobot
-from generate_blocklists import load_specs
 
 LOCAL, CLOUD = irobot.SPECS
 BLID = "3176D6C8B1234567"
 PASSWORD = ":1:1486937829:gktkDoYpWaDxCfGh"
-
-
-@pytest.fixture(scope="module")
-def specs() -> dict[str, dict]:
-    return load_specs()
 
 
 def _robot(specs, **said) -> irobot.Robot:
