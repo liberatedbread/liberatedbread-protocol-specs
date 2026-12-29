@@ -59,6 +59,10 @@ For example, `f141001455535052414b4d000001e2404142434445000000` is
 `USPRAKM-123456-ABCDE` (invented number and suffix). Match that ID to `p2p_did`
 in the account's printer list to get the name and keys.
 
+Other PPPP devices, such as cameras, answer the same probe. Keep only IDs that
+match `^[A-Z]{2}PRAKM-`. The maker's plastic printers pass too: the ID does not
+say which model it is.
+
 This works on the same subnet only. Whether the printer answers a probe sent
 from a different port was not checked.
 
@@ -70,8 +74,8 @@ The machine-readable version is `setup.methods[].token_flow` in the spec:
    (`make-app.ankermake.com` US, `make-app-eu.ankermake.com` otherwise), email +
    **password sealed** with an ephemeral P-256 ECDH exchange against a fixed
    app-embedded server key (AES-CBC, then Base64). Returns `auth_token`,
-   `user_id` and the API `domain`. A second factor is an **emailed code** a
-   trusted device skips; five failures → cooldown, excess → 24-hour lock.
+   `user_id` and the API `domain`. The server may ask for a captcha or an
+   emailed code first; see [Sign-in challenges](#sign-in-challenges).
    **Send the headers `App_name: anker_make` and `Model_type: PC`.** Without both,
    the server answers code `10000`, "Failed to request.", before it checks the
    account. *(Confirmed on both hosts, up to the wrong-password answer `26006`; no
@@ -83,6 +87,40 @@ The machine-readable version is `setup.methods[].token_flow` in the spec:
    `{station_sns, invalid_dsks}` → per-device **`dsk_key`** (plus `expiration`).
 4. **For cloud-MQTT monitoring**, use the selected printer's current Studio
    device/account cache and the CA certificate matching the broker region.
+
+### Sign-in challenges
+
+**Captcha.** After several failures the login answers code `100032`. The picture
+is in that reply:
+
+```json
+{"code": 100032, "data": {"captcha_id": "…", "item": "data:image/png;base64,…"}}
+```
+
+Show `item`, then send the login again with `captcha_id` and `answer`. A wrong
+answer gives `100033` with a new id and a new picture, so ask again.
+`GET /v2/passport/generate/captcha` gives a fresh picture on request.
+*(Checked live: the fifth wrong password in a row brought the captcha. The path
+without `/v2` is a 404.)*
+
+**Emailed code.** This one looks like success. The code is `0`, but
+`data.fa_info.step` is `26052` and `data.auth_token` is only temporary. Ask for
+the emailed code and send the login again with `verify_code` in the body and two
+more headers: `X-Auth-Token` with the temporary token, and `Country` with the
+region code. Leave out a captcha that was already accepted. A trusted device skips
+this step. *(From the vendor's web sign-in;
+not run with a real account.)*
+
+| Code | Meaning |
+|------|---------|
+| `26006`, `26108`, `26156` | Wrong email or password, or a password over 20 characters ("Password length error") |
+| `26050`, `26123` | Wrong emailed code |
+| `26051` | The emailed code has expired |
+| `100023` | Too many attempts |
+| `26015`, `26105` | Account not activated |
+| `26084` | Account locked |
+
+### What to store
 
 Store, per printer: `secret_key`, `p2p_did` and `dsk_key`. The MQTT username is
 `eufy_` + `user_id` and the MQTT password is the account email. A separate

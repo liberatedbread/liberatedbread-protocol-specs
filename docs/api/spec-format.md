@@ -925,14 +925,14 @@ flow yields in `issues_credentials` as always.
           - { field: "email",    source: "input:email" }
           - { field: "password", source: "handshake:password_seal", seal_input: "input:password" }
           - { field: "client_secret_info.public_key", source: "handshake:password_seal.public_key" }
-          - { field: "verify_code", source: "input:mfa_code", optional: true }   # retry-only
+          - { field: "verify_code", source: "input:mfa_code", optional: true }   # retry-only; headers may be too
         captures:                  # read out of this reply for later requests
           - { name: "auth_token", reply_path: "data.auth_token" }
           - { name: "api_host",   reply_path: "data.domain" }
         success: { reply_path: "code", equals: 0 }      # 200 can still be a business error
         outcomes:                  # the non-success replies a client must recognise
           - { reply_path: "code", in: [26006, 26108], meaning: "bad_credentials" }
-          - { reply_path: "code", equals: 26050, meaning: "second_factor_required",
+          - { reply_path: "data.fa_info.step", equals: 26052, meaning: "second_factor_required",
               remedy: "a code is emailed; resubmit with the verify_code input" }
           - { http_status: 401, meaning: "reauthenticate" }
       - id: "list_devices"
@@ -984,10 +984,19 @@ The pieces:
   Every URL a flow builds, literal, region-table or captured, is `https`.
   `tests/test_token_flow.py` holds the catalogue to this: its executor builds
   each URL the way a client must and refuses one that breaks these rules.
+- **A captcha** is an ordinary input with `image: "capture:<name>"`, the picture
+  to show beside the prompt. Capture the picture and its id from the reply that
+  asked for it, and mark the id and the answer `optional` in the body.
+- **`clears`** on an outcome names the inputs and captures that the reply uses up,
+  such as an accepted captcha or a wrong one-time code. Forget them before you read
+  the reply's captures, so that the retry does not send them again.
+- **Check `outcomes` before `success`**, in order. A reply can carry the success
+  code and still ask for a second factor.
 - **`success`** states how a client knows a call worked where a `200` can still
   carry a business error (`reply_path: code, equals: 0`), and **`outcomes`** name
   the failures to recognise — from a fixed `meaning` vocabulary
-  (`bad_credentials`, `captcha_required`, `second_factor_required`,
+  (`bad_credentials`, `captcha_required`, `captcha_invalid`,
+  `second_factor_required`, `second_factor_invalid`,
   `redo_handshake`, `reauthenticate`, …) so a client can react without parsing
   prose.
 - **`optional: true`** marks a body field sent only sometimes: a retry value
