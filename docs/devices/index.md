@@ -482,6 +482,11 @@ spec's `device.setup` block; the patterns are explained in
 | [Tile Bluetooth Trackers](tile-trackers.md) | BLE (HMAC-SHA256 channel) | Spec Available (untested) | Needs each Tile's key from the account (medium) | Tile / Life360 |
 | [Levi's Trucker Jacket with Jacquard by Google (2017)](levis-jacquard-jacket.md) | BLE | Spec Available (untested) | None needed (low) | Levi's / Google |
 | [Martian Notifier (MN200)](martian-notifier.md) | Bluetooth Classic (vendor RFCOMM) | Spec Available (battery, version and clock; untested) | Pairing from the watch's menu (medium) | Martian Watches |
+| [PulsePet GoBone](pulsepet-gobone.md) | BLE | Spec Available (untested) | None needed (low) | PulsePet |
+| [Earin M-2 Earbuds](earin-m2.md) | BLE | Spec Available (untested) | None needed beyond headphone pairing (low) | Earin |
+| [Cerevo XON SNOW-1 Snowboard Bindings](cerevo-xon-snow-1.md) | BLE | Spec Available (raw readings; untested) | None needed (low) | Cerevo |
+| [BlueSmart mia 2 Baby Bottle Sleeve](bluesmart-mia-2.md) | BLE | Spec Available (untested) | None needed (low) | BlueSmart |
+| [Nuheara IQbuds, IQbuds Boost and IQbuds2 MAX](nuheara-iqbuds.md) | Bluetooth Classic (RFCOMM, Qualcomm GAIA) | Spec Available (reading only; untested) | Headphone pairing (low) | Nuheara |
 | [Kamado Joe iKamand](kamado-joe-ikamand.md) | WiFi (HTTP) | Spec Available (untested) | SoftAP (medium) | Kamado Joe / Desora |
 | [SanDisk Connect Wireless Stick](sandisk-connect-wireless-stick.md) | WiFi (WebDAV) | Spec Available (untested) | Own access point (medium) | SanDisk / Western Digital |
 | [Samsung SmartCam (SNH models)](samsung-smartcam-snh.md) | WiFi (HTTP Digest, RTSP) | Spec Available (untested) | SoftAP (medium) | Samsung Techwin / Hanwha Vision |
