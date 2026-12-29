@@ -9555,6 +9555,24 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#sign-in-challenges" class="md-nav__link">
+    <span class="md-ellipsis">
+      Sign-in challenges
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-to-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      What to store
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#desktop-password-protection" class="md-nav__link">
     <span class="md-ellipsis">
       Desktop password protection
@@ -11923,6 +11941,24 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#sign-in-challenges" class="md-nav__link">
+    <span class="md-ellipsis">
+      Sign-in challenges
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-to-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      What to store
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#desktop-password-protection" class="md-nav__link">
     <span class="md-ellipsis">
       Desktop password protection
@@ -12167,6 +12203,9 @@ directly from the printer is established.</p>
 <p>For example, <code>f141001455535052414b4d000001e2404142434445000000</code> is
 <code>USPRAKM-123456-ABCDE</code> (invented number and suffix). Match that ID to <code>p2p_did</code>
 in the account's printer list to get the name and keys.</p>
+<p>Other PPPP devices, such as cameras, answer the same probe. Keep only IDs that
+match <code>^[A-Z]{2}PRAKM-</code>. The maker's plastic printers pass too: the ID does not
+say which model it is.</p>
 <p>This works on the same subnet only. Whether the printer answers a probe sent
 from a different port was not checked.</p>
 <h2 id="setup-and-credential-flow">Setup and credential flow<a class="headerlink" href="#setup-and-credential-flow" title="Permanent link">&para;</a></h2>
@@ -12176,8 +12215,8 @@ from a different port was not checked.</p>
    (<code>make-app.ankermake.com</code> US, <code>make-app-eu.ankermake.com</code> otherwise), email +
    <strong>password sealed</strong> with an ephemeral P-256 ECDH exchange against a fixed
    app-embedded server key (AES-CBC, then Base64). Returns <code>auth_token</code>,
-   <code>user_id</code> and the API <code>domain</code>. A second factor is an <strong>emailed code</strong> a
-   trusted device skips; five failures → cooldown, excess → 24-hour lock.
+   <code>user_id</code> and the API <code>domain</code>. The server may ask for a captcha or an
+   emailed code first; see <a href="#sign-in-challenges">Sign-in challenges</a>.
    <strong>Send the headers <code>App_name: anker_make</code> and <code>Model_type: PC</code>.</strong> Without both,
    the server answers code <code>10000</code>, "Failed to request.", before it checks the
    account. <em>(Confirmed on both hosts, up to the wrong-password answer <code>26006</code>; no
@@ -12190,6 +12229,58 @@ from a different port was not checked.</p>
 <li><strong>For cloud-MQTT monitoring</strong>, use the selected printer's current Studio
    device/account cache and the CA certificate matching the broker region.</li>
 </ol>
+<h3 id="sign-in-challenges">Sign-in challenges<a class="headerlink" href="#sign-in-challenges" title="Permanent link">&para;</a></h3>
+<p><strong>Captcha.</strong> After several failures the login answers code <code>100032</code>. The picture
+is in that reply:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="mi">100032</span><span class="p">,</span><span class="w"> </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"captcha_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"item"</span><span class="p">:</span><span class="w"> </span><span class="s2">"data:image/png;base64,…"</span><span class="p">}}</span>
+</code></pre></div>
+<p>Show <code>item</code>, then send the login again with <code>captcha_id</code> and <code>answer</code>. A wrong
+answer gives <code>100033</code> with a new id and a new picture, so ask again.
+<code>GET /v2/passport/generate/captcha</code> gives a fresh picture on request.
+<em>(Checked live: the fifth wrong password in a row brought the captcha. The path
+without <code>/v2</code> is a 404.)</em></p>
+<p><strong>Emailed code.</strong> This one looks like success. The code is <code>0</code>, but
+<code>data.fa_info.step</code> is <code>26052</code> and <code>data.auth_token</code> is only temporary. Ask for
+the emailed code and send the login again with <code>verify_code</code> in the body and two
+more headers: <code>X-Auth-Token</code> with the temporary token, and <code>Country</code> with the
+region code. Leave out a captcha that was already accepted. A trusted device skips
+this step. <em>(From the vendor's web sign-in;
+not run with a real account.)</em></p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>26006</code>, <code>26108</code>, <code>26156</code></td>
+<td>Wrong email or password, or a password over 20 characters ("Password length error")</td>
+</tr>
+<tr>
+<td><code>26050</code>, <code>26123</code></td>
+<td>Wrong emailed code</td>
+</tr>
+<tr>
+<td><code>26051</code></td>
+<td>The emailed code has expired</td>
+</tr>
+<tr>
+<td><code>100023</code></td>
+<td>Too many attempts</td>
+</tr>
+<tr>
+<td><code>26015</code>, <code>26105</code></td>
+<td>Account not activated</td>
+</tr>
+<tr>
+<td><code>26084</code></td>
+<td>Account locked</td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-to-store">What to store<a class="headerlink" href="#what-to-store" title="Permanent link">&para;</a></h3>
 <p>Store, per printer: <code>secret_key</code>, <code>p2p_did</code> and <code>dsk_key</code>. The MQTT username is
 <code>eufy_</code> + <code>user_id</code> and the MQTT password is the account email. A separate
 <code>/v3/pc</code> <code>/openapi</code> key-exchange layer AES-signs bodies on <em>that</em> surface only;
@@ -12232,12 +12323,12 @@ grant was captured, so the persistent-pair construction is source-verified only.
    lowercase hex characters, and keep the first 32 as <code>shareKey</code>.</li>
 </ol>
 <p>For subsequent API requests:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>bodyCipher = Base64(randomIV16 || AES-128-CBC(
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    hexToBytes(shareKey), randomIV16, requestBody, PKCS7))
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>X-Signature = lowercaseHex(HMAC-SHA256(
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    key = ASCII(shareKey),
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    message = ts + "+" + nonce [+ "+" + bodyCipher]))
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>bodyCipher = Base64(randomIV16 || AES-128-CBC(
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    hexToBytes(shareKey), randomIV16, requestBody, PKCS7))
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>X-Signature = lowercaseHex(HMAC-SHA256(
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    key = ASCII(shareKey),
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    message = ts + "+" + nonce [+ "+" + bodyCipher]))
 </code></pre></div>
 <p>The 16 raw key bytes encrypt request bodies; the 32-character lowercase hex
 <code>shareKey</code> text is the HMAC key. GET omits <code>bodyCipher</code> from the HMAC input even
@@ -12275,19 +12366,19 @@ independently recomputed.</p>
 </tbody>
 </table>
 <p>Use verified TLS and the matching CA. Authentication is:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>username   eufy_&lt;user_id&gt;
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>password   &lt;account email after URL decoding&gt;
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>client id  pc_macos_AnkerMakeStudio_direct_&lt;user_id&gt;_&lt;12 fresh hex&gt;_&lt;epoch_ms&gt;
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>keepalive  60 seconds
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>username   eufy_&lt;user_id&gt;
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>password   &lt;account email after URL decoding&gt;
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>client id  pc_macos_AnkerMakeStudio_direct_&lt;user_id&gt;_&lt;12 fresh hex&gt;_&lt;epoch_ms&gt;
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>keepalive  60 seconds
 </code></pre></div>
 <p>Hex-decode the selected printer's 64-character <code>secret_key</code> to 32 bytes for
 AES-256-CBC. Do not log or commit it. The broker refuses <code>#</code> and <code>+</code> wildcard
 subscriptions; subscribe to each concrete topic at QoS 0:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>/phone/maker/&lt;station_sn&gt;/notice
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>/phone/maker/&lt;station_sn&gt;/command/reply
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>/phone/maker/&lt;station_sn&gt;/query/reply
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>/phone/maker/&lt;station_sn&gt;/change_notice
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>/phone/user/&lt;user_id&gt;/change_notice
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>/phone/maker/&lt;station_sn&gt;/notice
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>/phone/maker/&lt;station_sn&gt;/command/reply
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>/phone/maker/&lt;station_sn&gt;/query/reply
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>/phone/maker/&lt;station_sn&gt;/change_notice
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>/phone/user/&lt;user_id&gt;/change_notice
 </code></pre></div>
 <p>After subscribing, publish <code>{"commandType":1027,"value":0}</code> in the app frame
 format to <code>/device/maker/&lt;station_sn&gt;/query</code> to request a complete status push.
@@ -12335,7 +12426,7 @@ printer reads have timestamp/variant data. Every frame ends with an XOR
 checksum. The encryption is AES-CBC-like, but its session/file keys, IV,
 padding and authentication are not established.</p>
 <p>Bulk files use a separate <code>AA BB</code> family, not MA fragmentation:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>AA BB | type:u8 | index:u8 | pos:u32le | len:u32le | payload | crc:u16le
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>AA BB | type:u8 | index:u8 | pos:u32le | len:u32le | payload | crc:u16le
 </code></pre></div>
 <p>CRC-16/XMODEM (<code>0x1021</code>, initial zero, no reflection/final XOR) covers
 bytes 2 through payload. Type 01 is normal data, 02 completion, 04 metadata,
