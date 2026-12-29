@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Five products whose app was withdrawn**, read out of the old Android apps. None was tried on
+  hardware. The formats have worked examples in `tests/test_app_review_specs.py`.
+  - **PulsePet GoBone dog toy** (`pulsepet-gobone`): driving, automatic play and versions.
+  - **Earin M-2 earbuds** (`earin-m2`): battery, name, version and sound settings, reading only.
+  - **Cerevo XON SNOW-1 snowboard bindings** (`cerevo-xon-snow-1`): load, flex and motion as raw
+    numbers, and the light and power settings.
+  - **BlueSmart mia 2 baby bottle sleeve** (`bluesmart-mia-2`): current and stored feeds, battery.
+  - **Nuheara IQbuds** (`nuheara-iqbuds`): battery, versions and sound settings, reading only.
+
 - **XYAO LED matrix** (`xyao-led-matrix`): power, brightness, clear and picture uploads for the
   64x16 panel, from the open-source client. The panel needs a handshake that has to be recorded
   from the owner's own app. Not tried on hardware.
