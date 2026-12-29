@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **XYAO LED matrix** (`xyao-led-matrix`): power, brightness, clear and picture uploads for the
+  64x16 panel, from the open-source client. The panel needs a handshake that has to be recorded
+  from the owner's own app. Not tried on hardware.
+
+- **More of the LED panel protocols.** SPOTLED: text laid out by the panel itself. iDotMatrix: raw
+  RGB frames, the text layout and what the replies mean. iPixel Color: the firmware version query,
+  and the reset for a forgotten password from an FCC manual. SP107E / SP110E: the check replies and
+  status layouts. Magic Display: worked examples for bitmaps and encryption.
+
+- **"Which Dream Skin do I have?"** in the LEDs2RAVE4 / Lunchbox guide. The brand covers three
+  products that do not share a protocol.
+
 - **Products whose maker, service or app is gone or going**, from public open-source
   clients. None was tried on hardware by this project. The formats have worked examples in
   `tests/test_dead_product_specs.py`.
@@ -614,6 +626,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   finds them as before. Entries from before the move give the old path.
 
 ### Fixed
+
+- **LED panel details that would have broken a client.** iLEDColor's StartStream announces only the
+  bytes sent in chunks, not the start and end packets, and EndStream goes to A952. SPOTLED colour
+  type 128 is RGB323, not RGB332, and no SPOTLED firmware image was ever obtained. Magic Display
+  lights a pixel above 128, not at it, on its larger sizes, and packs `STYPE5X36N` like 12x48.
+  iDotMatrix factory reset is now marked advanced. Divoom documents port 9000 for hardware version
+  96.
+
+- **The LED sign app survey** listed iLEDColor, LED space and Divoom as not yet mapped.
 
 - **The JSON API build now applies the same checks as the CI gate.** It skipped the one for
   `allowed` values outside an integer type's range.
