@@ -986,8 +986,10 @@ The pieces:
   each URL the way a client must and refuses one that breaks these rules.
 - **A captcha** is an ordinary input with `image: "capture:<name>"`, the picture
   to show beside the prompt. Capture the picture and its id from the reply that
-  asked for it, and mark the id and the answer `optional` in the body. Clear the
-  old answer whenever a new picture arrives.
+  asked for it, and mark the id and the answer `optional` in the body.
+- **`clears`** on an outcome names the inputs and captures that the reply uses up,
+  such as an accepted captcha or a wrong one-time code. Forget them before you read
+  the reply's captures, so that the retry does not send them again.
 - **Check `outcomes` before `success`**, in order. A reply can carry the success
   code and still ask for a second factor.
 - **`success`** states how a client knows a call worked where a `200` can still

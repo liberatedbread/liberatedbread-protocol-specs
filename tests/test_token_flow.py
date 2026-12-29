@@ -366,6 +366,10 @@ def test_every_source_and_placeholder_resolves_in_order(method):
         kind, _, rest = expr.partition(":")
         known = {"capture": produced, "input": inputs}.get(kind)
         assert known is None or rest in known, f"nothing supplies {expr!r}"
+    for req in flow["requests"]:
+        for outcome in req.get("outcomes", []):
+            unknown = set(outcome.get("clears", [])) - inputs - produced
+            assert not unknown, f"{req['id']}: clears unknown {unknown}"
 
     result = flow.get("result")
     if result:
@@ -513,9 +517,10 @@ def _classify(req, reply):
         if "reply_path" in outcome:
             wanted = outcome.get("in", [outcome.get("equals")])
             if value(outcome["reply_path"]) in wanted:
-                return outcome["meaning"]
+                return outcome["meaning"], outcome.get("clears", [])
     success = req["success"]
-    return "success" if value(success["reply_path"]) == success["equals"] else "other"
+    done = value(success["reply_path"]) == success["equals"]
+    return "success" if done else "other", []
 
 
 def _attempt(req, inputs, captures, reply):
@@ -529,12 +534,16 @@ def _attempt(req, inputs, captures, reply):
         }
 
     headers, body = filled(req["headers"], "name"), filled(req["body"], "field")
+    meaning, spent = _classify(req, reply)
+    for name in spent:  # before the captures, which may bring a fresh one
+        inputs.pop(name, None)
+        captures.pop(name, None)
     for cap in req["captures"]:
         try:
             captures[cap["name"]] = _collect(reply, cap["reply_path"], {})
         except (KeyError, IndexError, TypeError):
             pass
-    return headers, body, _classify(req, reply)
+    return headers, body, meaning
 
 
 def test_eufymake_e1_login_survives_a_captcha_and_a_second_factor():
@@ -558,6 +567,7 @@ def test_eufymake_e1_login_survives_a_captcha_and_a_second_factor():
     _, body, meaning = _attempt(login, inputs, captures, refused)
     assert (body["captcha_id"], body["answer"]) == (captcha["data"]["captcha_id"], "wrong")
     assert meaning == "captcha_invalid"
+    assert "captcha_answer" not in inputs
 
     # Code 0, but not signed in.
     inputs["captcha_answer"] = "right"
@@ -566,6 +576,14 @@ def test_eufymake_e1_login_survives_a_captcha_and_a_second_factor():
     _, body, meaning = _attempt(login, inputs, captures, second)
     assert (body["captcha_id"], body["answer"]) == ("second", "right")
     assert meaning == "second_factor_required"
+
+    # A wrong code: the temporary token is still good, the code is not.
+    inputs["verification_code"] = "000000"
+    expired = {"code": 26051, "data": None}
+    _, body, meaning = _attempt(login, inputs, captures, expired)
+    assert not {"captcha_id", "answer"} & set(body)  # the accepted captcha is spent
+    assert meaning == "second_factor_invalid"
+    assert "verification_code" not in inputs
 
     inputs["verification_code"] = "123456"
     done = {"code": 0, "data": {"auth_token": "real", "user_id": "42", "fa_info": {"step": 0}}}
@@ -576,8 +594,7 @@ def test_eufymake_e1_login_survives_a_captcha_and_a_second_factor():
     assert captures["auth_token"] == "real"
 
     # A refusal has `data: null`.
-    assert _classify(login, {"code": 26006, "data": None}) == "bad_credentials"
-    assert _classify(login, {"code": 26051, "data": None}) == "second_factor_invalid"
+    assert _classify(login, {"code": 26006, "data": None})[0] == "bad_credentials"
 
 
 def test_eufymake_e1_mqtt_and_dsk_keys_are_distinct_credentials():

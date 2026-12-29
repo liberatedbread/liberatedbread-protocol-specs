@@ -107,7 +107,8 @@ without `/v2` is a 404.)*
 `data.fa_info.step` is `26052` and `data.auth_token` is only temporary. Ask for
 the emailed code and send the login again with `verify_code` in the body and two
 more headers: `X-Auth-Token` with the temporary token, and `Country` with the
-region code. A trusted device skips this step. *(From the vendor's web sign-in;
+region code. Leave out a captcha that was already accepted. A trusted device skips
+this step. *(From the vendor's web sign-in;
 not run with a real account.)*
 
 | Code | Meaning |
