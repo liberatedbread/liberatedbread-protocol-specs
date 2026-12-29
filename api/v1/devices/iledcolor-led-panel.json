@@ -68,7 +68,7 @@
     "manufacturer": "Shenzhen I-ledshow Technology Co., Ltd.",
     "manufacturer_status": "active",
     "name": "iLEDColor LED Matrix Panel (DreamPanel v3)",
-    "notes": "This app replaced SPOTLED for DreamPanel v3 hardware (horizontal serial number). Built on JieLi (JL) Bluetooth OTA SDK. The protocol is FULLY RECOVERED: the vendor published its complete implementation as the open-source Flutter plugin led_bt_jl_ota on pub.dev (0.0.1 2024-08-17 → 0.0.34 2025-05-06), and the independent Rust RE akkaisinabin/iledcolor-rs agrees byte-for-byte.\nLED commands do NOT ride the OTA pipe. They use a dedicated proprietary service 0000a950: A951 command and A952 bulk data (both write-without-response on the tested unit), A953 notify. AE00/AE01/AE02 is the JieLi OTA firmware-upgrade stack only — confirmed against JieLi's official jl_bt_ota SDK (BluetoothConstant carries the same three UUIDs).\nCommand packet format (write to A951), cross-validated between the vendor plugin and iledcolor-rs:\n  [0x54] [handle:u8] [length:u16 BE (= payload + 2)] [payload…]\n  [checksum:u16 BE = simple sum of all preceding bytes]\nKnown handles: 0x00 Continue, 0x01 EndStream, 0x03 program item (playlist entry), 0x06 StartStream (single GIF/graffiti/program upload), 0x07 playlist control (defined in the vendor example but unused/commented out), 0x08 program-list complete (payload [0x01]), 0x09 Brightness, 0x0A LedEnable, 0x0D Connect, 0x0E SetPass, 0x0F TestPass; \"simple data\" frames also use dataType 0x00 with cmdCode 0x02 (speed) / 0x04 (effect). Bulk program data goes to A952 framed with header [0x54, 0x00] and a CRC32C over the payload (the app's send-parameter builder). Session flow: Connect (0x0D) → TestPass (0x0F) → commands/uploads.\nCommand payloads (vendor plugin send builders + iledcolor-rs docs/ouppy.md, the latter hardware-sniffed): Connect 0x0D payload [0x00], replies 0x0000 — exact semantics unclear (iledcolor-rs: \"we send 0x00, receive 0x0000, always\"); the vendor example reuses it as a ping/latency probe and treats its reply as a \"query built-in program count\" response. TestPass 0x0F payload = 6-byte password; response 0x01 correct / 0x02 incorrect / 0x03 no password set. SetPass 0x0E payload = [op, oldPass:6, newPass:6] with op 0x00 set / 0x01 change / 0x02 unset (oldPass zeroed when none); response 0x01 success / 0x02 failure. Brightness 0x09 payload = [level, 0x00×8]; hardware sniffing gives 0x00/0x01 brightest … 0x0A dimmest, ≥0x0B wraps to brightest (the vendor API comment claims 0–100 — trust the sniffed 0–10 range). LedEnable 0x0A payload = [enable, 0x00×8], 0x00 off, anything else on. Program item 0x03 payload = [program count, program index, program CRC32:4, total length:u32 BE, play count, border, 0x00, 0x00].\nA953 responses echo the 0x54 framing. Status byte values, from the vendor app's transfer callback: 0x00 transfer failed, 0x01 success, 0x02 insufficient storage, 0x03 program already exists — no update needed (matched on the program CRC32, i.e. the panel retains uploaded programs across connections), 0x04 data error (e.g. length over maximum). During a chunked upload the panel answers each chunk with an 11-byte Continue (handle 0x00) response whose status sits at byte 8 (0x01 = send next chunk); EndStream (0x01) carries the final result.\nAdvertisement layout decoded from the app's advertisement model and its BLE parse helper: manufacturer bytes match [01 54 59 00 01] (\"TY\", hat/mini-show) or [01 54 42 44 xx] (\"TBD\", devil-eye / color panels). bytes[1..4] screen-type id, [5..6] height, [7..8] width (u16 BE), [9] color type, version code (u16 BE) at bytes[11..12], customer id (u16 BE) at bytes[13..14], bytes[15..16] funCode bitmask (bit0 time, bit1 partition, bit2 GIF, bit3 media, bit4 rotate/eye, bit5 border, bit6 password, bit7 remote). Exception: \"old protocol\" devices (screen-type id 0x534C0005) shift version/customer id one byte earlier (bytes[10..11] / [12..13]) and are sent differently framed bulk data (chunk header [0x01, dataType, cmdCode], trailer [0x02, 0x03]; from the vendor plugin's legacy send path). Geometry is advertised — no query needed. The brightness command requires a device protocol version of 6 or later.\nArchitecture: the app is Flutter — the BLE logic lives in Dart and in the published plugin, which is why an early Java-only static pass found no UUIDs. The Java layer only carries the BLE manager, OTA handler and send thread (whose unobfuscated originals ship in the plugin).\nSPOTLED compatibility probe: check service 0000ff20-0000-1000-8000-00805f9b34fb (SPOTLED generation; absent on iLEDColor panels — the two generations are incompatible, iledcolor-rs: \"not compatible with the spotled protocol\").\nVendor cloud (live 2026-07, no auth for reads): content library iledcolor.api.iledshow.cn; unauthenticated panel-firmware OTA API app.iledshow.cn:8098/ota/getNewestOta?width&height&currVersion&customerId&colorType — responds 200 but is customerId-gated: it needs the exact (width, height, customerId, colorType) tuple a real device advertises. Telemetry note: the app reports device MAC/name/advertisement bytes to iledcolor.api.iledshow.cn/api/reporting/add on OTA events (privacy-relevant).\nSecurity context: the panel's JieLi AC63-family SoC lineage was implicated in the BrakTooth disclosures (Bluetooth Classic DoS/deadlock, e.g. CVE-2021-34150; see Jieli-Tech/fw-AC63_BT_SDK issue #78). That applies to the chip vendor's classic-BT stack; direct impact on this BLE-only panel is unknown.\nResearch status: protocol recovered from the vendor's own published sources plus an independent reimplementation. An HCI snoop is now a nice-to-have validation, not a blocker.\n",
+    "notes": "This app replaced SPOTLED for DreamPanel v3 hardware (horizontal serial number). Built on JieLi (JL) Bluetooth OTA SDK. The protocol is FULLY RECOVERED: the vendor published its complete implementation as the open-source Flutter plugin led_bt_jl_ota on pub.dev (0.0.1 2024-08-17 → 0.0.34 2025-05-06), and the independent Rust RE akkaisinabin/iledcolor-rs agrees byte-for-byte.\nLED commands do NOT ride the OTA pipe. They use a dedicated proprietary service 0000a950: A951 command and A952 bulk data (both write-without-response on the tested unit), A953 notify. AE00/AE01/AE02 is the JieLi OTA firmware-upgrade stack only — confirmed against JieLi's official jl_bt_ota SDK (BluetoothConstant carries the same three UUIDs).\nCommand packet format (write to A951), cross-validated between the vendor plugin and iledcolor-rs:\n  [0x54] [handle:u8] [length:u16 BE (= payload + 2)] [payload…]\n  [checksum:u16 BE = simple sum of all preceding bytes]\nKnown handles: 0x00 Continue, 0x01 EndStream, 0x03 program item (playlist entry), 0x06 StartStream (single GIF/graffiti/program upload), 0x07 playlist control (defined in the vendor example but unused/commented out), 0x08 program-list complete (payload [0x01]), 0x09 Brightness, 0x0A LedEnable, 0x0D Connect, 0x0E SetPass, 0x0F TestPass; \"simple data\" frames also use dataType 0x00 with cmdCode 0x02 (speed) / 0x04 (effect). Bulk program data goes to A952 framed with header [0x54, 0x00] and a CRC32C over the payload (the app's send-parameter builder). Session flow: Connect (0x0D) → TestPass (0x0F) → commands/uploads.\nCommand payloads (vendor plugin send builders + iledcolor-rs docs/ouppy.md, the latter hardware-sniffed): Connect 0x0D payload [0x00], replies 0x0000 — exact semantics unclear (iledcolor-rs: \"we send 0x00, receive 0x0000, always\"); the vendor example reuses it as a ping/latency probe and treats its reply as a \"query built-in program count\" response. TestPass 0x0F payload = 6-byte password; response 0x01 correct / 0x02 incorrect / 0x03 no password set. SetPass 0x0E payload = [op, oldPass:6, newPass:6] with op 0x00 set / 0x01 change / 0x02 unset (oldPass zeroed when none); response 0x01 success / 0x02 failure. Brightness 0x09 payload = [level, 0x00×8]; hardware sniffing gives 0x00/0x01 brightest … 0x0A dimmest, ≥0x0B wraps to brightest (the vendor API comment claims 0–100 — trust the sniffed 0–10 range). LedEnable 0x0A payload = [enable, 0x00×8], 0x00 off, anything else on. Program item 0x03 payload = [program count, program index, program CRC32:4, total length:u32 BE, play count, border, 0x00, 0x00].\nA953 responses echo the 0x54 framing. Status byte values, from the vendor app's transfer callback: 0x00 transfer failed, 0x01 success, 0x02 insufficient storage, 0x03 program already exists — no update needed (matched on the program CRC32, i.e. the panel retains uploaded programs across connections), 0x04 data error (e.g. length over maximum). During a chunked upload the panel answers each chunk with an 11-byte Continue (handle 0x00) response whose status sits at byte 8; it has its own status values, in protocol_details.live_upload.status_values. EndStream (0x01) carries the final result, and only 0x01 is success there.\nAdvertisement layout decoded from the app's advertisement model and its BLE parse helper: manufacturer bytes match [01 54 59 00 01] (\"TY\", hat/mini-show) or [01 54 42 44 xx] (\"TBD\", devil-eye / color panels). bytes[1..4] screen-type id, [5..6] height, [7..8] width (u16 BE), [9] color type, version code (u16 BE) at bytes[11..12], customer id (u16 BE) at bytes[13..14], bytes[15..16] funCode bitmask (bit0 time, bit1 partition, bit2 GIF, bit3 media, bit4 rotate/eye, bit5 border, bit6 password, bit7 remote). Exception: \"old protocol\" devices (screen-type id 0x534C0005) shift version/customer id one byte earlier (bytes[10..11] / [12..13]) and are sent differently framed bulk data (chunk header [0x01, dataType, cmdCode], trailer [0x02, 0x03]; from the vendor plugin's legacy send path). Geometry is advertised — no query needed. The brightness command requires a device protocol version of 6 or later.\nArchitecture: the app is Flutter — the BLE logic lives in Dart and in the published plugin, which is why an early Java-only static pass found no UUIDs. The Java layer only carries the BLE manager, OTA handler and send thread (whose unobfuscated originals ship in the plugin).\nSPOTLED compatibility probe: check service 0000ff20-0000-1000-8000-00805f9b34fb (SPOTLED generation; absent on iLEDColor panels — the two generations are incompatible, iledcolor-rs: \"not compatible with the spotled protocol\").\nVendor cloud (live 2026-07, no auth for reads): content library iledcolor.api.iledshow.cn; unauthenticated panel-firmware OTA API app.iledshow.cn:8098/ota/getNewestOta?width&height&currVersion&customerId&colorType — responds 200 but is customerId-gated: it needs the exact (width, height, customerId, colorType) tuple a real device advertises. Telemetry note: the app reports device MAC/name/advertisement bytes to iledcolor.api.iledshow.cn/api/reporting/add on OTA events (privacy-relevant).\nSecurity context: the panel's JieLi AC63-family SoC lineage was implicated in the BrakTooth disclosures (Bluetooth Classic DoS/deadlock, e.g. CVE-2021-34150; see Jieli-Tech/fw-AC63_BT_SDK issue #78). That applies to the chip vendor's classic-BT stack; direct impact on this BLE-only panel is unknown.\nResearch status: protocol recovered from the vendor's own published sources plus an independent reimplementation. An HCI snoop is now a nice-to-have validation, not a blocker.\n",
     "pairing": {
       "bonding": "none",
       "confidence": "medium",
@@ -227,6 +227,13 @@
   "protocol_details": {
     "live_upload": {
       "geometry": "The tested manufacturer value decoded to width 32 and height 64 using big-endian fields. Its feature bits advertised GIF and password support; TestPass subsequently reported that no password was configured.\n",
+      "item_layouts": {
+        "colour_notes": "The app blends alpha and applies gamma correction before it writes the RGB bytes. The panel takes plain RGB.",
+        "native": "22-byte item header, then the frames, then one duration per frame.",
+        "static": "20-byte metadata of ten u16 BE values, then the RGB pixels. No duration tail.",
+        "text": "The app draws text itself and sends the pixels as item type 0 in the same programme wrapper, with no duration tail.",
+        "verification": "reported"
+      },
       "legacy_acknowledged_gif_example": {
         "caveat": "The GIF-container upload was acknowledged but restored the old program, so it is transport evidence only and not proof of active animation.",
         "chunk_payload_bytes": 492,
@@ -259,10 +266,28 @@
         "duration_notes": "The vendor serializer writes each frame's speed as u16 big-endian. Example value 1 means one frame per second, not one millisecond; wall-clock playback was not measured.",
         "duration_unit": "frames_per_second",
         "end_packet_bytes": 7,
+        "first_chunk_header_hex": "540001f40000000001ec",
         "frame_data": "Three 6144-byte raw RGB frame buffers in sequence, followed by one two-byte big-endian frame-rate value per frame; not a GIF file container",
+        "frame_rgb": [
+          [
+            255,
+            0,
+            0
+          ],
+          [
+            0,
+            255,
+            0
+          ],
+          [
+            0,
+            0,
+            255
+          ]
+        ],
         "frames": 3,
         "item_bytes": 18460,
-        "item_data_crc32c": "b8a8bd77",
+        "item_data_crc32c": "35e25af4",
         "item_header_bytes": 22,
         "item_header_hex": "00000000002000400000000200030001010064000000",
         "item_header_layout": [
@@ -282,29 +307,42 @@
         ],
         "item_layout": "22-byte item header || three 6144-byte RGB buffers || six-byte duration tail",
         "item_type": 2,
-        "length_note": "Lengths are computed from the vendor serializer. Earlier aggregate notes did not account for the full 24-byte wrapper and are not used as test vectors.",
+        "last_chunk_payload_bytes": 280,
         "logical_transfer_bytes": 18508,
         "logical_transfer_layout": "17-byte StartStream packet || 18484-byte stream body || seven-byte EndStream packet",
+        "notes": "Three solid frames (red, green, blue) made up for this spec and encoded the way the vendor plugin does it. This exact stream has not been sent to a panel.\n",
         "partition_address_table_hex": "00000000000000000000000000000000",
         "pixel_format": "RGB row-major, 3 bytes per pixel",
         "programme_header_hex": "01000000",
-        "result": "Completed EndStream with success status 1 and the new labeled sequence remained active; a static RGB fallback visibly replaced the old text.",
         "start_packet_bytes": 17,
         "start_request": {
-          "checksum_u16_be": 911,
+          "checksum_u16_be": 840,
           "length_u16_be": 13,
-          "notes": "The announced length is the logical transfer bytes above, not only the item or the stream body. Payload is 11 bytes; the complete StartStream packet is 17 bytes including the u16 packet length and checksum.",
-          "packet_hex": "5406000db8a8bd770000484c000000038f",
-          "payload_hex": "b8a8bd770000484c000000",
-          "payload_layout": "item CRC32C (four bytes) || logical transfer length (u32 BE) || three reserved zero bytes"
+          "notes": "The announced length is the stream body only (stream_body_bytes). It leaves out the StartStream and EndStream packets and the per-chunk framing.",
+          "packet_hex": "5406000d35e25af4000048340000000348",
+          "payload_hex": "35e25af400004834000000",
+          "payload_layout": "item CRC32C (four bytes) || stream body length (u32 BE) || three reserved zero bytes"
         },
         "stream_body_bytes": 18484,
         "stream_body_layout": "four-byte item CRC || four-byte programme header || 16-byte partition address table || 18460-byte item",
+        "stream_body_sha256": "7f34a7c2bc563a955c4e2b394f802ce851f0eb02ab9f2bf77110d982fd0fe9e4",
         "stream_length_endian": "big",
         "transport_bytes_with_chunk_headers": 18964,
-        "transport_layout": "17-byte StartStream packet || 38 A952 chunks (492-byte maximum payload and 12-byte per-chunk overhead) || seven-byte EndStream packet"
+        "transport_layout": "17-byte StartStream packet || 38 A952 chunks (492-byte maximum payload and 12-byte per-chunk overhead) || seven-byte EndStream packet",
+        "verification": "reported"
       },
-      "parser_notes": "StartStream's seven-byte reply carries status 1, not a chunk count. Continue responses are 11 bytes with status/success at response byte 8; EndStream status is at response byte 4. The examples are evidence for the tested 32x64 panel, not universal geometry or resource-size limits.\n",
+      "native_animation_live_result": {
+        "chunks": 38,
+        "frames": 3,
+        "item_bytes": 18480,
+        "item_data_crc32c": "b8a8bd77",
+        "notes": "The upload this project ran on 2026-11-08. Its stream was not kept, and its item is 20 bytes longer than the layout below gives for the same three frames. Where those bytes sat is unknown, so use the worked example for encoding and these figures only as a record of the run.\n",
+        "result": "Completed EndStream with success status 1 and the new labeled sequence remained active; a static RGB fallback visibly replaced the old text.",
+        "start_request_hex": "5406000db8a8bd7700004848000000038b",
+        "stream_body_bytes": 18504,
+        "verification": "confirmed"
+      },
+      "parser_notes": "StartStream's seven-byte reply carries status 1, not a chunk count. Continue responses are 11 bytes with status/success at response byte 8; EndStream status is at response byte 4. The examples are evidence for the tested 32x64 panel, not universal geometry or resource-size limits. A Continue reply declares length 5, which counts the u32 sequence and the status byte but not the checksum. That breaks the payload + 2 rule every other packet follows, and all 55 Continue replies kept from the live uploads do it, so a strict length check must allow for it.\n",
       "responses": {
         "connect": "54 0d 00 04 00 00 00 65",
         "continue_first_chunk": "54 00 00 05 00 00 00 00 01 00 5a",
@@ -332,12 +370,34 @@
         "stream_bytes": 6188,
         "stream_prefix": "CRC32C big-endian, 01, nineteen zero bytes"
       },
+      "status_values": {
+        "continue": {
+          "0": "failed",
+          "1": "send next chunk",
+          "2": "device error",
+          "3": "data error"
+        },
+        "end_stream": {
+          "1": "success",
+          "other": "failed"
+        },
+        "notes": "Only status 1 was seen live. The rest are from the vendor plugin.",
+        "start_stream": {
+          "0": "failed",
+          "1": "success",
+          "2": "not enough storage",
+          "3": "already present",
+          "4": "data error"
+        },
+        "verification": "reported"
+      },
       "verification": "confirmed"
     }
   },
   "remaining_unknowns": [
     "Maximum resource size, official-app MTU behavior, and the complete StartStream metadata field semantics beyond the documented vendor builders.",
     "Brightness, LedEnable, playlist management, password setting/changing and behavior on a password-enabled unit were not exercised.",
+    "The live three-frame upload carried 20 more item bytes than the documented layout gives. The stream was not kept, so their meaning is unknown.",
     "Factory reset, power-cycle persistence, other panel geometries and old-protocol bulk framing remain unverified.",
     "OTA was enumerated but not used; image format, signature checks, update-mode identity and interrupted-update recovery remain unknown."
   ],
@@ -401,19 +461,6 @@
               ],
               "verification": "reported"
             },
-            "end_stream": {
-              "description": "Finish a program upload. The live response was 54 01 00 03 01 00 59; payload status 1 means success.",
-              "value": [
-                84,
-                1,
-                0,
-                3,
-                1,
-                0,
-                89
-              ],
-              "verification": "confirmed"
-            },
             "test_pass_default": {
               "description": "Test the factory-default six-byte all-zero password. Response status 1 = accepted, 2 = wrong password, 3 = no password configured. Status 2 requires the owner's password; do not continue with the default-password flow.",
               "value": [
@@ -441,8 +488,23 @@
           "uuid": "0000a951-0000-1000-8000-00805f9b34fb"
         },
         {
+          "commands": {
+            "end_stream": {
+              "description": "Finish a program upload, after the last chunk. The live response was 54 01 00 03 01 00 59; payload status 1 means success and anything else failure. The frame and reply are from a live upload, whose notes do not say which characteristic carried it; A952 is from the vendor plugin.",
+              "value": [
+                84,
+                1,
+                0,
+                3,
+                1,
+                0,
+                89
+              ],
+              "verification": "confirmed"
+            }
+          },
           "name": "Data",
-          "notes": "Bulk image/GIF program upload. Each chunk is a full 0x54-framed packet with handle 0x00: [0x54, 0x00][len:u16 BE][sequence:u32 BE] [chunk length:u16 BE][chunk…][sum:u16 BE], sized to fit MTU−13. Static and animated uploads completed with 492-byte data chunks at MTU 517. Each 11-byte Continue response carries status/success at response byte 8. CRC32C (Castagnoli) covers the program payload and is announced in the StartStream/program-item command on A951.\n",
+          "notes": "Bulk image/GIF program upload. Each chunk is a full 0x54-framed packet with handle 0x00: [0x54, 0x00][len:u16 BE][sequence:u32 BE] [chunk length:u16 BE][chunk…][sum:u16 BE], sized to fit MTU−13. Static and animated uploads completed with 492-byte data chunks at MTU 517. Each 11-byte Continue response carries status/success at response byte 8. CRC32C (Castagnoli) covers the program payload and is announced in the StartStream/program-item command on A951. EndStream goes here too, after the last chunk: the vendor plugin queues it with the chunks, and iledcolor-rs also writes it to A952.\n",
           "properties": [
             "write_without_response"
           ],
@@ -450,7 +512,7 @@
         },
         {
           "name": "Notify",
-          "notes": "Command responses and transfer progress in the same 0x54 framing. StartStream response payload status 1 means success; Continue status is at response byte 8; EndStream status is at response byte 4. General status values: 0x00 failed, 0x01 success, 0x02 insufficient storage, 0x03 already present, 0x04 data error. TestPass replies 0x01 correct / 0x02 incorrect / 0x03 no password set.\n",
+          "notes": "Command responses and transfer progress in the same 0x54 framing. StartStream response payload status 1 means success; Continue status is at response byte 8; EndStream status is at response byte 4. General status values: 0x00 failed, 0x01 success, 0x02 insufficient storage, 0x03 already present, 0x04 data error. Continue uses other values, and only 0x01 is success for EndStream. TestPass replies 0x01 correct / 0x02 incorrect / 0x03 no password set.\n",
           "properties": [
             "notify"
           ],

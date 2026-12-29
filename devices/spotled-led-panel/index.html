@@ -1136,6 +1136,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#text-laid-out-by-the-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      Text laid out by the panel
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3790,6 +3799,27 @@
   
   <span class="md-ellipsis">
     iPixel Color LED Panels
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../xyao-led-matrix/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    XYAO LED Matrix
   </span>
   
 
@@ -11901,6 +11931,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#text-laid-out-by-the-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      Text laid out by the panel
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -12064,9 +12103,11 @@ PauseSending type 254 is separate and was not captured.</p>
 <p>Newer DisplayInfo responses may append a length-gated light-state byte. The
 tested geometry was 96×16, colour type 255, advertised frame count 20,
 brightness 100 and receive capacity 7280 bytes; none is a universal constant.</p>
-<p>Colour types recovered statically are 16 = 1-bit mono, 128 = RGB332,
+<p>Colour types recovered statically are 16 = 1-bit mono, 128 = RGB323,
 238 = RGB565 and 255 = RGB888. Type 49 selects the older RGB888 lattice record
-6. Only RGB888/type-96 is capture-confirmed.</p>
+6. Only RGB888/type-96 is capture-confirmed. RGB323 is one byte per pixel,
+<code>RRRGGBBB</code>: two green bits, not the more common RGB332. Pure red is <code>e0</code>, green
+<code>18</code>, blue <code>07</code>. The byte order for RGB565 is not known.</p>
 <h2 id="ble-services">BLE services<a class="headerlink" href="#ble-services" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -12100,19 +12141,21 @@ brightness 100 and receive capacity 7280 bytes; none is a universal constant.</p
 <tr>
 <td><code>0000ff11-0000-1000-8000-00805f9b34fb</code></td>
 <td>OTA instructions</td>
-<td>Write/notify; reported</td>
+<td>Write without response, notify; not exercised</td>
 </tr>
 <tr>
 <td><code>0000ff12-0000-1000-8000-00805f9b34fb</code></td>
 <td>OTA data</td>
-<td>Write/notify; reported</td>
+<td>Write without response, no notify; not exercised</td>
 </tr>
 </tbody>
 </table>
 <p>Legacy FF21 frames are <code>[u8 length][u8 command_id][u16_be serial]
 [u16_be command_type][u32_be command_length]</code>. Fixed queries use only the first
 four bytes. The command channel has no checksum; do not add another framing
-layer. Vendor serial counters wrap at 255 despite wider wire fields.</p>
+layer. The app counts serials in a signed byte, so after 127 a trace shows <code>ff80</code>
+in commands and <code>ffffff80</code> in data headers. Compare the bytes you sent with the
+bytes you get back.</p>
 <h2 id="data-records-and-checksum">Data records and checksum<a class="headerlink" href="#data-records-and-checksum" title="Permanent link">&para;</a></h2>
 <p>FF22 legacy payloads have a 15-byte header: big-endian header length 15,
 command <code>0x8004</code>, serial, content length and checksum. Records follow as
@@ -12172,6 +12215,21 @@ the separate 15-byte data header brings the payload to 13902 bytes. The spec's
 SHA-256 <code>b5ea06e26a8327c98d799fd9c5df1d7587ec828b006010e9010fd61e0f53d5d6</code>.
 <code>tests/test_spotled_led_panel.py</code> builds and parses that complete payload,
 including every checksum and the 7280-byte receive-window split.</p>
+<h3 id="text-laid-out-by-the-panel">Text laid out by the panel<a class="headerlink" href="#text-laid-out-by-the-panel" title="Permanent link">&para;</a></h3>
+<p>The panel can hold glyphs and lay out a string itself. The official-app capture
+confirms the records and their acknowledgements; nobody recorded how the text
+looked on screen. Send two payloads, glyphs first:</p>
+<ol>
+<li><strong>Glyphs</strong>: type 5 with a u16 BE glyph count, then one type-13 record per
+   glyph: font u8 (1), u16 BE width, u16 BE height, UTF-16 code unit, u8 bitmap
+   size, bitmap. Bitmaps are one bit per pixel, top row first, most significant
+   bit on the left. A 16×16 glyph is 32 bytes in a 47-byte record.</li>
+<li><strong>String</strong>: type 4 with a u16 BE character count and u8 typeface (1), then for
+   each character a type-2 colour and a type-3 code unit, then Time and
+   SpecialEffects as above.</li>
+</ol>
+<p>The spec's <code>text_upload.synthetic_vector</code> has a full worked example. For anything
+beyond plain text, draw it in the client and send type-96 frames.</p>
 <h2 id="upload-flow-control">Upload flow control<a class="headerlink" href="#upload-flow-control" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Send SendingDataStart and require type 2 with status zero and matching
@@ -12200,7 +12258,7 @@ including RGB channel order. Each RGB888 frame record is 4620 bytes.</p>
 questions. Earlier custom-client three/eight-frame attempts failed, so their
 serialization difference still needs investigation; the advertised 20-frame
 field is not a proven arbitrary transfer limit. Other geometries,
-monochrome/RGB332/RGB565, settings writes and factory reset remain open.</p>
+monochrome/RGB323/RGB565, settings writes and factory reset remain open.</p>
 <h2 id="ota-and-pixely-glow-boundaries">OTA and PIXELY GLOW boundaries<a class="headerlink" href="#ota-and-pixely-glow-boundaries" title="Permanent link">&para;</a></h2>
 <p>Static app analysis identifies FF10/FF11/FF12 and this OTA sequence:</p>
 <ol>
@@ -12210,8 +12268,9 @@ monochrome/RGB332/RGB565, settings writes and factory reset remain open.</p>
 <li>Command 82 streams image blocks on FF12 with per-window ACKs.</li>
 <li>Command 83 asks whether the update completed.</li>
 </ol>
-<p>OTA command IDs are little-endian 16-bit values. Metadata comes from the vendor
-API, but no OTA session, image-signature policy, exact-model compatibility or
+<p>OTA command IDs are little-endian 16-bit values. The vendor API still answers with
+metadata, but all 19 image links tried were dead, so no firmware image is available.
+No OTA session, image-signature policy, exact-model compatibility or
 interrupted recovery was captured. <strong>Do not replay an image from this documentary
 sequence alone.</strong></p>
 <p>PIXELY GLOW retains the legacy path on the captured panel and includes separate
