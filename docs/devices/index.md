@@ -165,6 +165,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Brava Oven](brava-oven.md) | WiFi (app control is cloud-only) | Research | Cloud account — vendor defunct, cloud zombie (low) | Brava / Middleby |
 | [Green Mountain Grills Wi-Fi Pellet Grills](green-mountain-grills.md) | WiFi (UDP 8080) | Spec Available (untested) | Vendor app Wi-Fi mode, Server Mode off (low) | Green Mountain Grills |
 | [iPixel Color LED Panels](ipixel-color-led-panel.md) | BLE | Spec Available | None needed | TIRO / Heaton (JTPD-03-011, HCZ-001/002 SKUs) |
+| [XYAO LED Matrix](xyao-led-matrix.md) | BLE | Research (untested; handshake unsolved) | None needed; recorded handshake (medium) | Unknown (XYAO LED app) |
 | [Triones / HappyLighting LED Strips](qh-happylighting-led-strips.md) | BLE | Spec Available | None needed | Qianghe (QHM) |
 | [Tuya Bluetooth Soil Tester](tuya-bt-soil-tester.md) | BLE (encrypted GATT) | Spec Available | Tuya pairing + local key (medium) | Tuya OEM (HaiHao SGS01) |
 | [Adaprox Fingerbot / Fingerbot Plus](adaprox-fingerbot.md) | BLE (Tuya v3 encrypted GATT) | Identify-only (untested) | Vendor binding + local key; attended actuation only (medium) | Adaprox |
