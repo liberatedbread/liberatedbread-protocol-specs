@@ -279,6 +279,12 @@ def test_divoom_post_json_examples_and_token_scope():
     assert "hardware versions 90 and 92" in " ".join(endpoints["post_api"]["description"].split())
     assert "hardware version 96" in endpoints["divoom_api"]["description"]
 
+    routes = spec["protocol_details"]["documented_lan_routes"]["routes"]
+    by_version = {v: (r["port"], r["path"]) for r in routes for v in r["hardware_versions"]}
+    assert by_version == {90: (80, "/post"), 92: (80, "/post"), 96: (9000, "/divoom_api")}
+    for route in routes:
+        assert endpoints[route["endpoint"]]["path"] == route["path"]
+
 
 def test_kasa_rejoin_and_hisense_product_specific_discovery():
     rejoin = SPECS["tplink-kasa-smart-plug"]["device"]["setup"]["rejoin"]
