@@ -474,6 +474,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   24.10 and 25.12 and RouterOS 7.25 in virtual machines, not on real hardware.
   Guide: `docs/router-setup.md`.
 
+- **`router_setup.py irobot`: ask your iRobot account which robots you have.** It
+  signs in once and saves each robot's name, model, BLID and local password. `scan`
+  and `setup` then call your robots by name, and don't suggest blocking one that
+  can't do without iRobot's cloud. A robot that is awake says its model itself, so
+  that part works without the account too. `scripts/_token_flow.py` makes the calls
+  from the spec's `token_flow`. Tried on made-up replies, not yet with a real
+  account.
+
 - **`scripts/install.sh`** puts the Python packages the scripts use into `.venv`,
   so that nothing else on the computer changes.
 
@@ -658,6 +666,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   address directly as well as by broadcast, and that iRobot's app reaches a
   docked robot through the cloud. A 2025 model can answer the discovery and still
   have no local control.
+
+- **Which Roombas need iRobot's cloud.** Both Roomba specs now list their models by
+  the start of iRobot's model number. No robot of the 2025 line has local control to
+  rely on, not just the 105, 205 and 405. The Combo Essential does, and moved to the
+  local spec. Two robots are sold as Roomba 675, one of each kind.
+
+- **iRobot sign-in errors.** A locked account is no longer called a wrong password,
+  and the API host is the one iRobot's directory gives now (`unauth3`).
+
+- **`literal:` in a `token_flow` JSON body** is sent as the value it reads as, so
+  `literal:0` is a number. The schema and the guide say so now.
 
 - **The tests moved from `scripts/` to `tests/`**, with their fixtures. `pytest`
   finds them as before. Entries from before the move give the old path.
