@@ -57,6 +57,17 @@ def test_picture_example():
     assert [c.hex() for c in chunks(3, content)] == [example["frame_hex"]]
 
 
+def test_text_example():
+    example = UPLOAD["text_example"]
+    slots = UPLOAD["text"]["character_slots"]
+    count = example["characters"]
+    used, unused = bytes.fromhex(slots["used_hex"]), bytes.fromhex(slots["unused_hex"])
+    planes = picture([[RED, WHITE if y == 0 else BLACK] for y in range(8)])[24:]
+    content = bytes(24) + bytes([count]) + used * count + unused * (slots["length"] - count) + planes
+    assert content.hex() == example["content_hex"]
+    assert [c.hex() for c in chunks(2, content)] == [example["frame_hex"]]
+
+
 def test_animation_example():
     example = UPLOAD["animation_example"]
     content = animation([[[RED]] * 8, [[BLUE]] * 8], example["frame_ms"])

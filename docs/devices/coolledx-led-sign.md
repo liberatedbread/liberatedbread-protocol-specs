@@ -114,7 +114,7 @@ The client draws everything itself. All numbers are big-endian.
 |---------|--------|
 | Picture (`0x03`) | 24 zero bytes, plane bytes (u16), red plane, green plane, blue plane |
 | Animation (`0x04`) | 24 zero bytes, frame count (u8), milliseconds per frame (u16), then the red planes of every frame, the green ones, the blue ones |
-| Text (`0x02`) | 24 zero bytes, character count (u8), 80 bytes (`0x30` per character, then zeros), plane bytes (u16), red, green and blue planes |
+| Text (`0x02`) | 24 zero bytes, character count (u8), 80 bytes (one byte `0x30` per character, whatever the character is, then zeros), plane bytes (u16), red, green and blue planes |
 
 A plane has one bit per pixel: columns left to right, each column top to bottom, top pixel in
 the high bit. The height must be a multiple of 8. That gives eight colours.
