@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   status bits for `cat-printer` and `fichero-d11-printer`; print commands for `brother-ql-1110nwb`; the
   image layout for `even-g1-glasses`; and how to tell a v6 bridge for `limitlessled-milight-bridge`.
 
+- **eufyMake E1 hotspot**: the network name, password rule, purple ready light and 5 GHz option, from the
+  vendor's offline-use guide. How a client talks to the printer over it is still unknown.
+
 - **Five products whose app was withdrawn**, read out of the old Android apps. None was tried on
   hardware. The formats have worked examples in `tests/test_app_review_specs.py`.
   - **PulsePet GoBone dog toy** (`pulsepet-gobone`): driving, automatic play and versions.

@@ -248,6 +248,15 @@ def test_offline_ap_and_quality_claims_stay_bounded():
     assert ap["captured_ap_open_values"] == [0]
     assert ap["verification"] == "reported"
 
+    hotspot = ap["hotspot"]
+    assert hotspot["ssid_prefix"] == "eufymake"
+    assert hotspot["open_network"] is False
+    assert "last 8 digits" in hotspot["passphrase_source"]
+    # It is a printing network. Where consumers look for setup networks it
+    # would be offered as a way to give the printer Wi-Fi, which is not known.
+    assert "ssid_prefix" not in SPEC["device"]["identification"]
+    assert not any("softap" in m for m in SPEC["device"]["setup"]["methods"])
+
     quality = DETAILS["app_print_settings"]
     assert quality["official_max_resolution_dpi"] == 1440
     assert quality["editor_img_quality_values"] == [100, 200, 300]
