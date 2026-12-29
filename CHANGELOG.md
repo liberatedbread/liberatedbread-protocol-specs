@@ -631,7 +631,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   login reply itself, and the path the spec gave for it does not exist. The emailed-code step answers
   code 0, so a client following the spec took it for a finished sign-in. Wrong and expired codes are
   now told apart. `token_flow` gains `inputs[].image`, optional headers and `second_factor_invalid`.
-  The printer's own command timeouts are listed too.
+  LAN search now checks the ID, because cameras answer the same probe. Passwords over 20 characters
+  are refused. The printer's own command timeouts are listed too.
 
 - **eufyMake E1 / AnkerMake sign-in and discovery** (`eufymake-e1`). Sign-in needs two headers the
   spec did not list, `App_name` and `Model_type`. Without them every sign-in fails with code 10000,

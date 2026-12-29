@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import re
 import struct
 from pathlib import Path
 
@@ -293,6 +294,12 @@ def test_lan_search_probe_and_reply_example():
     text = lan["composed_fields"]["p2p_did"].format(**values)
     assert text == lan["synthetic_example"]["p2p_did"]
     assert text.split("-")[0] in lan["known_prefixes"]
+
+    # Other PPPP devices answer too; only this maker's ids pass.
+    (rule,) = search["response_match"]
+    assert (rule["source"], rule["match"]) == (sources[0], "regex")
+    assert re.search(rule["value"], text)
+    assert not re.search(rule["value"], "ABCD-123456-EFGHI")
 
 
 def test_login_lists_the_headers_the_server_requires():

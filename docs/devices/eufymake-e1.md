@@ -59,6 +59,10 @@ For example, `f141001455535052414b4d000001e2404142434445000000` is
 `USPRAKM-123456-ABCDE` (invented number and suffix). Match that ID to `p2p_did`
 in the account's printer list to get the name and keys.
 
+Other PPPP devices, such as cameras, answer the same probe. Keep only IDs that
+match `^[A-Z]{2}PRAKM-`. The maker's plastic printers pass too: the ID does not
+say which model it is.
+
 This works on the same subnet only. Whether the printer answers a probe sent
 from a different port was not checked.
 
@@ -108,7 +112,7 @@ not run with a real account.)*
 
 | Code | Meaning |
 |------|---------|
-| `26006`, `26108`, `26156` | Wrong email or password |
+| `26006`, `26108`, `26156` | Wrong email or password, or a password over 20 characters ("Password length error") |
 | `26050`, `26123` | Wrong emailed code |
 | `26051` | The emailed code has expired |
 | `100023` | Too many attempts |
