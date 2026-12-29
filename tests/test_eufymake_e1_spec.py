@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import re
 import struct
 from pathlib import Path
 
@@ -294,12 +295,18 @@ def test_lan_search_probe_and_reply_example():
     assert text == lan["synthetic_example"]["p2p_did"]
     assert text.split("-")[0] in lan["known_prefixes"]
 
+    # Other PPPP devices answer too; only this maker's ids pass.
+    (rule,) = search["response_match"]
+    assert (rule["source"], rule["match"]) == (sources[0], "regex")
+    assert re.search(rule["value"], text)
+    assert not re.search(rule["value"], "ABCD-123456-EFGHI")
+
 
 def test_login_lists_the_headers_the_server_requires():
     """Without both, the live server answers 10000 and never checks the account."""
     flows = [m["token_flow"] for m in SPEC["device"]["setup"]["methods"] if "token_flow" in m]
     login = next(r for r in flows[0]["requests"] if r["id"] == "login")
-    headers = {h["name"]: h["source"] for h in login["headers"]}
+    headers = {h["name"]: h["source"] for h in login["headers"] if not h.get("optional")}
     assert headers == {"App_name": "literal:anker_make", "Model_type": "literal:PC"}
     required = DETAILS["account_login"]["required_headers"]
     assert all(source == f"literal:{required[name]}" for name, source in headers.items())
