@@ -26,23 +26,22 @@
         }
       },
       {
-        "basis": "Public Gigya login flow.",
+        "basis": "Public Gigya login flow. On 2026-12-27 discovery gave this host for all six countries we asked for.",
         "contacted_by": "app",
         "host": "accounts.us1.gigya.com",
-        "region": "US",
         "roles": [
           "account"
         ],
         "verification": "reported",
         "when_blocked": {
-          "effect": "Gigya account login fails. Other regions use their discovered data-center host.",
+          "effect": "Gigya account login fails.",
           "impact": "breaks"
         }
       },
       {
-        "basis": "Public /v2/login flow; the deployment response supplies the concrete host.",
+        "basis": "Public /v2/login flow. The deployment response supplies the host: this one for the current deployment on 2026-12-27, unauth1 and unauth2 for older ones.",
         "contacted_by": "app",
-        "host": "unauth2.prod.iot.irobotapi.com",
+        "host": "unauth3.prod.iot.irobotapi.com",
         "roles": [
           "api",
           "provisioning"
@@ -347,12 +346,28 @@
     "aliases": [
       "Roomba 104 Combo",
       "Roomba 105",
+      "Roomba 115",
+      "Roomba 125",
       "Roomba 205",
+      "Roomba Mini",
+      "Roomba 405",
       "Roomba Combo 405",
+      "Roomba 415",
+      "Roomba 504",
+      "Roomba 505",
+      "Roomba 515",
+      "Roomba 575",
+      "Roomba 615 Combo",
+      "Roomba 675 Combo",
+      "Roomba 705",
       "Roomba Max 705 Vac",
       "W155040",
-      "V4 protocol",
-      "Roomba Combo Essential"
+      "Roomba 715",
+      "Roomba 725",
+      "Roomba 775",
+      "Roomba 875",
+      "Roomba 925",
+      "V4 protocol"
     ],
     "category": "robot",
     "discovery": {
@@ -398,12 +413,12 @@
     },
     "identification": {
       "default_port": 443,
-      "notes": "Identify the V4 family through the account's deployment and model metadata, not an open port on the robot. No safe local broadcast matcher is established. A 104 Combo, docked and awake, answered the UDP 5678 probe in irobot-roomba.yaml with `ver` \"4\", while none of its TCP ports was open; a 105 did not answer at all. So a reply does not prove local control, and `ver` \"4\" does not rule it out: a j7+ with a working local broker sends it too.\n"
+      "notes": "Identify the V4 family by the model number (`variants`), not by an open port on the robot. The number is the `sku` in the account's reply, and in the robot's own reply to the UDP 5678 probe of irobot-roomba.yaml. An answer by itself proves nothing: a 104 Combo, docked and awake, sent one with `ver` \"4\" while none of its TCP ports was open, and a j7+ with a working local broker sends `ver` \"4\" too. A 105 did not answer at all.\n"
     },
     "integration": "identify_only",
     "manufacturer": "iRobot (Picea Robotics since 2026-01)",
     "manufacturer_status": "active",
-    "name": "iRobot Roomba V4 family (cloud and model-specific local protocols)",
+    "name": "iRobot Roomba V4 family (2025 line, cloud and model-specific local protocols)",
     "notes": "V4 cloud authorization is distinct from the legacy local protocol and from the newer model's local-MQTT transport. Reports for 104/105/205/Combo 405 found no local listener on 8883, but that result does not generalize to all 2025 models. W155040 has public hardware-tested local-MQTT evidence and an offline-verified 8.6.2 image containing a local command path. UDP discovery alone proves neither presence nor absence of local control.\nCloud MQTT has two reported transports: WebSocket/TLS on 443 at /mqtt in the app and public clients, and direct MQTT/TLS on 443 with ALPN x-amzn-mqtt-ca in roomba-v4. WebSocket custom authorization uses exactly three headers. Do not combine the direct-TLS ALPN rule with WebSocket framing.\nThe backend supplies iot_token, iot_signature and iot_authorizer_name. The inspected native login-response code only copies them; it does not sign anything locally. Public evidence reports a 256-byte RSA-2048-sized signature, but its exact padding and rotation logic are unresolved. Do not treat the separate RS256/PS256 JWT facility as proof of that algorithm.\nResponse shapes vary: held app 7.18.0 exposes top-level IoT fields, while newer implementations request connection_tokens with multiple_authorizer_token_support:true. Support both and never invent a fourth authorization header such as User-Agent.\n",
     "openness": {
       "license": "MIT",
@@ -418,7 +433,7 @@
           "url": "https://github.com/lvigilantecorreo-commits/roomba-v4"
         },
         {
-          "covers": "Token claims, 256-byte server signature, MQTT topics, maps and signed aPKG OTA research.",
+          "covers": "Token claims, 256-byte server signature, MQTT topics, maps, signed aPKG OTA research and local control of a 705 Vac.",
           "title": "irobot-explore",
           "url": "https://github.com/samm-git/irobot-explore"
         }
@@ -664,12 +679,18 @@
                 "name": "Gigya account login",
                 "outcomes": [
                   {
+                    "equals": 403042,
+                    "meaning": "bad_credentials",
+                    "remedy": "Wrong email or password. A locked account can get this code too, so show errorDetails.",
+                    "reply_path": "errorCode"
+                  },
+                  {
                     "in": [
                       403041,
-                      403042
+                      403120
                     ],
-                    "meaning": "bad_credentials",
-                    "remedy": "Wrong email or password.",
+                    "meaning": "account_locked",
+                    "remedy": "Disabled, or locked for a while after too many tries. Show errorDetails and wait.",
                     "reply_path": "errorCode"
                   }
                 ],
@@ -720,7 +741,7 @@
                 "outcomes": [
                   {
                     "http_status": 401,
-                    "meaning": "bad_credentials",
+                    "meaning": "reauthenticate",
                     "remedy": "The Gigya assertion was rejected; run Gigya login again."
                   },
                   {
@@ -772,22 +793,148 @@
     "type": "robot vacuum",
     "variants": [
       {
-        "characteristics": [
-          "No local BLID/password MQTT listener was found on TCP 8883 in the cited model-specific reports.",
-          "Cloud /v2/login issues short-lived IoT token/signature/authorizer and temporary Cognito credentials.",
-          "Commands use {irbtTopics}/things/{blid}/cmd; state remains on AWS shadow topics."
-        ],
-        "model": "104 Combo, 105, 205, Combo 405 (V4 protocol)",
-        "name": "Cloud-only reported generation"
+        "identification": {
+          "model_prefix": "Q3"
+        },
+        "model": "Roomba 105 Vac"
+      },
+      {
+        "identification": {
+          "model_prefix": "Y3"
+        },
+        "model": "Roomba 104/105 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "Q4"
+        },
+        "model": "Roomba 115 Vac"
+      },
+      {
+        "identification": {
+          "model_prefix": "Y4"
+        },
+        "model": "Roomba 115 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "Q5"
+        },
+        "model": "Roomba 125 Vac"
+      },
+      {
+        "identification": {
+          "model_prefix": "U1"
+        },
+        "model": "Roomba 205 Vac"
+      },
+      {
+        "identification": {
+          "model_prefix": "L1"
+        },
+        "model": "Roomba 205 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "F1"
+        },
+        "model": "Roomba Mini"
+      },
+      {
+        "identification": {
+          "model_prefix": "F2"
+        },
+        "model": "Roomba Mini"
+      },
+      {
+        "identification": {
+          "model_prefix": "G1"
+        },
+        "model": "Roomba 405 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "G2"
+        },
+        "model": "Roomba 415 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "K1"
+        },
+        "model": "Roomba 504 Vac"
+      },
+      {
+        "identification": {
+          "model_prefix": "N1"
+        },
+        "model": "Roomba 505 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "N2"
+        },
+        "model": "Roomba 515 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "R2"
+        },
+        "model": "Roomba 575 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "V1"
+        },
+        "model": "Roomba 615/675 Combo"
       },
       {
         "characteristics": [
-          "Cloud custom-authorizer MQTT uses the same command-topic family; local MQTT also exists on the robot's LAN TCP 8883.",
+          "Seen on W155040, host 3.8.126 / SDK 8.6.2: the robot also has a local MQTT broker on TCP 8883.",
           "Local commands use the per-robot BLID/password and cmd topic with initiator localApp; rich state remains in cloud shadows.",
           "The public local client reports a TLS CertificateVerify interoperability defect; standard-library success is not claimed."
         ],
-        "model": "Roomba Max 705 Vac (W155040), host 3.8.126 / SDK 8.6.2",
-        "name": "Cloud plus local-MQTT generation"
+        "identification": {
+          "model_prefix": "W1"
+        },
+        "model": "Roomba 705 Vac",
+        "name": "Cloud plus local MQTT"
+      },
+      {
+        "identification": {
+          "model_prefix": "X1"
+        },
+        "model": "Roomba 705 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "W2"
+        },
+        "model": "Roomba 715 Vac"
+      },
+      {
+        "identification": {
+          "model_prefix": "W3"
+        },
+        "model": "Roomba 725 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "X2"
+        },
+        "model": "Roomba 775 Combo"
+      },
+      {
+        "identification": {
+          "model_prefix": "Z1"
+        },
+        "model": "Roomba 875"
+      },
+      {
+        "identification": {
+          "model_prefix": "Z2"
+        },
+        "model": "Roomba 925"
       }
     ]
   },
@@ -990,7 +1137,7 @@
       "The legacy HOME-button disclosure exchange, rich local state, maps and room cleaning on W155040.",
       "A stock-TLS W155040 client or safe third-party firmware installation/recovery procedure."
     ],
-    "notes": "Use irobot-roomba.yaml for pre-V4 local-MQTT models. Use the cloud sections here for V4 custom authorization and protocol_details.w155040_local_mqtt only for the named W155040 firmware/model evidence.",
+    "notes": "Use irobot-roomba.yaml for pre-V4 local-MQTT models. Use the cloud sections here for V4 custom authorization and protocol_details.w155040_local_mqtt only for the named W155040 firmware/model evidence. That is one project's result on one model, and its port closes at a reboot, so it is no reason to cut a 705 off from the internet.",
     "status": "native",
     "summary": "Local control is model-specific. No local path is known for 104/105/205/Combo 405. W155040 has a reported native BLID/password MQTT broker on TCP 8883 with UDP discovery and a cmd control path; cloud remains necessary for authorizer issuance, rich state and initial credential retrieval in the public client."
   },
@@ -1162,6 +1309,7 @@
       ]
     },
     "w155040_local_mqtt": {
+      "availability": "Don't expect the port to be open. roombapy-prime reports for firmware p25-705+9.3.6, seen on a W155020 too, that Bluetooth setup opens it and a reboot closes it again.",
       "ble_setup": "The c74edd21-763c-4e54-85a8-43bb75035d75 GATT service carries provisioning and Wi-Fi re-provisioning fields. A physical-button gate applies to those flows. Public firmware analysis finds no dedicated provisioned-robot BLE motion channel; local motion uses MQTT.",
       "broker": "Standard MQTT 3.1.1 over TLS on the robot LAN address, TCP 8883; BLID client ID/username and the per-robot password from account metadata.",
       "commands": "Publish {command,time,initiator:localApp} to cmd. Public reports cover start/clean/pause/resume/dock/stop/find/reset; commands are fire-and-forget.",

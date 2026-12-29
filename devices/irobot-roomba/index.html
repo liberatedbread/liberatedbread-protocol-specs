@@ -8232,7 +8232,7 @@
         
   
   <span class="md-ellipsis">
-    iRobot Roomba V4 (105/205/Combo 405/Max 705 Vac)
+    iRobot Roomba V4 (2025 line)
   </span>
   
 
@@ -12132,19 +12132,27 @@ you want a <em>supported, hardware-tested</em> client, use one of those — this
 document exists to describe the protocol, not to compete with the people
 who worked it out.</p>
 </div>
-<p>Covered generations: <strong>690, 890, 960, 980, e5/e6, i3–i8, j7/j9, s9</strong>, plus the
-<strong>Braava jet m6</strong>. The m6 shares discovery, credentials and MQTT framing, but
-vacuum-only commands, bin sensors and settings are not implied for it.</p>
+<p>Covered: the Wi-Fi models of the <strong>600, 800 and 900 series</strong>, the <strong>e, i, j and s
+series</strong>, the <strong>Combo j7, j9, 10 Max and Essential</strong>, the <strong>Vac Essential</strong>, and
+the <strong>Braava jet m6</strong>. The spec's <code>variants</code> lists them by the first two
+characters of iRobot's model number. The m6 shares discovery, credentials and MQTT
+framing, but vacuum-only commands, bin sensors and settings are not implied for it.</p>
 <div class="admonition danger">
-<p class="admonition-title">Several 2025 x05 models have no local broker</p>
-<p>Roomba <strong>105 / 205 / Combo 405</strong> — the "V4 protocol" reboot — <strong>refuse</strong>
-connections on 8883. Connection refused, not a timeout: there is nothing
-listening. Cloud credentials are still retrievable, but there is no local
-broker to use them against. Reported against firmware <code>p25-105</code> (Home
-Assistant community, 2026-04). This negative result is model-specific:
-public W155040 research and its 8.6.2 firmware show a local broker on the
-Roomba Max 705 Vac. For the separate cloud custom-authorizer protocol and
-that exception, see <a href="../irobot-roomba-v4/">iRobot Roomba V4</a>.</p>
+<p class="admonition-title">The 2025 line has no local control to rely on</p>
+<p>That is the "V4 protocol" reboot, such as the Roomba <strong>105, 205, 405, 505 and
+705</strong>. Owners of a 104 and a 105 found that they <strong>refuse</strong> connections on
+8883. Connection refused, not a timeout: there is nothing listening. The
+account route still returns a password, but it doesn't get you local control.
+The one exception so far is the <strong>Max 705 Vac</strong>: it has a local broker, but only
+a client with a changed TLS library gets in. If you are buying a robot to
+control locally, pick one from the list above.
+<a href="../irobot-roomba-v4/">iRobot Roomba V4</a> has the whole list, what is known about
+the 705, and the cloud protocol these models use.</p>
+<p><strong>Go by the model number, not the name.</strong> Two robots are sold as "Roomba 675".
+The one from the 600 series (<code>R675…</code>) works locally, and the 2025 Combo
+(<code>V1…</code>) doesn't. A robot that is awake gives its number as <code>sku</code> in the reply
+below, and <a href="../../router-setup/#roombas-ask-your-irobot-account">your iRobot account</a>
+has it too.</p>
 <p><strong>An answer to the discovery below doesn't prove local control.</strong> A 104
 Combo <a href="https://community.home-assistant.io/t/1017110">answered it</a> and had
 no open port. Its reply says <code>"ver":"4"</code>, but that doesn't single these
@@ -12323,24 +12331,33 @@ that cannot select ciphers should say so plainly rather than reporting the
 robot as unreachable.</p>
 </div>
 <h3 id="route-2-the-irobot-account-credential-extraction-only">Route 2: the iRobot account (credential extraction only)<a class="headerlink" href="#route-2-the-irobot-account-credential-extraction-only" title="Permanent link">&para;</a></h3>
-<p>dorita980's <code>get-roomba-password-cloud &lt;email&gt; &lt;password&gt;</code>. Use this when the
-button handshake will not complete. It returns the <strong>same</strong> BLID and password
-the local route would have — nothing about steady-state control needs an
-account.</p>
+<p><a href="../../router-setup/#roombas-ask-your-irobot-account"><code>python scripts/router_setup.py irobot</code></a>
+does this for every robot on the account, and so does dorita980's
+<code>get-roomba-password-cloud &lt;email&gt; &lt;password&gt;</code>. Use it when the button handshake
+will not complete. It returns the <strong>same</strong> BLID and password the local route would
+have — nothing about steady-state control needs an account.</p>
 <ol>
-<li><code>GET https://disc-prod.iot.irobotapi.com/v1/discover/endpoints?country_code=&lt;CC&gt;</code>
-   for the regional Gigya API key (<code>gigya.api_key</code>), the Gigya data-centre
+<li><code>GET https://disc-prod.iot.irobotapi.com/v1/discover/endpoints?country_code=US</code>
+   for the Gigya API key (<code>gigya.api_key</code>), the Gigya data-centre
    domain (<code>gigya.datacenter_domain</code>, a bare domain such as <code>us1.gigya.com</code>)
    and the iRobot API base, which sits at
    <code>deployments[current_deployment].httpBase</code> — there is no top-level
-   <code>httpBase</code>.</li>
+   <code>httpBase</code>. Every country we asked for got the same reply (2026-12-27), and one
+   that iRobot doesn't serve gets no <code>gigya</code>, so always send <code>US</code>.</li>
 <li><code>POST https://accounts.&lt;datacenter_domain&gt;/accounts.login</code> with the account
    email and password →
    <code>UID</code>, <code>UIDSignature</code>, <code>signatureTimestamp</code>.</li>
 <li><code>POST {httpBase}/v2/login</code> with that assertion and the client's <code>app_id</code> →
    a <strong><code>robots</code></strong> map <strong>keyed by BLID</strong>, each entry carrying <code>password</code>,
-   <code>name</code>, <code>sku</code> and <code>softwareVer</code>.</li>
+   <code>name</code>, <code>sku</code> and <code>softwareVer</code>. It has no address and no MAC, so finding the
+   robot on your network is a separate step.</li>
 </ol>
+<p>Gigya refuses with a status of 200 and an <code>errorCode</code>: 403042 for a wrong email or
+password, 403041 or 403120 for an account that is disabled, or locked after too
+many tries. A lock clears by itself, so wait about ten minutes: another try can
+extend it. The iRobot API can also refuse with a 200, an <code>errorMessage</code> and no
+<code>robots</code>. If that message is about an MQTT slot, close the iRobot app or try again
+later.</p>
 <p>Treat the account password as write-never: use it for the one login call and
 keep nothing. Store <code>password</code> against <code>blid</code>, discard the Gigya assertion.</p>
 <h2 id="the-local-mqtt-session">The local MQTT session<a class="headerlink" href="#the-local-mqtt-session" title="Permanent link">&para;</a></h2>
