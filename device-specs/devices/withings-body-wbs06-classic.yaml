@@ -16,7 +16,9 @@ device:
       from withings-local v0.5.0 at 52cfaa1f9157972373d34ce3021dbcd481c2f907,
       including its WBS06 notes, WPP codec/auth/measures and native BlueZ
       RFCOMM listener. Upstream's one-scale hardware result is reported, not
-      verification by this project.
+      verification by this project. Nobody else has published the incoming
+      Classic path; what other public Withings work adds around it is under
+      evidence.corroboration.
   testing:
     status: "untested"
     notes: >
@@ -110,7 +112,14 @@ device:
           provider: "Withings account association data, account model 7"
           account_required: true
           local_alternative: "The primary bt_classic_pairing method: use an existing kl, local Just Works bond and BlueZ listener; daily synchronization needs no cloud session."
-          notes: "Use only the owner's account and refuse an ambiguous account with several WBS06 scales. This spec does not implement account login or roster provisioning."
+          notes: >
+            Use only the owner's account and refuse an ambiguous account with
+            several WBS06 scales. This spec does not implement account login
+            or roster provisioning. The lookup needs an email and password
+            login (not Apple, Google or an emailed code) and two-factor
+            authentication switched off while it runs: the legacy account API
+            answers status 239 otherwise, which withings-local up to v0.5.1
+            showed as "no matching scale".
         steps:
           - action: "Retrieve only the existing WBS06 kl with the public integration's owner helper, store it in a secret store, then continue with the offline Classic setup."
             actor: "user"
@@ -228,7 +237,19 @@ bluetooth_classic:
     verification: "reported"
     notes: "Both host profiles accept the same FragFsm/WPP session shape. The profile_uuid selects one for this serial declaration; the other is an equivalent listener, not a fallback to probe concurrently."
   verification: "reported"
-  notes: "Direction is scale -> previously registered host listener. A BLE role of unknown is scoped to this measurement spec: separate setup/association GATT behavior is not declared and is not a measurement fallback."
+  notes: >
+    Direction is scale -> previously registered host listener. A BLE role of
+    unknown is scoped to this measurement spec: separate setup/association
+    GATT behavior is not declared and is not a measurement fallback. The BLE
+    half does exist: YourOwnWeigh's bridge reaches a WBS06 in setup mode on
+    the WITH service 00000020-5749-5448-0007-000000000000 with characteristic
+    00000024-5749-5448-0007-000000000000 (model group 0007, the same 7 the
+    account lists this scale under) for identity and its firmware work, and
+    reports the radio as a dual-mode BCM4343A1. Whether that characteristic
+    serves stored measurements to an authenticated peer in normal mode has
+    not been reported by anyone, which is why the role stays unknown instead
+    of secondary_control. A BLE scanner that sees model group 0007 has found
+    this scale, not a second way to read it.
 
 initialization:
   - description: "On an accepted configured-address socket, receive FragFsm RESET 01 00 (10-second budget, then 0.5-second settle), run PROBE with app version 8050004 and a 15-second authentication budget, strictly verify both SHA-1 proofs, then issue only the WPP reads."
@@ -292,7 +313,9 @@ protocol_details:
         battery: "Object 263, uint16 BE percent."
         last_sync: "Host timestamp after a fully verified session, not a scale measurement."
         excluded: "No fat ratio/mass, muscle, water, bone, heart rate, visceral fat, BMR, metabolic-age or other composition sensor. Preserve unknown types privately without names/units."
-      errors: "ERROR object 272 is {command:u16 BE, error:int32 BE}; surface -2 busy, -3 unsupported, -4 rejected, -5 unauthenticated, -8 invalid arguments, -9 arguments not set without automatic retries."
+      errors: "ERROR object 272 is {command:u16 BE, error:int32 BE}; surface -2 busy, -3 unsupported, -4 rejected, -5 unauthenticated, -6 authentication failed, -8 invalid arguments, -9 arguments not set without automatic retries. -5 answers any request made before the challenge exchange completes; -6 is reported on Body Smart for a wrong kl and is listed here as the family's meaning, not as a WBS06 observation."
+      clock: "META time is whatever the scale's clock says, and this spec never sets it. A Body+ is reported to count from power-on after a battery change until its time is set. Hold back a weigh-in whose time is implausibly old instead of publishing it; a scale in Bluetooth mode that only this listener talks to has nothing correcting its clock."
+      store: "No SYNC_OK and no delete means every session returns the whole store. Nothing here says how many weigh-ins a WBS06 keeps or what it does when full; a Body+ is reported to keep 16. The vendor app clears the store when it syncs, so records can disappear between two sessions without this client having done anything."
     test_vectors:
       provenance: "Synthetic placeholder MAC, invented kl/challenges and invented weight/fat-ratio values. The fat-ratio value tests generic codec scaling only and is NOT a WBS06 composition capability or real health datum."
       mac: "aa:bb:cc:dd:ee:ff"
@@ -352,13 +375,29 @@ evidence:
     This is attributed upstream evidence, not this project's testing and not
     a firmware-wide guarantee. It explicitly reports no body composition and
     no SYNC_OK.
+  corroboration: >
+    Reviewed 2026-12-29 by reading only. withings-local after the pin
+    (through 320a7195f36bf1a5a78ebb9f2962f4e3e2650999) changes nothing in
+    the WBS06 path. YourOwnWeigh
+    (642296fcd59ed0270bcc24a1a249b7f7e93f17c8) is a replacement-firmware
+    project and stays out of scope as a path, but its notes are the only
+    other public WBS06 facts: bootloader 4; stock firmware 1181, and an older
+    551 built in January 2019 that also boots on the same hardware; a BLE
+    WITH service at model group 0007 used in setup mode; outbound Classic
+    used by its own updater against firmware 551. None of that tests the
+    incoming measurement connection described here, and its Linux Classic
+    route for WBS06 is marked untested by its authors. The clock and store
+    notes above borrow Body+ observations from openwithings
+    (6c782519f810703c5c9f2e06bff78e2e78e082a9) and say so.
   documentation_review: >
     The exact WBS06 manual page at manuals.plus was checked during this pass
     and returned HTTP 403 browser blocking, which is not treated as a dead
     link under repository policy. No BLE byte or Classic listener claim is
     inferred from that manual.
   open_questions:
-    - "Firmware/version matrix for the stock incoming Classic path; upstream did not state a WBS06 version for its successful scale."
+    - "Firmware/version matrix for the stock incoming Classic path; upstream did not state a WBS06 version for its successful scale. Stock 551 and 1181 are the two versions another project names; which of them the working scale ran is not known."
+    - "Whether the BLE WITH service at model group 0007 serves authenticated stored-measurement reads in normal mode, which would make a BLE-only host possible. Unreported."
+    - "The scale's clock under a listener that never sets it."
     - "Whether RESET can legitimately be absent on some firmware; the public client logs/continues after its timeout, while strict clients may fail closed."
     - "Factory-reset record retention and all battery-loss pairing cases."
   artifacts:
@@ -370,9 +409,14 @@ evidence:
       artifact: "Withings WBS06 Digital Wi-Fi Smart Scale user manual (aggregator)"
       url: "https://manuals.plus/withings/withings-wbs06-digital-wi-fi-smart-scale-user-manual"
       description: "Exact-model owner manual; returned HTTP 403 browser blocking when checked, retained under the repository's blocked-link rule."
+    - type: "public_research"
+      artifact: "TomAnthony/YourOwnWeigh, 642296fcd59ed0270bcc24a1a249b7f7e93f17c8, bridge model registry and docs/wbs06-v551.md"
+      url: "https://github.com/TomAnthony/YourOwnWeigh/blob/642296fcd59ed0270bcc24a1a249b7f7e93f17c8/docs/wbs06-v551.md"
+      description: "MIT. Source of the WBS06 bootloader and stock firmware versions and the model-group-0007 BLE service. Its firmware patches, server and updater are not declared here."
 
 remaining_unknowns:
   - "Stock firmware versions exposing the incoming Classic path; no WBS06 v551 patch or replacement-service compatibility is claimed."
+  - "Whether the scale's BLE service can serve measurements, and what its clock reads when nothing sets it; see evidence.open_questions."
   - "Exact RESET optionality across firmware and whether any units use a different Classic pairing flow."
   - "Roster attribution without an account-supplied display-name map; generic User 1/User 2 labels do not establish identity."
   - "Factory-reset storage effects and every battery-loss/re-pairing case."

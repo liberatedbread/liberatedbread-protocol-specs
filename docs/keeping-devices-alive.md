@@ -321,7 +321,10 @@ buying again.
   All require an existing 32-character association key and model-specific
   pairing, and all remain untested by this project. Fresh association/roster
   provisioning, other Withings models, destructive/settings writes and
-  replacement-firmware services remain outside these paths.
+  replacement-firmware services remain outside these paths. Other public
+  projects now cover Body+ and, by replacing the firmware, Body Cardio and
+  the WS-30/WS-50; see
+  [who has worked out what](research/withings-wpp-landscape.md).
 - **Frigidaire / Electrolux OCP devices** — listed in §2, but until an OCP
   emulator exists they effectively belong here too.
 

@@ -613,6 +613,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Withings scales, checked against the other public projects.** The Body Smart / Body Comp and
+  Body WBS06 specs were written from one integration. Four more projects were read and the specs
+  now say where they agree, add to it or contradict it. No behaviour the specs allow has changed:
+  both are still read-only and untested here.
+  - Body Smart's Bluetooth address is reported to change on reboot, so identity is now the MAC in
+    its advertised service UUID.
+  - Wi-Fi mode with a bond is reported to work on one Body Smart; Bluetooth mode is no longer
+    described as required.
+  - Measurement types 177, 178, 189, 201-203 and 207 have a reported meaning (impedance and a
+    status word). They stay unpublished.
+  - Error -6, the probe reply layout, the two count bytes in the measurement metadata, the scale's
+    unset clock, and what stops the key lookup (no password login, two-factor on).
+  - WBS06 has a BLE service at model group 0007 and two known stock firmware versions.
+  - New page: [Withings scales: who has worked out what](docs/research/withings-wpp-landscape.md),
+    with Body+ (WBS05) as the next candidate.
+
 - **Scripts and tests load specs through one module**, `scripts/_specs.py`, in place of about
   twenty copies. It uses the C YAML parser, so `validate_specs.py` takes 4 seconds, not 14, and
   it rejects a key written twice in one mapping, which PyYAML silently resolves to the last one.

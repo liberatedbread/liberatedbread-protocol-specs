@@ -57,14 +57,29 @@ Manuals explain owner setup, not WPP bytes.
 Use the vendor app's Wi-Fi configuration flow to select Bluetooth/no-Wi-Fi
 mode. This spec never sends that command itself. An idle scale in Wi-Fi mode
 need not advertise after a weigh-in, so Bluetooth mode is the documented
-route. Coexistence of paired BLE and Wi-Fi operation across firmware remains
-unresolved.
+route. It is not a proven requirement: an independent ESP32 reader reports a
+Body Smart left in Wi-Fi mode that still advertises after a weigh-in once a
+passkey bond exists, and is read locally while it keeps uploading. The
+integration this spec is drawn from saw nothing from an *unbonded* Wi-Fi-mode
+scale and could not test a bonded one. That is one report on one scale, and
+Body Comp in Wi-Fi mode is reported silent.
 
 Supply `kl` through a secret store. It is 32 ASCII characters and is not the
 factory/session secret in a probe reply or TLS private-key material. If no
 export exists, the public integration can retrieve the owner's existing
 association key once through their account. This does not provision a reset
 scale, create a roster or generate a new association.
+
+Three things are reported to make that lookup fail, and none of them means
+the scale is missing:
+
+- The account must sign in with an email address and a password. One that
+  uses Apple, Google or an emailed code has to set a password first.
+- Two-factor authentication has to be off while the key is fetched. The
+  account API answers status 239 while it is on; the integration reported
+  that as "no matching scale" up to v0.5.1. Turn it back on afterwards.
+- A token from the public developer API does not work, and that API's
+  device listing does not include the key.
 
 Pair as follows:
 
@@ -77,6 +92,20 @@ Pair as follows:
 The scale can subsequently display “Setup failed” even when the host stored a
 valid bond. Verify the bond and an authenticated measurement session rather
 than treating that display alone as the result.
+
+Pairing traps reported by people who built a reader:
+
+- The Body Smart shows its code only after a host has asked to pair, and the
+  exchange times out in about 30 seconds. Hold the passkey request open until
+  the code has been read; answering at once sends a stale value and fails.
+- A host that can only offer Just Works pairing fails within milliseconds.
+- A bond is not an encrypted link. Ask for encryption on every connect. If
+  the first subscribe is refused for insufficient authentication, the link
+  has probably not finished encrypting; do not throw away a good bond.
+- In setup mode the Body Smart answers a probe with no encryption at all, so
+  a host that cannot start pairing itself is never prompted.
+- Close the connection on every path, errors included. A connected scale
+  stops advertising and is reported unusable for weighing until released.
 
 **Factory reset:** the on-scale menu's Reset entry wipes setup. Use it only
 when setup loss is intended; it is not a pairing repair. Preserve association
@@ -136,7 +165,7 @@ After strict mutual verification:
 1. **Battery:** command 261, empty payload. Object 263 is a big-endian uint16
    percentage. A failed read retains the last valid value, never zero.
 2. **Connection reason:** command 273. Object 280 is big-endian uint16:
-   1 button, 2 weigh-in.
+   1 button, 2 weigh-in, 3 firmware update (the last from app analysis only).
 3. **Stored state:** command 271 with object 276 `{action=0, rc=0}`. Object
    277 is `{count:int16be, oldest_time:int32be, wifi_configured:int8be}`.
 4. **All records:** if count is positive, repeat with `action=1` and collect
@@ -146,8 +175,22 @@ After strict mutual verification:
    `DISCONNECT` (272), not a settings write.
 
 Errors use object 272 `{command:u16be, error:int32be}`. Surface busy (-2),
-unsupported (-3), rejected (-4), unauthenticated (-5), invalid arguments (-8)
-and arguments not set (-9); do not blindly retry.
+unsupported (-3), rejected (-4), unauthenticated (-5), authentication failed
+(-6), invalid arguments (-8) and arguments not set (-9); do not blindly retry.
+
+- **-5** answers every request made before the challenge exchange has
+  finished. It means the sequence is incomplete, not that the key is wrong.
+- **-6** is reported as the answer to a wrong `kl`. A separate study saw it
+  during a vendor-app session without establishing why, so treat it as a
+  failed authentication and stop.
+- **-3** also came back for a stored-measurement request sent with no action
+  object, so it covers a malformed request as well as an unknown command.
+
+A setup-mode probe reply carries the unit's identity: vendor and product IDs,
+name, a 17-character MAC string, a `secret` string, hardware version,
+manufacturing ID, then bootloader, firmware and rescue versions. `secret` is
+not `kl`. The MAC, manufacturing ID and secret identify the unit and must not
+be logged or published.
 
 ### Stored measurements
 
@@ -162,6 +205,24 @@ user_ids[slot_count]:u32be each | attrib:u8 | time:u32be
 `valid` user IDs are meaningful; later slots can contain junk. A malformed
 metadata record invalidates its following values rather than attaching them
 to the previous person/group.
+
+`valid` and `slot_count` are two separate bytes. Taking the array length from
+`valid` empties the array on a guest weigh-in, reads the slot count as
+`attrib` and the first slot as `time`, and leaves thirteen bytes over. Only a
+strict length check notices.
+
+The junk is real. A second reader pulled the same stored Body Smart weigh-in
+a day apart and got a different `uid` and different slot contents each time,
+with values that look like leftover memory addresses. Never read past
+`valid`, and never key on `uid`. On a one-profile scale, `attrib` 0 with one
+valid ID is the profile and `attrib` 1 with none is a guest, who gets weight
+only.
+
+**The clock is not ours.** This spec never sets the scale's time. A Body+ is
+reported to count from power-on after a battery change until something sets
+its clock, then to rebase what it holds. Hold back a weigh-in whose time is
+implausibly old, and expect one to come back under a corrected timestamp
+after the vendor app has synced.
 
 Data object 279 is exactly eight bytes:
 
@@ -200,13 +261,45 @@ from every named user at that timestamp.
 | 226 | Basal metabolic rate | kcal (upstream spelling) |
 | 227 | Metabolic age | years |
 
-Unknown types retain raw value/type/exponent with no guessed unit. WBS12's
-reported 177, 178, 189, 201–203 and 207, and TLV 2451, remain undecoded.
+Fat ratio (type 6) is in the vendor app's list but neither public Body Smart
+capture description shows it arriving; fat mass and weight do. Derive a
+percentage if you want one, and label it derived.
+
+Seven more types arrive from both models. One firmware study of Body Smart
+1311 identifies them as the inputs to the scale's own calculation:
+
+| Type | Reported meaning on Body Smart 1311 | Unit |
+|------|--------------------------------------|------|
+| 189 | Impedance magnitude at 6.25 kHz | ohm |
+| 177 | Impedance magnitude at 50 kHz | ohm |
+| 178 | Impedance magnitude at 250 kHz | ohm |
+| 201–203 | Measured impedance phases | milliradian (exponent −3) |
+| 207 | Status of the composition calculation | flags |
+
+That is one project's reading of the firmware, not a capture, and it is not
+confirmed for Body Comp. Keep these as raw diagnostics. The scale already
+sends the results it computed from them, and Body+ uses different numbers
+for the same job. TLV 2451 is still undecoded.
+
+Nothing a read-only session does removes a record, so every session returns
+the whole store until the vendor app syncs and clears it. A phone in range
+can do that before a local reader connects. Take the largest `time` as the
+latest; list order is not documented.
 
 ## Advertising details
 
 WBS13's WITH UUID grammar is
-`000000SS-5749-5448-MMMM-<12 hex>`; `MMMM=0010` selects this model.
+`000000SS-5749-5448-MMMM-<12 hex>`; `MMMM=0010` selects this model. After a
+weigh-in the last twelve digits are the scale's identity MAC, the same value
+the challenge returns; in setup mode they are zeros. Key on that, not on the
+BLE address, which one reader reports is static-random and changes when the
+scale reboots. Other model groups exist in the same grammar (0005 and 000d
+Body+, 0006 Body Cardio, 0007 Body) and are not this spec.
+
+The windows are short: about 15 seconds of setup advertising starting some
+18 seconds after the button press, and roughly 55 seconds after a weigh-in
+on Body Smart (about 40 on the one Body Comp). Nothing wakes the scale
+remotely. A missed window costs nothing but the wait.
 
 WBS12 uses FD77 service data. Its first big-endian uint16 has version in the
 high nibble and model in the low 12 bits. Following TLV header bytes pack type
@@ -230,13 +323,26 @@ regression preserves Bob, guest and Alice at one timestamp and suppresses only
 their identical records on a reread. Fixtures use a placeholder MAC, invented
 key/challenges and invented measurements.
 
-Remaining work includes more WBS12 units/firmware, unknown type meanings,
-reset retention, battery-loss pairing and clarification of Wi-Fi/BLE
-coexistence. No local association/roster replacement is claimed.
+On 2026-12-29 the spec was compared, by reading only, with the integration's
+later commits and with four other public projects. The second Body Smart
+reader agrees on the framing, the SHA-1 exchange, the metadata layout and the
+need for `SYNC_OK`. The points above marked as reported come from that
+comparison, and the spec's `evidence.corroboration` says which project each
+came from. See [Withings scales: who has worked out what](../research/withings-wpp-landscape.md)
+for the whole family.
+
+Remaining work includes more WBS12 units/firmware, a second report of Wi-Fi
+mode with a bond, whether the BLE address really rotates, what a battery
+change costs beyond the bond, the scale's clock under a client that never
+sets it, and reset retention. No local association/roster replacement is
+claimed.
 
 ## References
 
 - [withings-local protocol notes at the pinned revision](https://github.com/pierosavi/withings-local/blob/52cfaa1f9157972373d34ce3021dbcd481c2f907/docs/protocol.md)
 - [withings-local read-only WPP implementation](https://github.com/pierosavi/withings-local/tree/52cfaa1f9157972373d34ce3021dbcd481c2f907/src/withings_wpp)
+- [esphome-withings-wpp protocol reference](https://github.com/NavistAuLabs/esphome-withings-wpp/blob/4ec21409c9e522dfb007be74f877ecf4f9ee139a/components/withings_wpp/README.md), a second independent Body Smart reader (noncommercial licence)
+- [YourOwnWeigh body-composition notes for Body Smart 1311](https://github.com/TomAnthony/YourOwnWeigh/blob/642296fcd59ed0270bcc24a1a249b7f7e93f17c8/firmware/wbs13/v1311/BODY_COMPOSITION.md)
+- [Withings BLE protocol study: Body Smart](https://github.com/rworne/withings-ble-protocol-study/blob/dac47c32de5de0e755eb6d90fe292c830f5444f8/docs/BODY_SMART.md)
 - Machine-readable profiles and vectors: `device-specs/devices/withings-body-smart-comp-ble.yaml`
 - [WBS06 Classic guide](withings-body-wbs06-classic.md), a different transport

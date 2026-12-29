@@ -58,6 +58,11 @@ existing key once from the owner's account with the public integration's
 helper, refusing ambiguous accounts containing several WBS06 scales. Daily
 reads need no cloud connection.
 
+That lookup needs an account that signs in with an email address and a
+password, and two-factor authentication switched off while it runs. With it
+on, the account API answers status 239, which the integration reported as
+"no matching scale" up to v0.5.1.
+
 Start Classic pairing on the BlueZ host, then hold the scale's underside
 button for about three seconds and keep it in setup mode until Just Works
 pairing finishes. No PIN is required. Do not initiate pairing automatically
@@ -105,6 +110,13 @@ D-Bus file descriptor:
 There is no safe passive discovery matcher in this spec. A generic Body name,
 SPP UUID or Withings OUI is not identity. Application-level WPP verification
 is required even for the expected address and an existing bond.
+
+The scale does have a BLE half. Another project reaches a WBS06 in setup mode
+over the service `00000020-5749-5448-0007-000000000000` and characteristic
+`00000024-5749-5448-0007-000000000000`, for identity and its own firmware
+work. Nobody has reported that characteristic serving stored measurements to
+an authenticated peer, so a scanner that sees it has found this scale, not a
+second way to read it.
 
 ## FragFsm framing
 
@@ -167,6 +179,10 @@ A setup-mode PROBE reply without a challenge is not an authenticated session.
 On any missing/wrong proof, issue no battery or stored-measurement read and
 no `SYNC_OK`.
 
+Error −5 answers any request made before the exchange has finished. Error −6
+is reported on Body Smart for a wrong `kl`; it is listed as the family's
+meaning, not as something seen on a WBS06.
+
 ## Read-only measurement session
 
 After both proofs verify:
@@ -200,6 +216,13 @@ unknown; `uid` is not required as a stable identity key. Across whole-store
 rereads, suppress samples by `(attributed_user, time, measurement type)`, so
 Bob 90 kg, guest 55 kg and another user 65 kg at one timestamp all survive.
 
+This listener never sets the scale's clock, and in Bluetooth mode nothing
+else may be setting it either. A Body+ is reported to count from power-on
+after a battery change until its time is set. Hold back a weigh-in whose time
+is implausibly old. With no `SYNC_OK` and no delete, every session returns
+the whole store; how many weigh-ins a WBS06 keeps is not reported, and the
+vendor app clears the store when it syncs.
+
 Only type 1 becomes a WBS06 weight value. The synthetic fat-ratio vector in
 the machine spec proves generic exponent parsing, **not** WBS06 composition
 support.
@@ -219,9 +242,16 @@ and fragmented/coalesced FragFsm frames with synthetic values only. Its
 same-timestamp regression preserves Bob, guest and Alice with attribution,
 then suppresses only identical per-user/time/type records on reread.
 
+Nobody else has published the incoming Classic path. A reading of other
+public Withings work on 2026-12-29 added the BLE service above and two stock
+firmware versions for this model, 551 (built January 2019) and 1181, both
+from a replacement-firmware project that is out of scope here as a path. See
+[Withings scales: who has worked out what](../research/withings-wpp-landscape.md).
+
 Open questions are the stock firmware matrix (upstream did not state a
-version for its successful scale), RESET optionality, reset retention and
-battery-loss behavior. No WBS06 v551/WBS05S patch, YourOwnWeigh replacement
+version for its successful scale), whether the BLE service can serve
+measurements, the clock under a listener that never sets it, RESET
+optionality, reset retention and battery-loss behavior. No WBS06 v551/WBS05S patch, YourOwnWeigh replacement
 service, BLE composition path or other-model compatibility is claimed.
 
 ## References
