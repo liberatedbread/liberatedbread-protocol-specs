@@ -124,16 +124,26 @@ independent projects):
 `server_secret_info.public_key`, and `fa_info.step` when a second factor is
 required.
 
-**Return codes:** `0` ok; `10000` a required header is missing; `26006`/`26108` wrong email or password; `100032`
-captcha required (with `captcha_id` and a base64 PNG from
-`/passport/generate/captcha`); `100033` captcha wrong; `26050`/`26052` a second
-factor; `26105` inactive; `26084` banned; HTTP `401` unauthenticated.
+**Return codes:** `0` ok, unless `fa_info.step` is `26052`; `10000` a required
+header is missing; `26006`/`26108`/`26156` wrong email or password; `100032`
+captcha required; `100033` captcha wrong; `26052` second factor needed;
+`26050`/`26123` emailed code wrong; `26051` emailed code expired; `100023` too
+many attempts; `26015`/`26105` inactive; `26084` banned; HTTP `401`
+unauthenticated.
 
-**Second factor** (conditional, not passwordless): when `fa_info.step` is set,
-the server issues a temporary token and emails a code; the client resends the
-login with `verify_code`. A trusted device skips it. Lockout after 5 failures;
-a 24-hour lock after excessive attempts. A resend path exists under
-`/app/sendmsg/verify_code`.
+**Captcha** (checked live 2026-12-28 with an address that does not exist): the
+fifth wrong password in a row answered `100032` with `data.captcha_id` and
+`data.item`, a `data:image/png;base64,` URI. Sending a wrong `answer` with that
+id answered `100033` with a new id and image. No captcha was solved. A fresh
+image comes from `GET /v2/passport/generate/captcha`; an earlier version of this
+note gave the path without `/v2`, which is a 404.
+
+**Second factor** (from the vendor's web sign-in, not run with an account): the
+reply has code `0`, `fa_info.step` `26052` and a temporary `auth_token`. The
+client sends the login again with `verify_code` in the body and the headers
+`X-Auth-Token` (that token) and `Country` (the region code). A trusted device
+skips it. `/v1/app/sendmsg/verify_code` and `/v1/sms/send/verify_code` both
+exist; which one resends the code, and with what body, is not known.
 
 ## Device list and keys
 

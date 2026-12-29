@@ -29,6 +29,7 @@ wire.
 
 from __future__ import annotations
 
+import json
 import re
 from urllib.parse import quote, urlsplit
 
@@ -232,6 +233,8 @@ def run_flow(method, inputs, replies, seal=None):
             captures[host["capture"]]  # must already exist
         urls[rid] = _url(req, inputs, captures)
         for header in req.get("headers", []):
+            if header.get("optional") and not _available(header["source"], inputs, captures):
+                continue
             _resolve_source(header["source"], inputs, captures, seal)
         for field in req.get("body", []):
             if field.get("optional") and not _available(field["source"], inputs, captures):
@@ -332,7 +335,8 @@ def test_every_source_and_placeholder_resolves_in_order(method):
         if host and host.get("source") == "capture":
             assert host["capture"] in produced, f"{rid}: host capture used too early"
         for header in req.get("headers", []):
-            check_source(header["source"], f"{rid} header {header['name']}")
+            if not header.get("optional"):
+                check_source(header["source"], f"{rid} header {header['name']}")
         for field in req.get("body", []):
             if not field.get("optional"):
                 check_source(field["source"], f"{rid} body {field['field']}")
@@ -352,6 +356,16 @@ def test_every_source_and_placeholder_resolves_in_order(method):
         req_ids.append(rid)
 
     assert len(req_ids) == len(set(req_ids)), f"duplicate request id in {req_ids}"
+    # Optional values and prompt pictures may come from a retry, but some request
+    # still has to produce them.
+    retry_sources = [i["image"] for i in flow.get("inputs", []) if "image" in i]
+    for req in flow["requests"]:
+        fields = [*req.get("headers", []), *req.get("body", [])]
+        retry_sources += [f["source"] for f in fields if f.get("optional")]
+    for expr in retry_sources:
+        kind, _, rest = expr.partition(":")
+        known = {"capture": produced, "input": inputs}.get(kind)
+        assert known is None or rest in known, f"nothing supplies {expr!r}"
 
     result = flow.get("result")
     if result:
@@ -484,6 +498,86 @@ def test_eufymake_e1_flow_yields_the_three_per_device_keys():
     assert dev["secret_key"] == "0123456789abcdef0123456789abcdef"  # MQTT key, from the list
     assert dev["p2p_did"] == "EUFY-123456-ABCDE"
     assert dev["dsk_key"] == "DSK-RAW-abc"  # P2P key, joined from the DSK fetch
+
+
+def _classify(req, reply):
+    """The outcome a client acts on: outcomes first, in order, then success."""
+
+    def value(path):
+        try:
+            return _dig(reply, path, {})
+        except (KeyError, IndexError, TypeError):
+            return None  # absent, so it matches nothing
+
+    for outcome in req["outcomes"]:
+        if "reply_path" in outcome:
+            wanted = outcome.get("in", [outcome.get("equals")])
+            if value(outcome["reply_path"]) in wanted:
+                return outcome["meaning"]
+    success = req["success"]
+    return "success" if value(success["reply_path"]) == success["equals"] else "other"
+
+
+def _attempt(req, inputs, captures, reply):
+    """One try at a request: what it sends, what the reply means, what is kept."""
+
+    def filled(items, key):
+        return {
+            item[key]: _resolve_source(item["source"], inputs, captures, lambda n, p: f"{n}/{p}")
+            for item in items
+            if not item.get("optional") or _available(item["source"], inputs, captures)
+        }
+
+    headers, body = filled(req["headers"], "name"), filled(req["body"], "field")
+    for cap in req["captures"]:
+        try:
+            captures[cap["name"]] = _collect(reply, cap["reply_path"], {})
+        except (KeyError, IndexError, TypeError):
+            pass
+    return headers, body, _classify(req, reply)
+
+
+def test_eufymake_e1_login_survives_a_captcha_and_a_second_factor():
+    flow = _load("eufymake-e1")["token_flow"]
+    details = load_spec("eufymake-e1")["protocol_details"]["account_login"]
+    login = flow["requests"][0]
+    image = {i["name"]: i.get("image") for i in flow["inputs"]}["captcha_answer"]
+    inputs = {"email": "nobody@example.com", "password": "pw", "region": "US"}
+    captures = {}
+
+    captcha = json.loads(details["captcha"]["synthetic_reply_json"])
+    headers, body, meaning = _attempt(login, inputs, captures, captcha)
+    assert meaning == "captcha_required"
+    assert "X-Auth-Token" not in headers
+    assert not {"captcha_id", "answer", "verify_code"} & set(body)
+    assert captures[image.removeprefix("capture:")].startswith("data:image/png;base64,")
+
+    # A wrong answer brings a new id, and the next attempt has to use that one.
+    inputs["captcha_answer"] = "wrong"
+    refused = {"code": 100033, "data": {**captcha["data"], "captcha_id": "second"}}
+    _, body, meaning = _attempt(login, inputs, captures, refused)
+    assert (body["captcha_id"], body["answer"]) == (captcha["data"]["captcha_id"], "wrong")
+    assert meaning == "captcha_invalid"
+
+    # Code 0, but not signed in.
+    inputs["captcha_answer"] = "right"
+    second = json.loads(details["second_factor"]["synthetic_reply_json"])
+    assert second["code"] == login["success"]["equals"]
+    _, body, meaning = _attempt(login, inputs, captures, second)
+    assert (body["captcha_id"], body["answer"]) == ("second", "right")
+    assert meaning == "second_factor_required"
+
+    inputs["verification_code"] = "123456"
+    done = {"code": 0, "data": {"auth_token": "real", "user_id": "42", "fa_info": {"step": 0}}}
+    headers, body, meaning = _attempt(login, inputs, captures, done)
+    assert (headers["X-Auth-Token"], headers["Country"]) == ("temporary", "US")
+    assert body["verify_code"] == "123456"
+    assert meaning == "success"
+    assert captures["auth_token"] == "real"
+
+    # A refusal has `data: null`.
+    assert _classify(login, {"code": 26006, "data": None}) == "bad_credentials"
+    assert _classify(login, {"code": 26051, "data": None}) == "second_factor_invalid"
 
 
 def test_eufymake_e1_mqtt_and_dsk_keys_are_distinct_credentials():
