@@ -482,9 +482,9 @@ def test_ble_model_profiles_and_sync_ok_are_not_interchangeable() -> None:
     operations = BLE_WPP["read_only_session"]["ordered_operations"]
     assert any("WBS13 only" in operation for operation in operations)
     assert any("WBS12: never" in operation for operation in operations)
-    assert BLE["protocol_details"]["prohibited_writes"]["sync_ok"].startswith(
-        "Prohibited on WBS12"
-    )
+    sync_ok = BLE["protocol_details"]["writes"]["sync_ok"]
+    assert "Required on WBS13" in sync_ok["evidence"]
+    assert "WBS12" in sync_ok["notes"]
     advertising = BLE["protocol_details"]["advertising"]
     assert advertising["with_uuid"]["accepted_models"] == [16]
     assert advertising["fd77"]["accepted_models"] == [18]
@@ -633,6 +633,65 @@ def test_other_public_work_is_pinned_and_out_of_scope_paths_stay_out() -> None:
         assert "corroboration" in spec["evidence"]
     assert CLASSIC["bluetooth_classic"]["ble_role"] == "unknown"
     assert "00000024-5749-5448-0007-000000000000" in CLASSIC["bluetooth_classic"]["notes"]
-    prohibited = BLE["protocol_details"]["prohibited_writes"]
-    assert "TIME_SET 1281" in prohibited["network_and_clock"]
     assert "clock" in BLE_WPP["read_only_session"]["stored_meta"]
+
+
+def test_writes_are_documented_and_hazards_carry_a_recovery_path() -> None:
+    hazards = {"delete_all", "wifi_off", "association_keys_set", "scale_session"}
+    for spec in (BLE, CLASSIC):
+        assert "prohibited_writes" not in spec["protocol_details"]
+        writes = spec["protocol_details"]["writes"]
+        entries = {k: v for k, v in writes.items() if isinstance(v, dict) and "command" in v}
+        assert hazards | {"sync_ok", "time_set", "setup_ok", "feature_mask_get"} == set(entries)
+        for name, entry in entries.items():
+            assert entry["evidence"], name
+            assert entry["advanced"] is (name in hazards), name
+            if entry["advanced"]:
+                # What changes, the consequence, and how to get back.
+                assert len(entry["advanced_reason"]) > 80, name
+            else:
+                assert "advanced_reason" not in entry
+        assert {entries[n]["command"] for n in entries} == {277, 1281, 271, 275, 265, 308, 269, 305}
+    # Nothing here was seen on a WBS06, and the spec has to say so.
+    assert "unverified for this scale" in CLASSIC["protocol_details"]["writes"]["scope"]
+
+
+def test_write_vectors_match_the_declared_layouts() -> None:
+    for wpp in (BLE_WPP, CLASSIC_WPP):
+        w = wpp["test_vectors"]["write_vectors"]
+        f = w["time_set_fields"]
+        time_set = encode_message(
+            1281,
+            [
+                (
+                    1281,
+                    struct.pack(
+                        ">IiIi",
+                        f["utc"],
+                        f["gmt_offset"],
+                        f["dst_change_time"],
+                        f["next_gmt_offset"],
+                    ),
+                )
+            ],
+        )
+        assert time_set == bytes.fromhex(w["time_set_hex"])
+        command, tlvs = decode_message(bytes.fromhex(w["time_set_reply_hex"]))
+        assert command == 1281 and tlvs[0][0] == 1282
+        assert struct.unpack(">i", tlvs[0][1])[0] == w["time_set_reply_fields"]["drift"]
+        assert encode_message(271, [(276, bytes((2, 0)))]) == bytes.fromhex(w["delete_all_hex"])
+        assert encode_message(265, [(270, struct.pack(">b", 0))]) == bytes.fromhex(
+            w["wifi_off_hex"]
+        )
+        assert encode_message(275) == bytes.fromhex(w["setup_ok_hex"])
+    # The key restore, built from the declared layout with the invented kl.
+    restore = encode_message(
+        308,
+        [
+            (309, struct.pack(">I", 42) + pack_value(KL)),
+            (310, pack_value("fedcba9876543210")),
+        ],
+    )
+    command, tlvs = decode_message(restore)
+    assert command == 308 and [kind for kind, _ in tlvs] == [309, 310]
+    assert tlvs[0][1][4] == 32 and tlvs[0][1][5:].decode() == KL

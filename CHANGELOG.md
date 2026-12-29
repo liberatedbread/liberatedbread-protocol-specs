@@ -615,8 +615,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Withings scales, checked against the other public projects.** The Body Smart / Body Comp and
   Body WBS06 specs were written from one integration. Four more projects were read and the specs
-  now say where they agree, add to it or contradict it. No behaviour the specs allow has changed:
-  both are still read-only and untested here.
+  now say where they agree, add to it or contradict it. Both are still untested here.
+  - The specs no longer list writes as prohibited. They document the ones the public work
+    describes (set the clock, delete stored weigh-ins, Wi-Fi off, restore the association key,
+    write the user list, close a setup session) with who saw each work on which model, and flag
+    the ones that can lose data or lock a reader out.
   - Body Smart's Bluetooth address is reported to change on reboot, so identity is now the MAC in
     its advertised service UUID.
   - Wi-Fi mode with a bond is reported to work on one Body Smart; Bluetooth mode is no longer

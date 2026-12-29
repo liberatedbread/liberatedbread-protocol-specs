@@ -7,7 +7,7 @@
 
 ## Overview
 
-Two model profiles share a read-only measurement protocol, but their
+Two model profiles share a measurement protocol, but their
 advertising, GATT endpoints and completion behavior are different:
 
 | Property | Body Smart WBS13 | Body Comp WBS12 |
@@ -25,10 +25,12 @@ scales and watches are outside this spec; WBS06 uses its own incoming
 Bluetooth Classic transport.
 
 Once the owner has supplied an existing 32-character association key (`kl`),
-stored measurements can be read locally without a cloud round trip. The spec
-never deletes records and declares no association, roster/user, unit, Wi-Fi,
-clock, setup or firmware writes. A separate phone app can still reach and
-clear the scale first; this spec does not control that behavior.
+stored measurements can be read locally without a cloud round trip. The
+measurement session described first only reads, which is the safe default for
+a second reader beside the vendor app. The protocol does more than that, and
+[Writes](#writes) documents what the public work knows how to send: set the
+clock, clear the store, turn Wi-Fi off, restore the key, write the user list.
+A phone app can still reach and clear the scale first.
 
 ## Hardware and manuals
 
@@ -55,7 +57,8 @@ Manuals explain owner setup, not WPP bytes.
 | Setup confidence | High (working public implementation); not replayed here |
 
 Use the vendor app's Wi-Fi configuration flow to select Bluetooth/no-Wi-Fi
-mode. This spec never sends that command itself. An idle scale in Wi-Fi mode
+mode. That is the tested way; the message behind it is under
+[Writes](#writes), seen working on Body+ only. An idle scale in Wi-Fi mode
 need not advertise after a weigh-in, so Bluetooth mode is the documented
 route. It is not a proven requirement: an independent ESP32 reader reports a
 Body Smart left in Wi-Fi mode that still advertises after a weigh-in once a
@@ -158,7 +161,7 @@ the expected answer for the client challenge. If either side's proof is
 missing, malformed or wrong, send no battery or stored-measurement request
 and no `SYNC_OK`.
 
-## Read-only session
+## Measurement session
 
 After strict mutual verification:
 
@@ -169,7 +172,8 @@ After strict mutual verification:
 3. **Stored state:** command 271 with object 276 `{action=0, rc=0}`. Object
    277 is `{count:int16be, oldest_time:int32be, wifi_configured:int8be}`.
 4. **All records:** if count is positive, repeat with `action=1` and collect
-   through the NULL TLV. `action=2` is destructive and prohibited.
+   through the NULL TLV. `action=2` empties the store; this session does not
+   send it.
 5. **Completion:** WBS13 sends `SYNC_OK` (277) after a successful complete
    read and echoes a device-initiated one. WBS12 does neither. Finish with
    `DISCONNECT` (272), not a settings write.
@@ -218,11 +222,12 @@ with values that look like leftover memory addresses. Never read past
 valid ID is the profile and `attrib` 1 with none is a guest, who gets weight
 only.
 
-**The clock is not ours.** This spec never sets the scale's time. A Body+ is
-reported to count from power-on after a battery change until something sets
-its clock, then to rebase what it holds. Hold back a weigh-in whose time is
-implausibly old, and expect one to come back under a corrected timestamp
-after the vendor app has synced.
+**The clock needs setting by someone.** The measurement session does not set
+the scale's time. A Body+ is reported to count from power-on after a battery
+change until something sets its clock, then to rebase what it holds. Sending
+the time (see [Writes](#writes)) is what two of the three public readers do
+on every connect. Without it, hold back a weigh-in whose time is implausibly
+old, and expect one to come back under a corrected timestamp later.
 
 Data object 279 is exactly eight bytes:
 
@@ -281,10 +286,55 @@ confirmed for Body Comp. Keep these as raw diagnostics. The scale already
 sends the results it computed from them, and Body+ uses different numbers
 for the same job. TLV 2451 is still undecoded.
 
-Nothing a read-only session does removes a record, so every session returns
+Nothing the measurement session does removes a record, so every session returns
 the whole store until the vendor app syncs and clears it. A phone in range
 can do that before a local reader connects. Take the largest `time` as the
 latest; list order is not documented.
+
+## Writes
+
+The repository's rule is to document what a protocol can do and flag the
+hazards, not to narrow a device to its read surface. These are the writes the
+public work describes. None was sent by this project. Each needs the
+authenticated session first unless it says setup mode, which is a session
+that began with a probe reply instead of a challenge.
+
+| Write | Command | Payload | Seen working on | Advanced |
+|-------|---------|---------|-----------------|----------|
+| Finish sync (`SYNC_OK`) | 277 | empty | Body Smart, Body+. Unsent on Body Comp | No |
+| Set clock | 1281 | TLV 1281: `utc:u32be`, `gmt_offset:int32be`, `dst_change_time:u32be`, `next_gmt_offset:int32be`. Reply TLV 1282: `drift:int32be` | Body Smart (ESP32 reader), Body+ | No |
+| Close setup session | 275 | empty, after `SYNC_OK` | Body Smart (ESP32 reader), Body+ | No |
+| Delete all weigh-ins | 271 | TLV 276 `{action=2, rc=0}` | Body+; the vendor app on Body Smart | **Yes** |
+| Wi-Fi off (Bluetooth mode) | 265 | TLV 270 `enable:int8 = 0`; command 260 reads the network name first | Body+, setup mode | **Yes** |
+| Restore association key | 308 | TLV 309 `account_id:u32be`, `kl` string; TLV 310 advertise-key string | Body+, setup mode; captured in the vendor app's Body Smart setup | **Yes** |
+| Write user list | 269 | JSON in TLV 274 pieces, closed by an empty TLV 256, in messages of at most 200 bytes | Body+ | **Yes** |
+| Read feature mask | 305 | empty; reply TLV 307 `mask:u32be` | Body+ | No (a read) |
+
+Why the flagged ones are flagged, and how to get back:
+
+- **Delete** erases every stored weigh-in and the vendor app will never see
+  them. Read and save the store in the same session first.
+- **Wi-Fi off** stops the scale's own uploads. Nothing documented here turns
+  Wi-Fi back on; that goes through the vendor app's Wi-Fi configuration.
+- **Restore key** replaces the key every reader must know. Anything but the
+  account's own `kl` locks out the vendor app and every other reader until it
+  is written back, from setup mode, with the saved values.
+- **User list** replaces who the scale thinks its people are. A wrong list
+  misattributes weigh-ins or drops body composition. The vendor app rewrites
+  it at its next sync.
+
+The user list on Body+ is a document a vendor endpoint issues to the scale;
+whether a locally written one is accepted is untried. On Body Smart the
+vendor app's setup also sends screen and feature lists, and a missing screen
+list is reported to make the scale skip measurements, so the user list alone
+is not a Body Smart setup.
+
+Not documented because no layout is public: joining a Wi-Fi network, setting
+display units on these scales, and the firmware transfer's data format. Body
+Smart 1311 does have a Bluetooth firmware transfer (commands `0x0401` to
+`0x0403`); [YourOwnWeigh](https://github.com/TomAnthony/YourOwnWeigh) is the
+working implementation and the place to read about recovery. No factory-reset
+message is known; the on-scale menu is the way.
 
 ## Advertising details
 
@@ -334,13 +384,13 @@ for the whole family.
 Remaining work includes more WBS12 units/firmware, a second report of Wi-Fi
 mode with a bond, whether the BLE address really rotates, what a battery
 change costs beyond the bond, the scale's clock under a client that never
-sets it, and reset retention. No local association/roster replacement is
-claimed.
+sets it, reset retention, and whether the writes seen on Body+ behave the
+same on these two models.
 
 ## References
 
 - [withings-local protocol notes at the pinned revision](https://github.com/pierosavi/withings-local/blob/52cfaa1f9157972373d34ce3021dbcd481c2f907/docs/protocol.md)
-- [withings-local read-only WPP implementation](https://github.com/pierosavi/withings-local/tree/52cfaa1f9157972373d34ce3021dbcd481c2f907/src/withings_wpp)
+- [withings-local WPP implementation (reads only)](https://github.com/pierosavi/withings-local/tree/52cfaa1f9157972373d34ce3021dbcd481c2f907/src/withings_wpp)
 - [esphome-withings-wpp protocol reference](https://github.com/NavistAuLabs/esphome-withings-wpp/blob/4ec21409c9e522dfb007be74f877ecf4f9ee139a/components/withings_wpp/README.md), a second independent Body Smart reader (noncommercial licence)
 - [YourOwnWeigh body-composition notes for Body Smart 1311](https://github.com/TomAnthony/YourOwnWeigh/blob/642296fcd59ed0270bcc24a1a249b7f7e93f17c8/firmware/wbs13/v1311/BODY_COMPOSITION.md)
 - [Withings BLE protocol study: Body Smart](https://github.com/rworne/withings-ble-protocol-study/blob/dac47c32de5de0e755eb6d90fe292c830f5444f8/docs/BODY_SMART.md)

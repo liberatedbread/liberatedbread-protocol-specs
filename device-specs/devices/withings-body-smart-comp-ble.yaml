@@ -1,4 +1,4 @@
-# Withings Body Smart WBS13 and Body Comp WBS12 — read-only local BLE WPP
+# Withings Body Smart WBS13 and Body Comp WBS12 — local BLE WPP
 # Copyright 2026 Pigs Can Fly Labs LLC
 # SPDX-License-Identifier: Apache-2.0
 
@@ -48,13 +48,16 @@ device:
     require its exact WPP characteristic. Do not probe one profile's writes
     against the other. WBS13 sends SYNC_OK; WBS12 never sends or echoes it.
 
-    This is a READ-ONLY measurement session after authentication. There are
-    no delete, association-key, roster/user, unit, Wi-Fi, clock, setup or
-    firmware writes. The only other writes are protocol housekeeping:
-    PROBE/challenge replies, WBS13-only SYNC_OK and DISCONNECT. Existing
-    health records remain on the scale for its owner/other clients; a phone
-    app reaching the scale first can remove them through its own separate
-    session, which is outside this spec.
+    The measurement session under protocol_details.wpp.read_only_session
+    changes nothing on the scale: it reads and closes. That is the session
+    the source integration runs, and the safe default for a second reader
+    beside the vendor app. It is not the limit of the protocol.
+    protocol_details.writes documents what else the public work knows how to
+    send (set the clock, clear the store, turn Wi-Fi off, restore the
+    association key, write the user list, close a setup session), with who
+    saw each one work on which model and an advanced_reason where a write
+    can lose data or lock a reader out. Most of that evidence is from Body+
+    and from the vendor app's own traffic, and the entries say so.
 
     The 32-character per-association `kl` is required. It can be pasted from
     an existing owner export or retrieved once from the owner's account;
@@ -153,6 +156,11 @@ device:
       withings-local saw no weigh-in advertisement from an UNBONDED Wi-Fi-mode
       WBS13 and could not test the bonded case. One report, one scale; WBS12
       in Wi-Fi mode is reported not to advertise after a weigh-in.
+
+      The vendor app is in step 1 only because it is the tested way to change
+      mode. protocol_details.writes.wifi_off is the message behind that
+      choice, seen working from an independent client on Body+ in a
+      setup-mode session and untried on these two models.
     methods:
       - type: "ble_direct"
         name: "Use an existing kl and model-specific BLE pairing"
@@ -225,7 +233,7 @@ device:
           actor: "user"
     credentials:
       wifi_passphrase_protection: "not_applicable"
-      stored_on_device: ["Existing association key material and roster/settings (not modified by this spec)", "BLE bond"]
+      stored_on_device: ["Association key material, user list and settings (unchanged by the read session; see protocol_details.writes for what changes them)", "BLE bond"]
       issued_to_client: ["32-character per-association kl", "OS-level BLE bond"]
       notes: "The scale never reveals kl in a probe. Never commit kl, account passwords, Bluetooth addresses, user IDs, roster names or health measurements. Fixtures use placeholders only."
   pairing:
@@ -381,16 +389,16 @@ protocol_details:
         - "BATTERY_PERCENT (261, empty payload); reply object 263 is uint16 BE percent. A failed battery read retains the previous valid value and never becomes zero."
         - "CONNECT_REASON (273, empty payload); object 280 is uint16 BE: 1 button, 2 weigh-in, 3 firmware update (3 from app analysis, not observed). Treat 2 as the normal measurement trigger; other reasons are not proof of new records."
         - "STORED_MEASURE (271), object 276 value {action:u8=0, rc:int8=0}: read state. Object 277 is {count:int16 BE, oldest_time:int32 BE, wifi_configured:int8 BE}; oldest_time is a signed Unix-seconds field, not a duration."
-        - "If count > 0, send the same command with action=1 to read ALL records. Collect across messages through NULL TLV 256. Action=2 (delete) is prohibited."
-        - "WBS13 only: send SYNC_OK (277, empty payload) after the complete successful read and await its reply; also echo a device-initiated SYNC_OK as command 0x4115. WBS12: never send or echo SYNC_OK."
-        - "Send DISCONNECT (272, empty payload) without waiting for an answer, then close. Never issue association 308, roster/session 269, units 274, setup 275, clock 1281, Wi-Fi or firmware commands."
+        - "If count > 0, send the same command with action=1 to read ALL records. Collect across messages through NULL TLV 256. Action 2 deletes the store; this session does not send it (see writes.delete_all)."
+        - "WBS13 only: send SYNC_OK (277, empty payload) after the complete successful read and await its reply; also echo a device-initiated SYNC_OK as command 0x4115. WBS12: never send or echo SYNC_OK in this session (see writes.sync_ok)."
+        - "Send DISCONNECT (272, empty payload) without waiting for an answer, then close. This session sends nothing else; the commands that change the scale are under protocol_details.writes."
       stored_meta:
         layout: "uid:u32 BE | valid:u8 | slot_count:u8 | user_ids[slot_count]:u32 BE each | attrib:u8 | time:u32 BE."
         semantics: "time is UTC Unix seconds and applies to following DATA objects. Only the first `valid` user IDs are meaningful; unused slots can contain junk. Reject truncated/trailing metadata. A bad META drops its following values rather than attaching them to the previous user/group."
         two_count_bytes: "`valid` and `slot_count` are separate bytes. Reading the array length from `valid` empties the array on a guest weigh-in, takes the slot count for attrib and the first slot for time (0 in the reported case), and leaves 13 bytes over, which only a strict length check notices. A 23-byte META with three slots is 4 + 1 + 1 + 12 + 1 + 4."
         junk_slots: "The ESP32 reader read the SAME stored WBS13 weigh-in a day apart and got a different uid and different user_ids each time on an otherwise identical record, with values that look like leftover RAM and flash addresses. In its example valid was 0 (a guest weigh-in), so those were unused slots; it also reports one record of a profile weigh-in whose slots differed from the rest of that weigh-in. Never read past `valid`, and never use uid in a key. Whether the first valid ID is itself stable across reads of a multi-profile scale rests on withings-local's per-user sensors alone."
         attrib: "Reported on a one-profile WBS13: attrib 0 with valid 1 is a recognised profile, attrib 1 with valid 0 is a guest. A guest weigh-in carries weight only. Not established for more than one profile or for WBS12."
-        clock: "The scale's clock is whatever it was last told. A Body+ is reported to count seconds from power-on after a battery change until its time is set, and then to rebase the records it holds. This spec never sets the time, so a scale that nothing else syncs keeps drifting, and one whose batteries were changed can hand back timestamps near zero. Reject or hold a `time` that is implausibly old instead of publishing it, and expect the same weigh-in to reappear under a different timestamp once the vendor app has corrected the clock."
+        clock: "The scale's clock is whatever it was last told. A Body+ is reported to count seconds from power-on after a battery change until its time is set, and then to rebase the records it holds. The read session does not set the time, so a scale that nothing else syncs keeps drifting, and one whose batteries were changed can hand back timestamps near zero. writes.time_set is the fix and two of the three public readers send it on every connect. Without it, reject or hold a `time` that is implausibly old instead of publishing it, and expect the same weigh-in to reappear under a different timestamp once something has corrected the clock."
       stored_data:
         layout: "value:int32 BE | type:u16 BE | exponent:int16 BE (exactly 8 bytes)."
         scaling: "Decimal mathematical value = value * 10^exponent. Preserve decimal precision and the raw triple. Example 72345e-3 = 72.345 kg for type 1; 215e-1 = 21.5% for type 6."
@@ -469,12 +477,84 @@ protocol_details:
         expected_group_count: 3
         cross_sync_rule: "First publication emits all three; an identical reread emits none. Bob, guest and Alice retain separate (time, attributed_user) groups despite sharing timestamp and type."
       list_end_hex: "01 01 0f 00 04 01 00 00 00"
-  prohibited_writes:
-    destructive: "STORED_MEASURE action=2/delete-all and every record deletion."
-    onboarding: "ASSOCIATION_KEYS_SET 308, SCALE_SESSION/roster 269, SETUP_OK 275, user/unit 274 and local self-keying."
-    network_and_clock: "All Wi-Fi mode/credential commands and TIME_SET 1281."
-    firmware: "Every firmware update command and every replacement-firmware/replacement-service path."
-    sync_ok: "Prohibited on WBS12; supported only on WBS13 as declared above."
+      write_vectors:
+        provenance: "Built from the layouts in protocol_details.writes with invented values; not captured."
+        time_set_hex: "01 05 01 00 14 05 01 00 10 65 53 f1 00 00 00 0e 10 00 00 00 00 00 00 0e 10"
+        time_set_fields: {utc: 1700000000, gmt_offset: 3600, dst_change_time: 0, next_gmt_offset: 3600}
+        time_set_reply_hex: "01 05 01 00 08 05 02 00 04 ff ff ff fe"
+        time_set_reply_fields: {drift: -2}
+        delete_all_hex: "01 01 0f 00 06 01 14 00 02 02 00"
+        wifi_off_hex: "01 01 09 00 05 01 0e 00 01 00"
+        setup_ok_hex: "01 01 13 00 00"
+  writes:
+    scope: "What the public work knows how to send beyond the read session. Every entry needs the authenticated session first unless it says setup mode. `advanced` follows the repository's disclosure rule: it marks a write that can lose data or lock a reader out and says how to recover; it does not mean withheld. None of these was sent by this project, and where the only evidence is another model the entry says so."
+    sync_ok:
+      command: 277
+      request: "Empty payload, after a complete read."
+      reply: "Echo. The scale can also send it as a device request (0x4115), which is echoed back."
+      effect: "Tells the scale the session finished. It neither deletes nor marks records: the vendor app still received every weigh-in afterwards in withings-local's test."
+      evidence: "Required on WBS13 (withings-local and the ESP32 reader; without it the scale may ignore the next connection) and on Body+. On the one reported WBS12, reconnects worked without it and nobody has sent it."
+      advanced: false
+      notes: "WBS12: unsent and its effect unestablished, which under the disclosure rule is a hazard of its own. A client that tries it on WBS12 should read and save the store first and report what happened."
+    time_set:
+      command: 1281
+      request: "TLV 1281 = utc:u32 BE | gmt_offset:int32 BE (seconds) | dst_change_time:u32 BE | next_gmt_offset:int32 BE. A client with no daylight-saving rule to hand sends 0 for dst_change_time and repeats gmt_offset."
+      reply: "TLV 1282 = drift:int32 BE, the seconds the scale's clock was off before the write."
+      effect: "Sets the scale's clock. A Body+ then rebases the timestamps of the weigh-ins it already holds."
+      evidence: "Sent on every connect by the ESP32 reader on WBS13 and by openwithings on Body+, and by the vendor app during its sync. withings-local does not send it. Unreported on WBS12."
+      advanced: false
+      notes: "This is what makes `time` trustworthy, and the drift reply bounds how far earlier timestamps were off. Send it after authentication and before reading. A client that dedupes on time should expect records read before a correction to come back under new timestamps once."
+    delete_all:
+      command: 271
+      request: "TLV 276 = {action:u8=2, rc:int8=0}."
+      reply: "Echo. A Body+ with no users answers rc=-1."
+      effect: "Empties the scale's store of weigh-ins."
+      evidence: "The vendor app sends it after uploading. openwithings sends it by default on Body+. withings-local observed the effect on WBS13 (a weigh-in the phone synced first was gone) without sending it. On WBS12 the store is seen to shrink after the vendor app syncs, by a command nobody has identified."
+      advanced: true
+      advanced_reason: "Erases every stored weigh-in from the scale. Nothing brings them back, and the vendor app will never receive them. Read and save the whole store with action 1 in the same session first."
+    setup_ok:
+      command: 275
+      request: "Empty payload, sent after SYNC_OK in a setup-mode session (one that began with PROBE_REPLY, not a challenge)."
+      reply: "Echo."
+      effect: "Closes a setup-mode session cleanly. Without it the scale shows Setup failed."
+      evidence: "openwithings on Body+; the ESP32 reader on WBS13 since v0.2.0, which notes no keys are written by it. Unreported on WBS12."
+      advanced: false
+    wifi_off:
+      command: 265
+      request: "TLV 270 = enable:int8 = 0. Command 260 with an empty payload first returns TLV 260 carrying the configured network name."
+      reply: "Echo; GET_STATE afterwards reports wifi_configured 0."
+      effect: "Puts the scale in Bluetooth mode: it stops uploading over Wi-Fi and advertises after each weigh-in instead. This is the mode change the setup steps otherwise send the owner to the vendor app for."
+      evidence: "openwithings on Body+ firmware 1651, in a setup-mode session. The vendor app's Bluetooth-mode choice is described by withings-local as this command with Wi-Fi disabled. Not sent by anyone on WBS13 or WBS12."
+      advanced: true
+      advanced_reason: "Stops the scale's own uploads, so the vendor app only gets weigh-ins when a phone is in Bluetooth range. Nothing here turns Wi-Fi back on: joining a network needs the scan-and-credentials commands, whose layouts are not in the public work read for this spec. Recover through the vendor app's Wi-Fi configuration."
+    association_keys_set:
+      command: 308
+      request: "TLV 309 = account_id:u32 BE | kl:str, then TLV 310 = advertise_key:str, each str with its one-byte length. Both values come from the owner's association record, where the second sits beside kl."
+      reply: "Echo."
+      effect: "Stores the association key the scale will demand in every later challenge."
+      evidence: "openwithings on Body+, in a setup-mode session, to give a scale back its kl after a battery change wiped it. A BLE protocol study captured the same command in the vendor app's Body Smart setup. No independent client has sent it to a WBS13 or WBS12."
+      advanced: true
+      advanced_reason: "Replaces the key every reader must prove knowledge of. Write anything other than the account's own kl and the vendor app and every other reader stop authenticating until it is put back. Keep the account's kl and advertise key before sending; recovery is this same command with those values, from a setup-mode session."
+    scale_session:
+      command: 269
+      request: "A JSON document cut into pieces, one TLV 274 per piece as a str, closed by a NULL TLV 256, packed into messages of at most 200 bytes sent back to back. One source gives pieces of at most 64 bytes; another, from captures, a 64-byte TLV value holding 63 bytes of content. The two agree if the first counts the length byte."
+      reply: "One echo of command 269 after the last message."
+      effect: "Gives the scale its users: display name, typical weight to tell people apart, height, age, sex. Without users a Body+ stores weight only."
+      evidence: "openwithings on Body+: the document is the body of a session the vendor's scale endpoint issues, fetched on the scale's behalf with the mac and secret from its setup-mode PROBE_REPLY. Whether a locally written document is accepted is untried. On Body Smart the study shows setup also sending screen lists (command 0x050C) and feature lists (0x0987), and reports that a missing screen list can make the scale skip measurements, so this command alone is not a Body Smart setup. Nobody has written a user list to a WBS13 or WBS12 outside the vendor app, and the WBS13's PROBE_REPLY secret was empty in withings-local's capture, so the Body+ way of obtaining the document may not carry over."
+      advanced: true
+      advanced_reason: "Replaces the scale's list of people. A wrong or empty list misattributes weigh-ins or drops body composition until a correct one is written. The vendor app rewrites it at its next sync, which is the recovery."
+    feature_mask_get:
+      command: 305
+      request: "Empty payload."
+      reply: "TLV 307 = mask:u32 BE. Reported 0 on a reset Body+ and 3 after a session."
+      effect: "None; a read."
+      evidence: "openwithings on Body+. The study reports -3 from this command on two other products."
+      advanced: false
+    not_layout_known:
+      units: "Command 274 sets display units. Its only published layout is from a different product (a six-byte TLV 281: operation, status, category, unit code), and the vendor app sends it during sync. Not established for these scales."
+      wifi_join: "Wi-Fi scan and credential commands exist and the vendor app uses them. No layout in the public work read here."
+      firmware: "Body Smart 1311 has a BLE firmware transfer (start 0x0401, acknowledgements 0x0402, completion 0x0403) that the study characterises and YourOwnWeigh uses to install its patched firmware. The transfer's data layout is not reproduced here; YourOwnWeigh is the working implementation and documents its two-slot recovery behaviour. A bad write can leave Bluetooth unusable and need a serial cable to recover."
+      factory_reset: "No message is known. The on-scale Reset menu is the documented way."
   entity_coverage: >
     No generic entities are declared. A WPP characteristic is a stateful
     authenticated byte stream, not a fixed-offset notification format. A
@@ -505,9 +585,9 @@ evidence:
     WBS13 reader on an ESP32: agrees on framing, the SHA-1 exchange, the META
     layout and mandatory SYNC_OK; adds the rotating BLE address, the Wi-Fi
     mode report, error -6, the unstable junk slots and the link-hold hazard.
-    It sets the scale's clock on every connect, which this spec does not.
-    (3) YourOwnWeigh, a replacement-firmware project out of scope here as a
-    path, whose analysis of stock WBS13 1311 names the impedance types.
+    It sets the scale's clock on every connect, which the read session here does not (see protocol_details.writes.time_set).
+    (3) YourOwnWeigh, which takes the other route of replacing the firmware,
+    and whose analysis of stock WBS13 1311 names the impedance types.
     (4) withings-ble-protocol-study, which documents WBS13 1311 provisioning
     and firmware and confirms the framing and the GET_STATE/GET_ALL bytes on
     other products of the family. (5) openwithings, for Body+ WBS05 only:
@@ -525,7 +605,8 @@ evidence:
     - "Whether the WBS13 BLE address really changes on reboot, and whether that is why a battery change costs the bond. The ESP32 reader reports the rotation; withings-local reports re-pairing after a battery change; nobody has tied the two together."
     - "What a battery change costs beyond the bond. A Body+ is reported to forget kl and its users as well; on WBS13 only the lost pairing is reported."
     - "Whether the first valid user ID is stable across reads on a multi-profile scale."
-    - "Whether a read-only client should be allowed to set the clock. Not doing so is the conservative choice here and leaves timestamps at the mercy of whatever last set it."
+    - "Whether TIME_SET, Wi-Fi off, the key restore and the user-list write behave on WBS13 and WBS12 as reported on Body+. Only TIME_SET and SETUP_OK have a WBS13 report."
+    - "Whether a user list written without the vendor's endpoint is accepted, which would remove the last cloud step from re-provisioning."
     - "Exact factory-reset record retention."
   artifacts:
     - type: "source_review"
@@ -539,11 +620,11 @@ evidence:
     - type: "public_research"
       artifact: "TomAnthony/YourOwnWeigh, 642296fcd59ed0270bcc24a1a249b7f7e93f17c8, firmware/wbs13/v1311/BODY_COMPOSITION.md"
       url: "https://github.com/TomAnthony/YourOwnWeigh/blob/642296fcd59ed0270bcc24a1a249b7f7e93f17c8/firmware/wbs13/v1311/BODY_COMPOSITION.md"
-      description: "MIT. Firmware analysis of stock WBS13 1311 naming types 177, 178, 189, 201-203 and 207. The project's replacement firmware and server are not part of this spec."
+      description: "MIT. Firmware analysis of stock WBS13 1311 naming types 177, 178, 189, 201-203 and 207. Its replacement firmware and server are its own project, pointed to under protocol_details.writes."
     - type: "public_research"
       artifact: "rworne/withings-ble-protocol-study, dac47c32de5de0e755eb6d90fe292c830f5444f8"
       url: "https://github.com/rworne/withings-ble-protocol-study/blob/dac47c32de5de0e755eb6d90fe292c830f5444f8/docs/BODY_SMART.md"
-      description: "MIT. WBS13 1311 provisioning exchanges and firmware structure; the family command reference. Used here for the error -6 observation and the Body Scan 2 note on characteristic 00000005. Nothing from its provisioning sequence is declared."
+      description: "MIT. WBS13 1311 provisioning exchanges and firmware structure; the family command reference. Used here for the error -6 observation and the Body Scan 2 note on characteristic 00000005. Also the source for the setup-time commands noted under protocol_details.writes."
     - type: "public_research"
       artifact: "totruok/openwithings, 6c782519f810703c5c9f2e06bff78e2e78e082a9, docs/protocol.md"
       url: "https://github.com/totruok/openwithings/blob/6c782519f810703c5c9f2e06bff78e2e78e082a9/docs/protocol.md"
@@ -558,8 +639,8 @@ remaining_unknowns:
   - "Exact firmware matrix for both models; firmware 1311 is an observed version, not a minimum or allowlist."
   - "Whether every WBS13 firmware accepts the reported non-deleting SYNC_OK behavior; never copy it to WBS12."
   - "Factory-reset retention of stored measurements and every battery-loss re-pairing case."
-  - "Local provisioning of a factory-reset scale is deliberately excluded, and is no longer accurately described as unsolved in public: openwithings restores kl and the user list on a Body+ from a setup-mode session (the user list still comes from a vendor endpoint), and the BLE protocol study documents the WBS13 provisioning exchange. Neither has been shown to stand up a WBS13 or WBS12 with no vendor service at all."
-  - "The scale's clock under a client that never sets it, and the BLE address across reboots; see evidence.open_questions."
+  - "Standing up a factory-reset WBS13 or WBS12 with no vendor service. The pieces are under protocol_details.writes: openwithings restores kl and the user list on a Body+ from a setup-mode session (the list still comes from a vendor endpoint), and the BLE protocol study documents the WBS13 exchange, which also sends screen and feature lists. Nobody has shown the whole thing working on these two models."
+  - "The BLE address across reboots; see evidence.open_questions."
   - "Other Withings models, including WBS06 Classic, WBS05/WBS05S and watches, require their own evidence and transports."
 
 helpful_urls:

@@ -48,8 +48,8 @@ There are two different ways off the vendor's cloud, and they should not be conf
 - **Point the scale somewhere else.** YourOwnWeigh patches the stock firmware so the
   scale uploads over Wi-Fi to a server the owner runs. It covers models nobody has a
   Bluetooth reader for (Body Cardio, WS-30, WS-50) and needs no Bluetooth host near
-  the scale afterwards. It also means flashing a scale. The specs here do not
-  describe it, and say so.
+  the scale afterwards. It also means flashing a scale. The specs here point to
+  it and do not reproduce its firmware transfer.
 
 ## What the projects agree on
 
@@ -81,10 +81,10 @@ These are the points that changed the two specs.
 | Fat ratio (type 6) | In the app's list | Neither Body Smart capture description has it on the wire | Says so; a percentage is derived |
 | Error −6 | Absent from withings-local's table | esphome-withings-wpp: wrong `kl`. Study: seen, cause unresolved | Added as authentication failed |
 | Algorithm byte (TLV 299) | openwithings, Body+: 0 weight only, 3 impedance | esphome-withings-wpp, Body Smart: always 0 | Do not use it to tell the two apart on Body Smart |
-| Setting the clock | withings-local: never | esphome-withings-wpp and openwithings: every connect | Still never; the cost is documented |
+| Setting the clock | withings-local: never | esphome-withings-wpp and openwithings: every connect | Documented as a write; the read session still leaves it out |
 | Fetching `kl` | — | Needs a password login; two-factor must be off (status 239) | Stated in both specs |
 | WBS06 over BLE | withings-local: Classic only | YourOwnWeigh reaches it over BLE at model group `0007` in setup mode | Recorded; not a claimed measurement path |
-| Provisioning a reset scale | Specs said unsolved | openwithings restores `kl` and users on Body+; the study documents the Body Smart exchange | Still excluded; no longer called unsolved |
+| Provisioning a reset scale | Specs said unsolved and forbade the commands | openwithings restores `kl` and users on Body+; the study documents the Body Smart exchange | The key restore and user-list writes are documented, flagged advanced, with their Body+ evidence |
 
 One thing no project resolves: nobody has shown per-person attribution working on a
 scale with several profiles from the wire alone. withings-local maps user IDs to
@@ -110,12 +110,12 @@ spec would hide:
   pushes down at every sync. Without it a Body+ gives weight only.
 - A battery change is reported to wipe the bond, `kl` and the users.
 
-A Body+ spec needs one decision first. openwithings is not read-only: it sets the
-clock, pushes the user list, and by default deletes what it has read. The two specs
-here forbid all three. A Body+ spec written to the same rule would be weight-only
-after any battery change, which may not be worth having; one that allows the user
-list has to say where that list comes from, and today it comes from a vendor
-endpoint.
+openwithings also sets the clock, pushes the user list and, by default, deletes
+what it has read. Those belong in a Body+ spec as documented writes, with the delete
+and the user list flagged advanced, the same way the two existing specs now carry
+them. An earlier version of those specs listed such commands as prohibited; that
+came from one integration's design, not from this repository's rules, and has been
+replaced.
 
 After that, in rough order of how much is already public:
 
