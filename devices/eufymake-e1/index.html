@@ -9744,6 +9744,15 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-lan-session-without-the-vendors-software" class="md-nav__link">
+    <span class="md-ellipsis">
+      A LAN session without the vendor's software
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#print-and-maintenance" class="md-nav__link">
     <span class="md-ellipsis">
       Print and maintenance
@@ -12130,6 +12139,15 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-lan-session-without-the-vendors-software" class="md-nav__link">
+    <span class="md-ellipsis">
+      A LAN session without the vendor's software
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#print-and-maintenance" class="md-nav__link">
     <span class="md-ellipsis">
       Print and maintenance
@@ -12535,8 +12553,44 @@ magic, command LE, body length LE, fixed/unknown fields, <code>chan</code>, cycl
 M5=6 with a 24-byte header and M6=5. Every captured MA uses packet type <code>c0</code>
 and packet number <code>01 00</code>. Studio writes carry little-endian epoch seconds;
 printer reads have timestamp/variant data. Every frame ends with an XOR
-checksum. The encryption is AES-CBC-like, but its session/file keys, IV,
-padding and authentication are not established.</p>
+checksum. The MA ciphertext is AES-256-CBC with PKCS7 padding under the
+printer's <code>secret_key</code> and the cloud-MQTT fixed IV: the cloud frame in another
+header (see the next section). File-transfer encryption is not established.</p>
+<h3 id="a-lan-session-without-the-vendors-software">A LAN session without the vendor's software<a class="headerlink" href="#a-lan-session-without-the-vendors-software" title="Permanent link">&para;</a></h3>
+<p>On 2026-12-28 an independent client talked to one V8260 over its owner's LAN
+with only the stored P2P id and <code>secret_key</code>. No DSK, licence or init string is
+involved, and nothing goes through the cloud.</p>
+<ol>
+<li>Send the LAN search and take the <code>0x41</code> reply's source port.</li>
+<li>Send <code>0x42</code> with the same 20-byte id to that port every 500 ms until the
+   printer sends <code>0x42</code> back; echo it once. The session is open.</li>
+<li>Trade <code>0xE0</code>/<code>0xE1</code> keepalives about once a second, and acknowledge every
+   <code>0xD0</code> data message with <code>0xD1</code>.</li>
+<li>To send, seal the JSON as for cloud MQTT, in a 64-byte header beginning
+   <code>MA &lt;len&gt; 01 01 02 04 46 c0 01 00 &lt;epoch seconds LE&gt; &lt;UUID text&gt; &lt;12 zero bytes&gt;</code>,
+   wrap it in <code>XZYH 0x3A99</code> with a <code>sign_code</code> of your own, and write it to
+   channel 0.</li>
+<li>Read <code>XZYH 0x3A99</code> units from channel 2 and open each MA frame with the same
+   key and IV. On channel 0 the printer returns a 36-byte all-zero unit with
+   your <code>sign_code</code> and the response flag set: receipt, not acceptance.</li>
+</ol>
+<p>The status query <code>{"commandType":1027,"value":0}</code> brings about 27 messages
+within two seconds. In that answer <code>1000</code> is <code>{status:{state, step, ext}}</code>, one
+level deeper than the push. <code>1143 {value:0}</code> homes and <code>1142 {value:{x:5}}</code>
+jogs. Neither needed a <code>userId</code>.</p>
+<p>Three things did not work, and are recorded so they are not retried blind:</p>
+<ul>
+<li><strong>The printer ends every session on a 15-second cycle.</strong> A session lasts
+  until the next tick whatever is happening on it. Reopening is immediate, so a
+  client reopens on demand. Either the missing handshake or a P2P stack that
+  restarts on that cycle would explain it.</li>
+<li><strong>The <code>0x3A9C</code> handshake.</strong> Sent with a random <code>taskId</code>, it makes the printer
+  go silent on that session: no reply, no pushes, no keepalive answers.</li>
+<li><strong>The light and the bed scan.</strong> <code>1133</code> reports the light and is not its
+  setter in any shape tried; <code>1105 {value:1}</code> is ignored. Both got the receipt
+  unit and nothing else.</li>
+</ul>
+<p><code>protocol_details.local_session</code> in the spec has the exact bytes and timings.</p>
 <p>Bulk files use a separate <code>AA BB</code> family, not MA fragmentation:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>AA BB | type:u8 | index:u8 | pos:u32le | len:u32le | payload | crc:u16le
 </code></pre></div>

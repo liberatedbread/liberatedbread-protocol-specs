@@ -713,7 +713,7 @@
     },
     "testing": {
       "detail": "capture-verified",
-      "notes": "No independent client has been driven end-to-end against a printer. Four owner-authorized Studio sessions on 2026-12-20 captured the local command surface of one V8260 on firmware 4.0.36 and 645 signed API request headers. Static inspection of Studio 5.2.1 and the current login page recovered the password/API signing constructions; the captures did not retain the browser shareKey, so captured HMACs were not recomputed. Public eufy-ink and E1 Monitor implementations corroborate the cloud MQTT transport and telemetry. Cross-session structural checks accepted all 6,318 captured MA frames and all 66 complete AA BB records. The capture hooks record pre-encryption buffers, not replayable network datagrams. No fresh password grant, firmware update, reset, independent P2P session or cloud-blocked local session was performed. On 2026-12-28 an independent script ran the LAN search against an owner's E1 on the same segment and got the documented reply; see protocol_details.lan_discovery and lan_surface. That covers discovery only: no session was opened and no command sent.\n",
+      "notes": "No independent client has been driven end-to-end against a printer. Four owner-authorized Studio sessions on 2026-12-20 captured the local command surface of one V8260 on firmware 4.0.36 and 645 signed API request headers. Static inspection of Studio 5.2.1 and the current login page recovered the password/API signing constructions; the captures did not retain the browser shareKey, so captured HMACs were not recomputed. Public eufy-ink and E1 Monitor implementations corroborate the cloud MQTT transport and telemetry. Cross-session structural checks accepted all 6,318 captured MA frames and all 66 complete AA BB records. The capture hooks record pre-encryption buffers, not replayable network datagrams. No fresh password grant, firmware update, reset, independent P2P session or cloud-blocked local session was performed. On 2026-12-28 an independent script ran the LAN search against an owner's E1 on the same segment and got the documented reply; see protocol_details.lan_discovery and lan_surface. Later the same day an independent client opened a P2P session with that printer over the LAN, read its unsolicited pushes and had the status query answered, with no cloud in the path and no vendor library; see protocol_details.local_session. Once the printer was idle the same client homed it and jogged it over that session. File transfer was not attempted, and nothing was tried with the printer's internet blocked.\n",
       "status": "untested"
     },
     "transport": "mqtt",
@@ -1107,7 +1107,7 @@
         "algorithm": "AES-256-CBC with PKCS7 padding.",
         "iv_ascii": "3DPrintAnkerMake",
         "key": "The raw 32-byte device secret_key.",
-        "scope": "This fixed IV is for the cloud-MQTT frame format. Do not apply it to the independent browser API or P2P ECDH sessions."
+        "scope": "This fixed IV and key also open and seal the MA frames of a LAN P2P session (local_session). Do not apply them to the independent browser API or to file transfer."
       },
       "framing": {
         "checksum": "One byte: XOR of every preceding frame byte, including magic, header and ciphertext.",
@@ -1183,7 +1183,7 @@
     "device_key_dsk": {
       "fetch_endpoint": "/v1/app/equipment/get_dsk_keys",
       "scope": "Per device; the client sends {station_sns, invalid_dsks} and stores the returned list of keys.",
-      "use": "The DSK is the ThroughTek P2P LOGIN key, not the MQTT key: it authenticates the P2P session (the SDK's device-login-with-DSK exchange). The MQTT payload key is the per-device `secret_key` from query_fdm_list, which independent clients hex-decode from 64 characters to 32 raw bytes for AES-256-CBC with the fixed IV declared in cloud_mqtt. Exact DSK length/encoding, whether it is the raw key or a KDF seed, its `expiration` semantics and P2P IV handling remain open questions.\n"
+      "use": "The DSK is the ThroughTek P2P LOGIN key, not the MQTT key: it authenticates the P2P session (the SDK's device-login-with-DSK exchange). The MQTT payload key is the per-device `secret_key` from query_fdm_list, which independent clients hex-decode from 64 characters to 32 raw bytes for AES-256-CBC with the fixed IV declared in cloud_mqtt. A LAN session opened and answered a query without the DSK (local_session), so it is either for the relay path or not checked on the LAN. Exact DSK length/encoding, whether it is the raw key or a KDF seed, its `expiration` semantics and P2P IV handling remain open questions.\n"
     },
     "lan_discovery": {
       "client_source_port": "Any. The reply is sent to the probe's source port; 32108 and ephemeral ports both worked.",
@@ -1288,7 +1288,7 @@
           "1102": "regular clean {value:1, area:[...]}; area = per-channel mask in colorSort order C,M,Y,K,W,G",
           "1116": "~9-minute clean {value:1, area:[...]}",
           "1142": "jog an axis {value:{x|y|z: +/-N}} (accepted but no-ops at a travel limit; units unconfirmed)",
-          "1143": "home axes (inferred) {value:0}",
+          "1143": "home axes {value:0}; confirmed by an independent client, see local_session.commands_tried",
           "1188": "white-ink recovery {value:1}",
           "1201": "enhanced clean (~3 min) {value:1, count:2}",
           "1207": "45-minute deep clean {value:1}"
@@ -1319,7 +1319,7 @@
         }
       },
       "consumable_wear_life_is_cloud": "Scraper and other wear-part life (part_key, remaining_status, remaining_days, max_work_life, support_reset, maintenance) is served by the cloud over HTTPS, not by the device on the P2P/MQTT channel. A fully local client does not see wear-part state and would need the cloud (or a separate device probe) for it.\n",
-      "encryption_boundary": "MA ciphertext is AES-block aligned and AES-CBC-like, but session/file keys, IVs, padding, authentication and derivation are not established. Browser ECDH/shareKey, cloud-MQTT secret_key, P2P dsk_key, per-file keys and TLS secrets are separate and are not interchangeable.\n",
+      "encryption_boundary": "MA command frames on the P2P path use the cloud-MQTT key and IV (local_session.command_frames, confirmed). File-transfer keys, IVs, coverage and authentication are not established. Browser ECDH/shareKey, P2P dsk_key, per-file keys and TLS secrets are separate from that key and are not interchangeable with it.\n",
       "frame_reference": "protocol_details.p2p_capture declares the XZYH, MA and AA BB layouts; do not substitute the older prose-only JSON/file-header model.",
       "p2p_channels": {
         "command": "ch0 — Studio commands and session/control replies",
@@ -1331,6 +1331,7 @@
       "status_model": {
         "mapping_rule": "Keep unknown state/step pairs as Unknown with the raw pair. The December captures include 2/5 and 2/7 but do not establish labels. One monitor code table calls 2/5 Preparing print while its release notes leave 2/5 unknown, so that label remains unresolved; 2/7 and 8/2 have no established label.",
         "push": "commandType 1000, shaped {state, step, ext}",
+        "query_reply": "In the answer to 1027 over a LAN session the same three fields sit one level down: {commandType:1000, status:{state, step, ext}}. Read both shapes.",
         "remote_activity": "A maintenance state can arrive without a command from the local Studio instance. It may have started on another host; do not infer a local request from a pushed state.",
         "state_steps": {
           "0/0": "idle",
@@ -1354,7 +1355,7 @@
           "5/7": "automatic flash clean",
           "5/9": "automatic moisturizing",
           "6/1": "firmware update",
-          "7/0": "home axes (inferred)",
+          "7/0": "home axes",
           "7/1": "axis jog",
           "8/0": "taking snapshot",
           "9/0": "calibration / self-check"
@@ -1553,7 +1554,7 @@
               "1": "on"
             }
           },
-          "light_level": "Raw level; observed value 2, but the complete scale is unverified."
+          "light_level": "Raw level; observed value 2, but the complete scale is unverified. Absent from the status answer of an idle printer with its light off, which was {commandType:1133, light:0}."
         },
         "1136": {
           "progress": {
@@ -1600,6 +1601,60 @@
         "freshness": "The independent monitor expires ordinary live fields after 120 seconds without a fresh report or on disconnect. Saved expiration dates persist; stale hardware is not presented as current.",
         "verification": "reported"
       }
+    },
+    "local_session": {
+      "client_frame": "64-byte header: MA, uint16 LE total length, 01 01 02 04 46 c0 01 00, epoch seconds uint32 LE, a fresh UUID as 36 ASCII characters, 12 zero bytes; then the ciphertext and the checksum. Wrapped in XZYH 0x3A99 with bytes 10..15 = 03 00 00 <sign_code> 00 00, sent on channel 0. Whether the cloud header bytes (05 01 02 05) are also accepted here was not tried.",
+      "command_frames": "Each stream carries XZYH units (p2p_capture.xzyh). An 0x3A99 unit holds one MA frame, and that frame is the cloud-MQTT frame: AES-256-CBC with PKCS7 padding under the printer's 32-byte secret_key and the fixed IV in cloud_mqtt.encryption, with the XOR checksum. Only the header bytes M3..M6 and the packet number differ (p2p_capture.ma.variants). There is no session key and no key exchange on this path.\n",
+      "commands_tried": {
+        "1027": "Answered as status_query describes.",
+        "1105": "{value:1} got its response_unit and nothing else. The fields a scan needs are unknown.",
+        "1133": "Not a setter in any shape tried: {light:1}, {value:1}, {light:1, light_level:2}, {value:{light:1}}, {value:1, light:1}, and {light:1} with the account's userId added. Each got its response_unit and nothing else, and the light stayed off. What switches the light is unknown.",
+        "1142": "{value:{x:5}} is taken: state 7/1, a reply {commandType:1142, value:0}, and idle again, all within half a second. The distance moved was not measured.",
+        "1143": "{value:0} homes. State goes to 7/0 at once; the printer sends {commandType:1143, value:1} about 11 s later and {commandType:1143, value:0} about 1.5 s after that."
+      },
+      "confirmed_on": "One E1 (V8260) on its owner's LAN, 2026-12-28, by an independent client using only the stored P2P id and secret_key. The status query was sent during a 45-minute deep clean and the commands under commands_tried once the printer was idle.",
+      "deep_clean_progress": "During the 45-minute deep clean (state 5/24) the 1207 message in the status answer carried {value:1, progress:<percent>}; one answer near the end carried {ink:2, cleanser:0.5} under 1207 instead, with no progress. A step 5/4 was seen once early in that clean.",
+      "handshake_attempts": "Two attempts at the p2p_capture.xzyh.handshake JSON, sent as an XZYH 0x3A9C unit on channel 0 with a millisecond timestamp and a random taskId (32 hex characters once, a dashed UUID once). Both times the printer acknowledged the 0xD0 and then sent nothing more on that session for as long as it was watched (25 s): no reply, no pushes, no keepalive answers and no 0xF0. A fresh session worked normally seconds later. So the handshake needs something these attempts lacked, most likely the taskId's real form, and a wrong one costs the session.\n",
+      "keepalive": "Each side sends 0xE0 about once a second and answers one with 0xE1.",
+      "needs": [
+        "p2p_did",
+        "secret_key"
+      ],
+      "not_needed": "The DSK, the APILicense and the InitString. None of them was sent. Datagrams are not scrambled on the LAN.",
+      "not_tried": [
+        "the cleans, the test print and white-ink recovery, which use ink",
+        "file transfer (channel 4, AA BB)",
+        "a session with the printer's internet access blocked",
+        "the relay path"
+      ],
+      "open_sequence": [
+        "Send the LAN search (lan_discovery.probe); the printer answers 0x41 with its P2P id from a port of its own.",
+        "Send 0x42 (same 20-byte id payload as 0x41) to that port. Repeat every 500 ms until the printer sends 0x42 back, then echo it once. The session is open. This took 0.1 to 0.8 s.",
+        "The printer also sends a 0xD1 acknowledgement for channel 7 before its 0x42. Ignore it."
+      ],
+      "printer_frame": "24-byte header beginning MA, length, 05 02 06 05 46 c0 01 00; the cloud parser reads it unchanged.",
+      "reopen": "Twelve open-and-close cycles in a row all succeeded, from port 32108 and from ephemeral ports. One session opened in the same instant another was closed got 0x41 but no 0x42; a retry worked.",
+      "replies": "A reply repeats the commandType. Some add `reply`, but 1142 and 1143 answered with `value` alone. None of the commands above needed a userId.",
+      "response_unit": "For each client unit the printer returns, on channel 0, an XZYH 0x3A99 unit with the same sign_code, response flag 1 and a 36-byte body of zeros. It means the unit arrived, not that the command was accepted.",
+      "session_lifetime": "The printer sends 0xF0 on a fixed 15-second cycle of its own: a session lasts until the next tick, so between 0.4 and 15 seconds, whether idle or in use. The cycle did not shift when sessions were opened or closed. Two explanations fit and neither is established: the client did not send the 0x3A9C handshake, or the printer restarts its P2P stack on that cycle (it reported p2pStatus false in 1128 throughout, with mqttStatus true). A new session opens at once after a close, so a client can reopen on demand and should not send on a session older than a few seconds if it needs the reply.\n",
+      "status_query": "{\"commandType\":1027,\"value\":0} is answered within about two seconds by some 27 messages on channel 2, one frame each, 1000 first. The 1068 record arrives as a one-element JSON list.",
+      "streams": {
+        "ack": "0xD1, payload D1 <channel:u8> <count:u16 BE> <count indices, u16 BE each>. Acknowledge every 0xD0, and resend one that goes unacknowledged.",
+        "channels_seen": {
+          "0": "client commands; the printer's response units",
+          "2": "printer replies and pushes"
+        },
+        "close": "0xF0, no payload, from either side.",
+        "data": "0xD0, payload D1 <channel:u8> <index:u16 BE> <bytes>. Index counts from 0 per channel and direction."
+      },
+      "synthetic_vector": {
+        "epoch_seconds": 1798502400,
+        "provenance": "The cloud_mqtt synthetic key, query and UUID in this session's client frame and wrapper. Invented values; not captured traffic.",
+        "sign_code": 7,
+        "unit_hex": "585a5948993a610000000300000700004d4161000101020446c0010000f8326b31323365343536372d653839622d313264332d613435362d3432363631343137343030300000000000000000000000004eefff5462a6254d523742cbbfea3a462eb8b99795fc98b2f674b31ad2a1c9a3b7"
+      },
+      "verification": "confirmed",
+      "without_a_query": "With nothing sent, the printer pushes a 1068 record on channel 2 about every five seconds."
     },
     "offline_ap_mode": {
       "account_requirement": "Only bound accounts, including shared accounts, may connect; anonymous hotspot printing is not established.",
@@ -1736,10 +1791,10 @@
         },
         "unresolved": "File/session key relationship, encryption coverage, IV/nonce handling, authentication, type 03/05/06 roles, retry timing and transfer-boundary overhead."
       },
-      "implementation_boundary": "These layouts support capture parsers and future client work. A complete client still needs clean-room discovery/routing, licensed-stack-independent session setup, DSK login encoding, key/IV negotiation, stream reassembly, authenticated encryption and an independently reproduced read-only query.\n",
+      "implementation_boundary": "Session setup, command framing and a read-only query are reproduced by an independent client on the LAN (local_session); they need no DSK and no vendor stack. Still missing for a complete client: the session handshake that keeps a session past the printer's 15-second cycle, file-transfer encryption, and the relay path with its DSK login.\n",
       "ma": {
         "checksum": "Final byte is XOR of every preceding frame byte.",
-        "encryption": "Ciphertext starts at header_bytes and is AES-block aligned. AES-CBC is strongly indicated, but key, IV, padding/streaming and authentication rules are unknown.",
+        "encryption": "Ciphertext starts at header_bytes and is AES-block aligned. It is AES-256-CBC with PKCS7 padding under the printer's secret_key and the cloud-MQTT fixed IV, confirmed in both directions by an independent client (local_session). There is no authentication beyond the XOR byte.",
         "p2p_cloud_difference": "P2P uses M6=4 on Studio writes and M6=5 on printer reads; do not blindly apply the cloud-MQTT M6 mapping.",
         "packet_number": "01 00 in every capture; not a sequence counter here.",
         "packet_type": "0xc0 in every capture; no MB variant or fragmented C1-C3 type was observed.",
