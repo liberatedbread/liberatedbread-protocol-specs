@@ -76,7 +76,7 @@
           "ble": {
             "pairing_required": false
           },
-          "description": "No provisioning step: the device advertises as soon as it is powered on and accepts a connection from any central. There is no account, no network credential exchange and no pairing PIN. One caveat: after every connect the vendor app runs an app-level handshake on SEEBlue protocol 0x00 — a 7-byte message [0x00 + the last 6 bytes of the phone's ANDROID_ID]. Whether the firmware rejects writes without it is unverifiable from app code, so a \"just write\" client may or may not work; implement the handshake to be safe.\n",
+          "description": "No provisioning step: the device advertises as soon as it is powered on and accepts a connection from any central. There is no account, no network credential exchange and no pairing PIN. One caveat: after every connect the vendor app runs an app-level handshake on SEEBlue protocol 0x00 — a 7-byte message [0x00 + the last 6 bytes of the phone's ANDROID_ID]. The app treats the connection as refused unless the controller answers with 60 60 (protocol_details.session), so the handshake may be a real gate. Whether the firmware ignores writes without it is not known; always send it.\n",
           "steps": [
             {
               "action": "Power the device and scan for its advertisement.",
@@ -216,6 +216,61 @@
       "notes": "Open the response channel before sending authentication or lighting commands.",
       "subscribe": true
     }
+  ],
+  "protocol_details": {
+    "session": {
+      "basis": "Static analysis of both vendor apps, com.seeblue.ledglow_moto 1.1 and 1.9.1 and com.seeblue.ledglowv2 1.4.1. No capture is held.",
+      "example": {
+        "client_id_hex": "010203040506",
+        "handshake_frame_hex": "9507000000010203040506e4",
+        "message_index": 0,
+        "notes": "Built from the envelope rules with a made-up client id. Not captured."
+      },
+      "handshake": {
+        "accepted_result": [
+          96,
+          96
+        ],
+        "app_gives_up_after_ms": 2000,
+        "command": "post_connect_handshake",
+        "otherwise": "The app disconnects and reports the connection as refused, or tries the next controller it found."
+      },
+      "message_bytes_beyond_message_length": 5,
+      "message_index": {
+        "first": 0,
+        "resend_keeps_index": true,
+        "reset_on_reconnect": false,
+        "step": 1,
+        "wraps_after": 255
+      },
+      "message_length_counts": "packet bytes only",
+      "response": {
+        "packet": [
+          {
+            "name": "answered_message_index",
+            "offset": 0
+          },
+          {
+            "name": "answered_command_id",
+            "notes": "0 for the handshake.",
+            "offset": 1
+          },
+          {
+            "length": 2,
+            "name": "result",
+            "notes": "Handshake only.",
+            "offset": 2
+          }
+        ],
+        "protocol_id": 2
+      },
+      "verification": "reported"
+    }
+  },
+  "remaining_unknowns": [
+    "Whether the controller accepts any six-byte client id, remembers the first one, or needs a reset to take another.",
+    "Whether the controller checks message_index, or only copies it into its reply.",
+    "Whether commands work without the handshake. No captured frame is held."
   ],
   "services": [
     {
@@ -1034,7 +1089,7 @@
             },
             "post_connect_handshake": {
               "command_id": 0,
-              "description": "Protocol 0x00, sent once after every connect and before any other command. The six bytes identify the client: the vendor app sends the last six of the phone's Android id. Generate six random bytes once and keep them. Whether the controller checks them, or needs this at all, is not known.\n",
+              "description": "Protocol 0x00, sent once after every connect and before any other command. The six bytes identify the client: the vendor app sends the last six of the phone's Android id. Generate six random bytes once and keep them. The controller answers on protocol 0x02; protocol_details.session has the reply. Whether it checks the six bytes is not known.\n",
               "parameters": {
                 "client_id": {
                   "max_length": 6,
@@ -1043,6 +1098,10 @@
                 }
               },
               "protocol_id": 0,
+              "retry": {
+                "attempts": 2,
+                "timeout_ms": 1000
+              },
               "template": [
                 0,
                 "{client_id}"
@@ -1051,7 +1110,7 @@
             }
           },
           "framing": {
-            "notes": "Every command below writes its packet inside the SEEBlue envelope: [0x95][message_length][message_index][protocol_id][packet][checksum]. The envelope's three variable bytes belong to the framing layer and not to any command — message_index is a per-connection sequence number the client owns, and both message_length and the checksum are derived from the finished packet — so the templates below are the packet alone, per the framing contract in schema.json. They used to spell the framed form out with `{message_length}`/`{message_index}`/ `{checksum}` placeholders that no command declared or could fill, which cost the whole spec its parse.\nFull protocol_id map (from the app's bundled LED-glow library constants): 0x00 internal (post-connect auth handshake), 0x01 lighting, 0x02 response (the device answers requests on this protocol), 0x03 bootloader (latent OTA: the app's bootloader-flasher screen sends an Intel HEX file over BLE with a version request and the opcodes start update 0x01, start block 0x02 and block data 0x03, with ~2 s block pacing; no firmware HEX is public; see features[type: firmware_update]), 0x04 generic. Protocol 0x10 carries the full LEDGlow snapshot and, in the v2 app, the UI-change commands below — those use packet [0x05, ui_id, values...] where 0x05 is a message-type byte, NOT the protocol_id.\nProtocol 0x10 also carries typed settings-snapshot blocks in the v2 app (its BLE helper's constants): type 0x06 underbody (UB), 0x07 white-wire (WW), 0x08 interior (IN), 0x09 ABC, 0x0A general (TAB). A get-features constant 0x80 exists with no observed call site.\nThe first message_index of a connection is not known: the app code read here does not show where it starts.\n",
+            "notes": "Every command below writes its packet inside the SEEBlue envelope: [0x95][message_length][message_index][protocol_id][packet][checksum]. The envelope's three variable bytes belong to the framing layer and not to any command — message_index is a sequence number the client owns, and both message_length and the checksum are derived from the finished packet — so the templates below are the packet alone, per the framing contract in schema.json. They used to spell the framed form out with `{message_length}`/`{message_index}`/ `{checksum}` placeholders that no command declared or could fill, which cost the whole spec its parse.\nmessage_length counts the packet bytes only, not the index or the protocol_id: a whole message is message_length + 5 bytes. Both vendor apps build and read it that way.\nFull protocol_id map (from the app's bundled LED-glow library constants): 0x00 internal (post-connect auth handshake), 0x01 lighting, 0x02 response (the device answers requests on this protocol), 0x03 bootloader (latent OTA: the app's bootloader-flasher screen sends an Intel HEX file over BLE with a version request and the opcodes start update 0x01, start block 0x02 and block data 0x03, with ~2 s block pacing; no firmware HEX is public; see features[type: firmware_update]), 0x04 generic. Protocol 0x10 carries the full LEDGlow snapshot and, in the v2 app, the UI-change commands below — those use packet [0x05, ui_id, values...] where 0x05 is a message-type byte, NOT the protocol_id.\nProtocol 0x10 also carries typed settings-snapshot blocks in the v2 app (its BLE helper's constants): type 0x06 underbody (UB), 0x07 white-wire (WW), 0x08 interior (IN), 0x09 ABC, 0x0A general (TAB). A get-features constant 0x80 exists with no observed call site.\nmessage_index: the app starts at 0, adds one for each new message and wraps after 255. A message sent again keeps its index. The count starts when the app's Bluetooth service does, not at each connection, so the handshake is message 0 only the first time. See protocol_details.session for the reply to it.\n",
             "scheme": "seeblue_envelope"
           },
           "name": "TX Write",
@@ -1077,7 +1136,7 @@
         }
       ],
       "name": "LEDGlow Serial Data Service",
-      "notes": "Second service (\"serial data channel\" in the app) hosting the RX/notify channel: SEEBlueLEManager fetches characteristic 0xFFE4 from THIS service, not from 0xFFE5.\n",
+      "notes": "Second service (\"serial data channel\" in the app) hosting the RX/notify channel: the vendor app fetches characteristic 0xFFE4 from THIS service, not from 0xFFE5.\n",
       "uuid": "0000ffe0-0000-1000-8000-00805f9b34fb"
     }
   ]

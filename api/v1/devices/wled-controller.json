@@ -1,5 +1,38 @@
 {
   "commands": {
+    "join_wifi": {
+      "advanced": true,
+      "advanced_reason": "Moves the controller to another network. A wrong name or passphrase takes it off the LAN until its setup network comes back.",
+      "body": "{\"nw\":{\"ins\":[{\"ssid\":\"{ssid}\",\"psk\":\"{psk}\"}]}}",
+      "description": "Store the home network's name and passphrase as network 0. It takes effect after reboot.",
+      "method": "POST",
+      "notes": "Escape both values as JSON strings.",
+      "parameters": {
+        "psk": {
+          "description": "Passphrase. Do not log or store it.",
+          "max_length": 64,
+          "type": "string"
+        },
+        "ssid": {
+          "description": "Network name.",
+          "max_length": 32,
+          "type": "string"
+        }
+      },
+      "path": "/json/cfg",
+      "transport": "http",
+      "verification": "reported"
+    },
+    "reboot": {
+      "advanced": true,
+      "advanced_reason": "Interrupts the lights and drops every connection.",
+      "body": "{\"rb\": true}",
+      "description": "Restart the controller. The LEDs go out for a few seconds.",
+      "method": "POST",
+      "path": "/json/state",
+      "transport": "http",
+      "verification": "reported"
+    },
     "set_brightness": {
       "body": "{\"bri\": {brightness}}",
       "description": "Set master brightness, 0-255. Does not turn the LEDs on: pair with turn_on when coming from off.",
@@ -309,45 +342,42 @@
               "actor": "user"
             },
             {
-              "action": "Open http://4.3.2.1/ (or any URL — the captive DNS redirects), then Config → WiFi Setup.",
+              "action": "Send the home network name and passphrase to http://4.3.2.1/json/cfg. By hand: open http://4.3.2.1/ and use Config, WiFi Setup.",
               "actor": "client",
-              "expect": "WLED settings page served on port 80."
-            },
-            {
-              "action": "Submit the home network SSID and passphrase, and optionally set the mDNS name.",
-              "actor": "client",
-              "notes": "A field left out is not left alone: the form handler reads a missing CM as an empty mDNS name, a missing AS as an empty setup network name, and a missing AP as an EMPTY setup network password, which opens the controller's own access point (an AP of asterisks only leaves the password as it was). Send CM, AS and AP as well, or use the JSON route instead: POST /json/cfg with {\"nw\":{\"ins\":[{\"ssid\":\"<ssid>\",\"psk\": \"<passphrase>\"}]}} sets that network with DHCP, leaves the names and the setup network alone, and answers {\"success\":true}, then POST /json/state with {\"rb\":true} reboots into it (WLED 0.15.0 source; neither run here). Field names are those of WLED's own settings form. Treat them as a convenience for automation, not as a stable API: the settings pages are UI, and unlike the JSON API they carry no compatibility promise across releases. WLED makes no promise for /json/cfg either.\n",
+              "expect": "HTTP 200 with {\"success\":true}. 401 means the owner set a settings PIN.",
+              "notes": "From WLED 0.15.0's source, not run here. Use this call and not the settings form. The form (POST /settings/wifi) clears every field it is not sent; protocol_details.wifi_setup.settings_form lists what each one falls back to. WLED promises no compatibility for either across releases.\n",
               "request": {
-                "action": "POST /settings/wifi",
+                "action": "POST /json/cfg",
                 "arguments": [
                   {
-                    "description": "Client SSID — the home network to join.",
-                    "name": "CS",
+                    "description": "The home network to join, at nw.ins[0].ssid. At most 32 bytes.",
+                    "name": "ssid",
                     "required": true,
                     "role": "ssid",
                     "type": "string"
                   },
                   {
-                    "description": "Client passphrase, sent in the clear. Named CP up to v0.14.x; renamed PW0…PWn when multi-WiFi landed in v0.15.0 (wled00/set.cpp).\n",
-                    "name": "PW0",
+                    "description": "Its passphrase, at nw.ins[0].psk, in the clear. At most 64 bytes. An empty string leaves the old one in place.",
+                    "name": "psk",
                     "required": true,
                     "role": "passphrase",
                     "type": "string"
-                  },
-                  {
-                    "description": "mDNS name; the device becomes reachable at <CM>.local.",
-                    "name": "CM",
-                    "required": false,
-                    "type": "string"
                   }
                 ],
+                "command": "join_wifi",
                 "protocol": "http"
               }
             },
             {
-              "action": "Save; the controller reboots and joins the home network.",
-              "actor": "device",
+              "action": "Reboot the controller so that it joins the network.",
+              "actor": "client",
               "expect": "WLED-AP disappears; the device answers _wled._tcp.local.",
+              "notes": "Wait for the first call's answer, then about a second, so the new settings are saved before the reboot. The second is this project's advice, not WLED's.",
+              "request": {
+                "action": "POST /json/state",
+                "command": "reboot",
+                "protocol": "http"
+              },
               "timeout_seconds": 60
             }
           ],
@@ -1007,6 +1037,41 @@
       "message_format": "json",
       "notes": "The socket carries state and info in the same shape as /json/si. Sending a state object over the socket applies it, so a client need not fall back to HTTP for writes. Connection capacity is small — 8 concurrent clients on ESP32, 3 on ESP8266, and a new one past the limit closes the oldest (WLED WebSocket docs) — so an app should hold one socket per device, not one per view.\n",
       "path": "/ws",
+      "verification": "reported"
+    },
+    "wifi_setup": {
+      "json_route": {
+        "also_sets": "Network 0 goes to DHCP.",
+        "leaves_alone": [
+          "mDNS name",
+          "setup network name and password",
+          "radio settings"
+        ],
+        "success_json": "{\"success\":true}"
+      },
+      "preferred": "join_wifi, then reboot",
+      "settings_form": {
+        "field_note": "CSn and PWn for network n since 0.15.0; CS and CP up to 0.14.",
+        "passphrase_field": "PW0",
+        "request": "POST /settings/wifi, form-encoded",
+        "ssid_field": "CS0",
+        "unsent_fields": {
+          "AB": "setup network behaviour becomes 0",
+          "AC": "setup network channel stays",
+          "AH": "setup network is no longer hidden",
+          "AP": "setup network password becomes empty, so that network is open; asterisks only, or 1-7 characters, leave it alone",
+          "AS": "setup network name becomes empty",
+          "CM": "mDNS name becomes empty",
+          "ETH": "Ethernet builds: Ethernet type becomes 0",
+          "FG": "forced 802.11g mode goes off",
+          "IP00_to_SN03": "static address, gateway and mask become 0, which means DHCP",
+          "RE": "ESP-NOW goes off",
+          "RMAC": "linked remote is forgotten",
+          "TX": "ESP32: transmit power drops to its lowest setting, 2 dBm",
+          "WS": "Wi-Fi sleep is allowed again"
+        }
+      },
+      "source": "https://github.com/wled/WLED/blob/v0.15.0/wled00/set.cpp and cfg.cpp, wled_server.cpp, json.cpp at the same tag",
       "verification": "reported"
     }
   }

@@ -222,6 +222,24 @@
   },
   "features": [
     {
+      "animation": true,
+      "default_frame_interval_ms": 80,
+      "max_height": 20,
+      "max_palette_colors": 256,
+      "max_width": 16,
+      "notes": "The same upload as stored_upload below, without save_to_persistent_memory: the picture shows until the next upload or a power cycle. The app keeps to 256 colours; the pack's own limit is not known. Read the size and the frame limit from 0103, 0104 and 0105 first.\n",
+      "resolution_source": "device_reported",
+      "session_open": [
+        "clear_screen",
+        "erase_animation"
+      ],
+      "type": "image_upload",
+      "variants": [
+        "Pix Backpack"
+      ],
+      "verification": "reported"
+    },
+    {
       "default_frame_interval_ms": 80,
       "format": "rgb888",
       "max_height": 20,
@@ -289,6 +307,24 @@
     }
   ],
   "protocol_details": {
+    "base_selection": {
+      "applies_to": "Every characteristic in the Pix service, 0101 to 0110.",
+      "notes": "The app's own rule. Check for the legacy service first and compare UUIDs in lower case. The mini base is chosen when the app is built, not from the services. Not tried on a pack.\n",
+      "rules": [
+        {
+          "if_service": "00000100-e984-11e7-b78e-ffd6fcc3450f",
+          "name": "legacy",
+          "use_base": "0000xxxx-e984-11e7-b78e-ffd6fcc3450f"
+        },
+        {
+          "name": "V1",
+          "otherwise": true,
+          "use_base": "0000xxxx-e984-11e7-b78e-ffd6fcc34510"
+        }
+      ],
+      "verification": "reported",
+      "when": "After connecting, from the services the pack lists."
+    },
     "ota_config_layout": {
       "description": "Fixed 215-byte blob written to characteristic 0108 during firmware update.",
       "fields": [
@@ -318,6 +354,89 @@
         "9": "STOPWATCH"
       }
     },
+    "upload": {
+      "basis": "The app's own upload code. Not run on a pack.",
+      "characteristic": "0101 of the base chosen above",
+      "example": {
+        "direction": 0,
+        "first_call_id": 0,
+        "frame_ms": 80,
+        "frames": [
+          [
+            0,
+            1,
+            1,
+            0
+          ]
+        ],
+        "height": 2,
+        "palette_rgb": [
+          [
+            255,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            255
+          ]
+        ],
+        "provenance": "Computed from the command layouts, not captured.",
+        "width": 2,
+        "writes_hex": [
+          "0007000000",
+          "010200",
+          "020100ff00000000ff",
+          "03000000000000010100",
+          "040300005000",
+          "050400",
+          "060201"
+        ]
+      },
+      "render_mode_after_clear": "The app sends none. clear_screen sets render mode 0, and nothing in the upload sets mode 1 (animation) afterwards: the app defines that mode and never uses it. So the closing set_frame_count seems to start playback. No pack has been watched doing it.\n",
+      "replies": "None. The app waits only for each Bluetooth write to finish.",
+      "steps": [
+        {
+          "command": "clear_screen"
+        },
+        {
+          "command": "erase_animation"
+        },
+        {
+          "command": "set_palette",
+          "notes": "Colours 0-159, three bytes each: red, green, blue",
+          "start_color_index": 0
+        },
+        {
+          "command": "set_palette",
+          "notes": "The remaining colours",
+          "start_color_index": 160,
+          "when": "more than 160 colours"
+        },
+        {
+          "command": "set_frame",
+          "notes": "One palette index per pixel, row by row from the top left",
+          "repeat": "each frame, index from 0"
+        },
+        {
+          "command": "set_frame_durations",
+          "notes": "Milliseconds, u16 little-endian, one per frame"
+        },
+        {
+          "command": "set_animation_direction"
+        },
+        {
+          "command": "set_frame_count",
+          "notes": "The real number of frames"
+        },
+        {
+          "command": "save_to_persistent_memory",
+          "when": "it should also play at power-on"
+        }
+      ],
+      "verification": "reported"
+    },
     "widget_input_commands": {
       "description": "SET_INPUT (opcode 8) command byte for stopwatch/countdown widgets (firmware >= 2.2.5).",
       "values": {
@@ -329,6 +448,7 @@
     }
   },
   "remaining_unknowns": [
+    "Whether a pack needs set_config with render mode 1 after an upload. The app never sends it (protocol_details.upload.render_mode_after_clear), but no pack has been tested. If a picture stays dark, try it.",
     "Does the 0101 characteristic stream RPC responses when notifications are enabled? The app declares it as the response characteristic but never subscribes — verify on hardware.",
     "MAX_FRAME (0105) value and real palette cap (256 assumed).",
     "SET_FRAME's offset u16: always 0 in the app; likely partial-frame writes — unexercised.",
@@ -762,7 +882,7 @@
         }
       ],
       "name": "Pix RPC Service (V1 base)",
-      "notes": "Same characteristic layout as the legacy-base service below; the app picks this base unless the device advertises the legacy 0100 service.\n",
+      "notes": "Same characteristic layout as the legacy-base service below; the app picks this base unless the connected device lists the legacy 0100 service.\n",
       "uuid": "00000100-e984-11e7-b78e-ffd6fcc34510"
     },
     {
@@ -1184,7 +1304,7 @@
         }
       ],
       "name": "Pix RPC Service (legacy base)",
-      "notes": "Identical layout and command semantics to the V1-base service above; only the UUID base differs (…450f instead of …4510). The app picks this base when the device advertises this legacy 0100 service, otherwise V1. Command descriptions here are abbreviated — see the V1 service block.\n",
+      "notes": "Identical layout and command semantics to the V1-base service above; only the UUID base differs (…450f instead of …4510). The app picks this base when the connected device lists this 0100 service, otherwise V1. Command descriptions here are abbreviated — see the V1 service block.\n",
       "uuid": "00000100-e984-11e7-b78e-ffd6fcc3450f"
     },
     {
