@@ -220,6 +220,7 @@ def test_the_account_password_only_goes_to_the_sign_in():
          "bad_credentials", 'accounts.us1.gigya.com says "invalid loginID or password"'),
         ([DIRECTORY, {"errorCode": 403120, "errorMessage": "Account temporarily locked out"}],
          "account_locked", "locked out"),
+        ([DIRECTORY, {"errorCode": 500001, "errorDetails": "General Server Error"}], "", "General Server Error"),
         ([DIRECTORY, SIGNED_IN, (401, {})], "reauthenticate", "HTTP 401"),
         ([DIRECTORY, SIGNED_IN, (500, {"reason": "no \x1b[2Jrobots"})], "other", "no [2Jrobots"),
         ([DIRECTORY, SIGNED_IN, {"errorMessage": "No mqtt slot"}], "", "No mqtt slot"),  # with a status of 200

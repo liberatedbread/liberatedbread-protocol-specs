@@ -952,3 +952,5 @@ def test_a_mixed_family_is_told_apart_before_blocking(specs):
     robot.title = "Roomba 705 Vac (W155040)"  # now that is done, and even this one still needs the cloud
     (warning,) = rs.warnings(robot, specs)
     assert "no way to do without the vendor's cloud" in warning
+    for safe in (True, False):
+        assert rs.needs_cloud({"local_access": {"status": "native", "internet_block_safe": safe}}) is not safe
