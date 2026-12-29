@@ -223,6 +223,11 @@ def test_iqbuds_frames():
     framing = spec["bluetooth_classic"]["serial"]["framing"]
     assert answer[framing["length_offset"]] + framing["length_adjust"] == len(answer)
 
+    serial = bytes.fromhex(spec["payload_formats"]["SerialNumber"]["example"])
+    assert serial == gaia(0x8105, b"\x00\x01TEST0001")
+    got = read(todo["read_left_serial"]["response"]["format"], serial)
+    assert (got["status"], serial[10 : 10 + serial[3] - 2]) == (0, b"TEST0001")
+
     tap = vectors["tap_setting"]
     first, second = bytes.fromhex(tap["hex"])
     assert ("left", "right", "both")[first >> 6] == tap["side"]
