@@ -6704,13 +6704,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#read-only-session" class="md-nav__link">
+  <a href="#measurement-session" class="md-nav__link">
     <span class="md-ellipsis">
-      Read-only session
+      Measurement session
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Read-only session">
+    <nav class="md-nav" aria-label="Measurement session">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -6724,6 +6724,15 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Writes
+    </span>
+  </a>
   
 </li>
       
@@ -11373,6 +11382,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../research/withings-wpp-landscape/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Withings Scales: Public Research
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../CLEANROOM_RULES/" class="md-nav__link">
         
   
@@ -11991,13 +12021,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#read-only-session" class="md-nav__link">
+  <a href="#measurement-session" class="md-nav__link">
     <span class="md-ellipsis">
-      Read-only session
+      Measurement session
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Read-only session">
+    <nav class="md-nav" aria-label="Measurement session">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -12011,6 +12041,15 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Writes
+    </span>
+  </a>
   
 </li>
       
@@ -12067,7 +12106,7 @@
 <strong>Manufacturer Status</strong>: Active</p>
 </blockquote>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
-<p>Two model profiles share a read-only measurement protocol, but their
+<p>Two model profiles share a measurement protocol, but their
 advertising, GATT endpoints and completion behavior are different:</p>
 <table>
 <thead>
@@ -12115,10 +12154,12 @@ identity filter. Do not probe WBS13 endpoints on WBS12 or vice versa. Other
 scales and watches are outside this spec; WBS06 uses its own incoming
 Bluetooth Classic transport.</p>
 <p>Once the owner has supplied an existing 32-character association key (<code>kl</code>),
-stored measurements can be read locally without a cloud round trip. The spec
-never deletes records and declares no association, roster/user, unit, Wi-Fi,
-clock, setup or firmware writes. A separate phone app can still reach and
-clear the scale first; this spec does not control that behavior.</p>
+stored measurements can be read locally without a cloud round trip. The
+measurement session described first only reads, which is the safe default for
+a second reader beside the vendor app. The protocol does more than that, and
+<a href="#writes">Writes</a> documents what the public work knows how to send: set the
+clock, clear the store, turn Wi-Fi off, restore the key, write the user list.
+A phone app can still reach and clear the scale first.</p>
 <h2 id="hardware-and-manuals">Hardware and manuals<a class="headerlink" href="#hardware-and-manuals" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -12188,15 +12229,31 @@ Manuals explain owner setup, not WPP bytes.</p>
 </tbody>
 </table>
 <p>Use the vendor app's Wi-Fi configuration flow to select Bluetooth/no-Wi-Fi
-mode. This spec never sends that command itself. An idle scale in Wi-Fi mode
+mode. That is the tested way; the message behind it is under
+<a href="#writes">Writes</a>, seen working on Body+ only. An idle scale in Wi-Fi mode
 need not advertise after a weigh-in, so Bluetooth mode is the documented
-route. Coexistence of paired BLE and Wi-Fi operation across firmware remains
-unresolved.</p>
+route. It is not a proven requirement: an independent ESP32 reader reports a
+Body Smart left in Wi-Fi mode that still advertises after a weigh-in once a
+passkey bond exists, and is read locally while it keeps uploading. The
+integration this spec is drawn from saw nothing from an <em>unbonded</em> Wi-Fi-mode
+scale and could not test a bonded one. That is one report on one scale, and
+Body Comp in Wi-Fi mode is reported silent.</p>
 <p>Supply <code>kl</code> through a secret store. It is 32 ASCII characters and is not the
 factory/session secret in a probe reply or TLS private-key material. If no
 export exists, the public integration can retrieve the owner's existing
 association key once through their account. This does not provision a reset
 scale, create a roster or generate a new association.</p>
+<p>Three things are reported to make that lookup fail, and none of them means
+the scale is missing:</p>
+<ul>
+<li>The account must sign in with an email address and a password. One that
+  uses Apple, Google or an emailed code has to set a password first.</li>
+<li>Two-factor authentication has to be off while the key is fetched. The
+  account API answers status 239 while it is on; the integration reported
+  that as "no matching scale" up to v0.5.1. Turn it back on afterwards.</li>
+<li>A token from the public developer API does not work, and that API's
+  device listing does not include the key.</li>
+</ul>
 <p>Pair as follows:</p>
 <ul>
 <li><strong>WBS13:</strong> hold the underside button for about three seconds and enter the
@@ -12208,6 +12265,20 @@ scale, create a roster or generate a new association.</p>
 <p>The scale can subsequently display “Setup failed” even when the host stored a
 valid bond. Verify the bond and an authenticated measurement session rather
 than treating that display alone as the result.</p>
+<p>Pairing traps reported by people who built a reader:</p>
+<ul>
+<li>The Body Smart shows its code only after a host has asked to pair, and the
+  exchange times out in about 30 seconds. Hold the passkey request open until
+  the code has been read; answering at once sends a stale value and fails.</li>
+<li>A host that can only offer Just Works pairing fails within milliseconds.</li>
+<li>A bond is not an encrypted link. Ask for encryption on every connect. If
+  the first subscribe is refused for insufficient authentication, the link
+  has probably not finished encrypting; do not throw away a good bond.</li>
+<li>In setup mode the Body Smart answers a probe with no encryption at all, so
+  a host that cannot start pairing itself is never prompted.</li>
+<li>Close the connection on every path, errors included. A connected scale
+  stops advertising and is reported unusable for weighing until released.</li>
+</ul>
 <p><strong>Factory reset:</strong> the on-scale menu's Reset entry wipes setup. Use it only
 when setup loss is intended; it is not a pairing repair. Preserve association
 data first. Bond/<code>kl</code> restoration will be needed, and stored-record retention
@@ -12246,24 +12317,39 @@ independent 16-byte challenge. The response uses command 296 with:</p>
 the expected answer for the client challenge. If either side's proof is
 missing, malformed or wrong, send no battery or stored-measurement request
 and no <code>SYNC_OK</code>.</p>
-<h2 id="read-only-session">Read-only session<a class="headerlink" href="#read-only-session" title="Permanent link">&para;</a></h2>
+<h2 id="measurement-session">Measurement session<a class="headerlink" href="#measurement-session" title="Permanent link">&para;</a></h2>
 <p>After strict mutual verification:</p>
 <ol>
 <li><strong>Battery:</strong> command 261, empty payload. Object 263 is a big-endian uint16
    percentage. A failed read retains the last valid value, never zero.</li>
 <li><strong>Connection reason:</strong> command 273. Object 280 is big-endian uint16:
-   1 button, 2 weigh-in.</li>
+   1 button, 2 weigh-in, 3 firmware update (the last from app analysis only).</li>
 <li><strong>Stored state:</strong> command 271 with object 276 <code>{action=0, rc=0}</code>. Object
    277 is <code>{count:int16be, oldest_time:int32be, wifi_configured:int8be}</code>.</li>
 <li><strong>All records:</strong> if count is positive, repeat with <code>action=1</code> and collect
-   through the NULL TLV. <code>action=2</code> is destructive and prohibited.</li>
+   through the NULL TLV. <code>action=2</code> empties the store; this session does not
+   send it.</li>
 <li><strong>Completion:</strong> WBS13 sends <code>SYNC_OK</code> (277) after a successful complete
    read and echoes a device-initiated one. WBS12 does neither. Finish with
    <code>DISCONNECT</code> (272), not a settings write.</li>
 </ol>
 <p>Errors use object 272 <code>{command:u16be, error:int32be}</code>. Surface busy (-2),
-unsupported (-3), rejected (-4), unauthenticated (-5), invalid arguments (-8)
-and arguments not set (-9); do not blindly retry.</p>
+unsupported (-3), rejected (-4), unauthenticated (-5), authentication failed
+(-6), invalid arguments (-8) and arguments not set (-9); do not blindly retry.</p>
+<ul>
+<li><strong>-5</strong> answers every request made before the challenge exchange has
+  finished. It means the sequence is incomplete, not that the key is wrong.</li>
+<li><strong>-6</strong> is reported as the answer to a wrong <code>kl</code>. A separate study saw it
+  during a vendor-app session without establishing why, so treat it as a
+  failed authentication and stop.</li>
+<li><strong>-3</strong> also came back for a stored-measurement request sent with no action
+  object, so it covers a malformed request as well as an unknown command.</li>
+</ul>
+<p>A setup-mode probe reply carries the unit's identity: vendor and product IDs,
+name, a 17-character MAC string, a <code>secret</code> string, hardware version,
+manufacturing ID, then bootloader, firmware and rescue versions. <code>secret</code> is
+not <code>kl</code>. The MAC, manufacturing ID and secret identify the unit and must not
+be logged or published.</p>
 <h3 id="stored-measurements">Stored measurements<a class="headerlink" href="#stored-measurements" title="Permanent link">&para;</a></h3>
 <p>Metadata object 278 contains:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>uid:u32be | valid:u8 | slot_count:u8 |
@@ -12273,6 +12359,22 @@ and arguments not set (-9); do not blindly retry.</p>
 <code>valid</code> user IDs are meaningful; later slots can contain junk. A malformed
 metadata record invalidates its following values rather than attaching them
 to the previous person/group.</p>
+<p><code>valid</code> and <code>slot_count</code> are two separate bytes. Taking the array length from
+<code>valid</code> empties the array on a guest weigh-in, reads the slot count as
+<code>attrib</code> and the first slot as <code>time</code>, and leaves thirteen bytes over. Only a
+strict length check notices.</p>
+<p>The junk is real. A second reader pulled the same stored Body Smart weigh-in
+a day apart and got a different <code>uid</code> and different slot contents each time,
+with values that look like leftover memory addresses. Never read past
+<code>valid</code>, and never key on <code>uid</code>. On a one-profile scale, <code>attrib</code> 0 with one
+valid ID is the profile and <code>attrib</code> 1 with none is a guest, who gets weight
+only.</p>
+<p><strong>The clock needs setting by someone.</strong> The measurement session does not set
+the scale's time. A Body+ is reported to count from power-on after a battery
+change until something sets its clock, then to rebase what it holds. Sending
+the time (see <a href="#writes">Writes</a>) is what two of the three public readers do
+on every connect. Without it, hold back a weigh-in whose time is implausibly
+old, and expect one to come back under a corrected timestamp later.</p>
 <p>Data object 279 is exactly eight bytes:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>value:int32be | type:u16be | exponent:int16be
 </code></pre></div>
@@ -12356,11 +12458,166 @@ from every named user at that timestamp.</p>
 </tr>
 </tbody>
 </table>
-<p>Unknown types retain raw value/type/exponent with no guessed unit. WBS12's
-reported 177, 178, 189, 201–203 and 207, and TLV 2451, remain undecoded.</p>
+<p>Fat ratio (type 6) is in the vendor app's list but neither public Body Smart
+capture description shows it arriving; fat mass and weight do. Derive a
+percentage if you want one, and label it derived.</p>
+<p>Seven more types arrive from both models. One firmware study of Body Smart
+1311 identifies them as the inputs to the scale's own calculation:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Reported meaning on Body Smart 1311</th>
+<th>Unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>189</td>
+<td>Impedance magnitude at 6.25 kHz</td>
+<td>ohm</td>
+</tr>
+<tr>
+<td>177</td>
+<td>Impedance magnitude at 50 kHz</td>
+<td>ohm</td>
+</tr>
+<tr>
+<td>178</td>
+<td>Impedance magnitude at 250 kHz</td>
+<td>ohm</td>
+</tr>
+<tr>
+<td>201–203</td>
+<td>Measured impedance phases</td>
+<td>milliradian (exponent −3)</td>
+</tr>
+<tr>
+<td>207</td>
+<td>Status of the composition calculation</td>
+<td>flags</td>
+</tr>
+</tbody>
+</table>
+<p>That is one project's reading of the firmware, not a capture, and it is not
+confirmed for Body Comp. Keep these as raw diagnostics. The scale already
+sends the results it computed from them, and Body+ uses different numbers
+for the same job. TLV 2451 is still undecoded.</p>
+<p>Nothing the measurement session does removes a record, so every session returns
+the whole store until the vendor app syncs and clears it. A phone in range
+can do that before a local reader connects. Take the largest <code>time</code> as the
+latest; list order is not documented.</p>
+<h2 id="writes">Writes<a class="headerlink" href="#writes" title="Permanent link">&para;</a></h2>
+<p>The repository's rule is to document what a protocol can do and flag the
+hazards, not to narrow a device to its read surface. These are the writes the
+public work describes. None was sent by this project. Each needs the
+authenticated session first unless it says setup mode, which is a session
+that began with a probe reply instead of a challenge.</p>
+<table>
+<thead>
+<tr>
+<th>Write</th>
+<th>Command</th>
+<th>Payload</th>
+<th>Seen working on</th>
+<th>Advanced</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Finish sync (<code>SYNC_OK</code>)</td>
+<td>277</td>
+<td>empty</td>
+<td>Body Smart, Body+. Unsent on Body Comp</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Set clock</td>
+<td>1281</td>
+<td>TLV 1281: <code>utc:u32be</code>, <code>gmt_offset:int32be</code>, <code>dst_change_time:u32be</code>, <code>next_gmt_offset:int32be</code>. Reply TLV 1282: <code>drift:int32be</code></td>
+<td>Body Smart (ESP32 reader), Body+</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Close setup session</td>
+<td>275</td>
+<td>empty, after <code>SYNC_OK</code></td>
+<td>Body Smart (ESP32 reader), Body+</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Delete all weigh-ins</td>
+<td>271</td>
+<td>TLV 276 <code>{action=2, rc=0}</code></td>
+<td>Body+; the vendor app on Body Smart</td>
+<td><strong>Yes</strong></td>
+</tr>
+<tr>
+<td>Wi-Fi off (Bluetooth mode)</td>
+<td>265</td>
+<td>TLV 270 <code>enable:int8 = 0</code>; command 260 reads the network name first</td>
+<td>Body+, setup mode</td>
+<td><strong>Yes</strong></td>
+</tr>
+<tr>
+<td>Restore association key</td>
+<td>308</td>
+<td>TLV 309 <code>account_id:u32be</code>, <code>kl</code> string; TLV 310 advertise-key string</td>
+<td>Body+, setup mode; captured in the vendor app's Body Smart setup</td>
+<td><strong>Yes</strong></td>
+</tr>
+<tr>
+<td>Write user list</td>
+<td>269</td>
+<td>JSON in TLV 274 pieces, closed by an empty TLV 256, in messages of at most 200 bytes</td>
+<td>Body+</td>
+<td><strong>Yes</strong></td>
+</tr>
+<tr>
+<td>Read feature mask</td>
+<td>305</td>
+<td>empty; reply TLV 307 <code>mask:u32be</code></td>
+<td>Body+</td>
+<td>No (a read)</td>
+</tr>
+</tbody>
+</table>
+<p>Why the flagged ones are flagged, and how to get back:</p>
+<ul>
+<li><strong>Delete</strong> erases every stored weigh-in and the vendor app will never see
+  them. Read and save the store in the same session first.</li>
+<li><strong>Wi-Fi off</strong> stops the scale's own uploads. Nothing documented here turns
+  Wi-Fi back on; that goes through the vendor app's Wi-Fi configuration.</li>
+<li><strong>Restore key</strong> replaces the key every reader must know. Anything but the
+  account's own <code>kl</code> locks out the vendor app and every other reader until it
+  is written back, from setup mode, with the saved values.</li>
+<li><strong>User list</strong> replaces who the scale thinks its people are. A wrong list
+  misattributes weigh-ins or drops body composition. The vendor app rewrites
+  it at its next sync.</li>
+</ul>
+<p>The user list on Body+ is a document a vendor endpoint issues to the scale;
+whether a locally written one is accepted is untried. On Body Smart the
+vendor app's setup also sends screen and feature lists, and a missing screen
+list is reported to make the scale skip measurements, so the user list alone
+is not a Body Smart setup.</p>
+<p>Not documented because no layout is public: joining a Wi-Fi network, setting
+display units on these scales, and the firmware transfer's data format. Body
+Smart 1311 does have a Bluetooth firmware transfer (commands <code>0x0401</code> to
+<code>0x0403</code>); <a href="https://github.com/TomAnthony/YourOwnWeigh">YourOwnWeigh</a> is the
+working implementation and the place to read about recovery. No factory-reset
+message is known; the on-scale menu is the way.</p>
 <h2 id="advertising-details">Advertising details<a class="headerlink" href="#advertising-details" title="Permanent link">&para;</a></h2>
 <p>WBS13's WITH UUID grammar is
-<code>000000SS-5749-5448-MMMM-&lt;12 hex&gt;</code>; <code>MMMM=0010</code> selects this model.</p>
+<code>000000SS-5749-5448-MMMM-&lt;12 hex&gt;</code>; <code>MMMM=0010</code> selects this model. After a
+weigh-in the last twelve digits are the scale's identity MAC, the same value
+the challenge returns; in setup mode they are zeros. Key on that, not on the
+BLE address, which one reader reports is static-random and changes when the
+scale reboots. Other model groups exist in the same grammar (0005 and 000d
+Body+, 0006 Body Cardio, 0007 Body) and are not this spec.</p>
+<p>The windows are short: about 15 seconds of setup advertising starting some
+18 seconds after the button press, and roughly 55 seconds after a weigh-in
+on Body Smart (about 40 on the one Body Comp). Nothing wakes the scale
+remotely. A missed window costs nothing but the wait.</p>
 <p>WBS12 uses FD77 service data. Its first big-endian uint16 has version in the
 high nibble and model in the low 12 bits. Following TLV header bytes pack type
 in the high nibble and length in the low nibble. Type 1 is a flags byte:
@@ -12379,13 +12636,25 @@ scaling, per-user/time/type deduplication, model routing and FragFsm. Its
 regression preserves Bob, guest and Alice at one timestamp and suppresses only
 their identical records on a reread. Fixtures use a placeholder MAC, invented
 key/challenges and invented measurements.</p>
-<p>Remaining work includes more WBS12 units/firmware, unknown type meanings,
-reset retention, battery-loss pairing and clarification of Wi-Fi/BLE
-coexistence. No local association/roster replacement is claimed.</p>
+<p>On 2026-12-29 the spec was compared, by reading only, with the integration's
+later commits and with four other public projects. The second Body Smart
+reader agrees on the framing, the SHA-1 exchange, the metadata layout and the
+need for <code>SYNC_OK</code>. The points above marked as reported come from that
+comparison, and the spec's <code>evidence.corroboration</code> says which project each
+came from. See <a href="../../research/withings-wpp-landscape/">Withings scales: who has worked out what</a>
+for the whole family.</p>
+<p>Remaining work includes more WBS12 units/firmware, a second report of Wi-Fi
+mode with a bond, whether the BLE address really rotates, what a battery
+change costs beyond the bond, the scale's clock under a client that never
+sets it, reset retention, and whether the writes seen on Body+ behave the
+same on these two models.</p>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="https://github.com/pierosavi/withings-local/blob/52cfaa1f9157972373d34ce3021dbcd481c2f907/docs/protocol.md">withings-local protocol notes at the pinned revision</a></li>
-<li><a href="https://github.com/pierosavi/withings-local/tree/52cfaa1f9157972373d34ce3021dbcd481c2f907/src/withings_wpp">withings-local read-only WPP implementation</a></li>
+<li><a href="https://github.com/pierosavi/withings-local/tree/52cfaa1f9157972373d34ce3021dbcd481c2f907/src/withings_wpp">withings-local WPP implementation (reads only)</a></li>
+<li><a href="https://github.com/NavistAuLabs/esphome-withings-wpp/blob/4ec21409c9e522dfb007be74f877ecf4f9ee139a/components/withings_wpp/README.md">esphome-withings-wpp protocol reference</a>, a second independent Body Smart reader (noncommercial licence)</li>
+<li><a href="https://github.com/TomAnthony/YourOwnWeigh/blob/642296fcd59ed0270bcc24a1a249b7f7e93f17c8/firmware/wbs13/v1311/BODY_COMPOSITION.md">YourOwnWeigh body-composition notes for Body Smart 1311</a></li>
+<li><a href="https://github.com/rworne/withings-ble-protocol-study/blob/dac47c32de5de0e755eb6d90fe292c830f5444f8/docs/BODY_SMART.md">Withings BLE protocol study: Body Smart</a></li>
 <li>Machine-readable profiles and vectors: <code>device-specs/devices/withings-body-smart-comp-ble.yaml</code></li>
 <li><a href="../withings-body-wbs06-classic/">WBS06 Classic guide</a>, a different transport</li>
 </ul>

@@ -7430,18 +7430,27 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#read-only-measurement-session" class="md-nav__link">
+  <a href="#measurement-session" class="md-nav__link">
     <span class="md-ellipsis">
-      Read-only measurement session
+      Measurement session
     </span>
   </a>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#verification-and-exclusions" class="md-nav__link">
+  <a href="#writes" class="md-nav__link">
     <span class="md-ellipsis">
-      Verification and exclusions
+      Writes
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verification-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      Verification and limits
     </span>
   </a>
   
@@ -11352,6 +11361,27 @@
   
   
     <li class="md-nav__item">
+      <a href="../../research/withings-wpp-landscape/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Withings Scales: Public Research
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../CLEANROOM_RULES/" class="md-nav__link">
         
   
@@ -11973,18 +12003,27 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#read-only-measurement-session" class="md-nav__link">
+  <a href="#measurement-session" class="md-nav__link">
     <span class="md-ellipsis">
-      Read-only measurement session
+      Measurement session
     </span>
   </a>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#verification-and-exclusions" class="md-nav__link">
+  <a href="#writes" class="md-nav__link">
     <span class="md-ellipsis">
-      Verification and exclusions
+      Writes
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verification-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      Verification and limits
     </span>
   </a>
   
@@ -12044,10 +12083,10 @@ fallback exists.</p>
 <p>WBS06 does not provide body-composition measurements in this integration.
 No fat/muscle/water/bone/heart-rate or other composition sensor should be
 created from an unknown type. <code>SYNC_OK</code> is never sent or echoed.</p>
-<p>The stock local session does not delete measurements or write association,
-roster/user, unit, Wi-Fi, clock, setup or firmware state. WBS06 v551 and
-WBS05S firmware-patch claims, YourOwnWeigh replacement services and OTA are
-all outside this spec.</p>
+<p>The measurement session reads and closes; it changes nothing on the scale.
+That is what the source integration runs, not the limit of the protocol. See
+<a href="#writes">Writes</a> for the rest. Replacing the firmware is a different route
+with its own project, noted there.</p>
 <h2 id="hardware-and-host-requirements">Hardware and host requirements<a class="headerlink" href="#hardware-and-host-requirements" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -12093,6 +12132,10 @@ association key (<code>kl</code>) through a secret store. If necessary, retrieve
 existing key once from the owner's account with the public integration's
 helper, refusing ambiguous accounts containing several WBS06 scales. Daily
 reads need no cloud connection.</p>
+<p>That lookup needs an account that signs in with an email address and a
+password, and two-factor authentication switched off while it runs. With it
+on, the account API answers status 239, which the integration reported as
+"no matching scale" up to v0.5.1.</p>
 <p>Start Classic pairing on the BlueZ host, then hold the scale's underside
 button for about three seconds and keep it in setup mode until Just Works
 pairing finishes. No PIN is required. Do not initiate pairing automatically
@@ -12134,6 +12177,12 @@ D-Bus file descriptor:</p>
 <p>There is no safe passive discovery matcher in this spec. A generic Body name,
 SPP UUID or Withings OUI is not identity. Application-level WPP verification
 is required even for the expected address and an existing bond.</p>
+<p>The scale does have a BLE half. Another project reaches a WBS06 in setup mode
+over the service <code>00000020-5749-5448-0007-000000000000</code> and characteristic
+<code>00000024-5749-5448-0007-000000000000</code>, for identity and its own firmware
+work. Nobody has reported that characteristic serving stored measurements to
+an authenticated peer, so a scanner that sees it has found this scale, not a
+second way to read it.</p>
 <h2 id="fragfsm-framing">FragFsm framing<a class="headerlink" href="#fragfsm-framing" title="Permanent link">&para;</a></h2>
 <p>The stream starts with the scale's two-byte RESET:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>01 00
@@ -12175,7 +12224,10 @@ authentication timeout.</p>
 <p>A setup-mode PROBE reply without a challenge is not an authenticated session.
 On any missing/wrong proof, issue no battery or stored-measurement read and
 no <code>SYNC_OK</code>.</p>
-<h2 id="read-only-measurement-session">Read-only measurement session<a class="headerlink" href="#read-only-measurement-session" title="Permanent link">&para;</a></h2>
+<p>Error −5 answers any request made before the exchange has finished. Error −6
+is reported on Body Smart for a wrong <code>kl</code>; it is listed as the family's
+meaning, not as something seen on a WBS06.</p>
+<h2 id="measurement-session">Measurement session<a class="headerlink" href="#measurement-session" title="Permanent link">&para;</a></h2>
 <p>After both proofs verify:</p>
 <ol>
 <li>Request battery with command 261. Object 263 is big-endian uint16 percent;
@@ -12186,7 +12238,7 @@ no <code>SYNC_OK</code>.</p>
    Object 277 is <code>{count:int16be, oldest_time:int32be,
    wifi_configured:int8be}</code>.</li>
 <li>If records exist, request all with <code>action=1</code> and collect through NULL
-   TLV 256. <code>action=2</code> deletes and is prohibited.</li>
+   TLV 256. <code>action=2</code> empties the store; this session does not send it.</li>
 <li>Do not send <code>SYNC_OK</code>. Send <code>DISCONNECT</code> (272) without waiting for an
    answer and close the accepted socket.</li>
 </ol>
@@ -12204,10 +12256,94 @@ The attributed user is the first nonzero valid user ID or <code>0</code> for gue
 unknown; <code>uid</code> is not required as a stable identity key. Across whole-store
 rereads, suppress samples by <code>(attributed_user, time, measurement type)</code>, so
 Bob 90 kg, guest 55 kg and another user 65 kg at one timestamp all survive.</p>
+<p>The measurement session does not set the scale's clock, and in Bluetooth
+mode nothing else may be setting it either. A Body+ is reported to count from power-on
+after a battery change until its time is set. Hold back a weigh-in whose time
+is implausibly old. With no <code>SYNC_OK</code> and no delete, every session returns
+the whole store; how many weigh-ins a WBS06 keeps is not reported, and the
+vendor app clears the store when it syncs.</p>
 <p>Only type 1 becomes a WBS06 weight value. The synthetic fat-ratio vector in
 the machine spec proves generic exponent parsing, <strong>not</strong> WBS06 composition
 support.</p>
-<h2 id="verification-and-exclusions">Verification and exclusions<a class="headerlink" href="#verification-and-exclusions" title="Permanent link">&para;</a></h2>
+<h2 id="writes">Writes<a class="headerlink" href="#writes" title="Permanent link">&para;</a></h2>
+<p>The repository documents what a protocol can do and flags the hazards. These
+are the WPP writes the public work describes for this family, which would
+travel in the same DATA wrapper. <strong>None has been reported on a WBS06 over
+this link</strong>; the last column says where each was seen.</p>
+<table>
+<thead>
+<tr>
+<th>Write</th>
+<th>Command</th>
+<th>Payload</th>
+<th>Seen working on</th>
+<th>Advanced</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Finish sync (<code>SYNC_OK</code>)</td>
+<td>277</td>
+<td>empty</td>
+<td>Body Smart, Body+</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Set clock</td>
+<td>1281</td>
+<td>TLV 1281: <code>utc:u32be</code>, <code>gmt_offset:int32be</code>, <code>dst_change_time:u32be</code>, <code>next_gmt_offset:int32be</code>. Reply TLV 1282: <code>drift:int32be</code></td>
+<td>Body Smart, Body+</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Close setup session</td>
+<td>275</td>
+<td>empty, after <code>SYNC_OK</code></td>
+<td>Body Smart, Body+</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Delete all weigh-ins</td>
+<td>271</td>
+<td>TLV 276 <code>{action=2, rc=0}</code></td>
+<td>Body+</td>
+<td><strong>Yes</strong></td>
+</tr>
+<tr>
+<td>Wi-Fi off (Bluetooth mode)</td>
+<td>265</td>
+<td>TLV 270 <code>enable:int8 = 0</code></td>
+<td>Body+, setup mode</td>
+<td><strong>Yes</strong></td>
+</tr>
+<tr>
+<td>Restore association key</td>
+<td>308</td>
+<td>TLV 309 <code>account_id:u32be</code>, <code>kl</code> string; TLV 310 advertise-key string</td>
+<td>Body+, setup mode</td>
+<td><strong>Yes</strong></td>
+</tr>
+<tr>
+<td>Write user list</td>
+<td>269</td>
+<td>JSON in TLV 274 pieces, closed by an empty TLV 256</td>
+<td>Body+</td>
+<td><strong>Yes</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Delete erases the stored weigh-ins for good, so save them first. Wi-Fi off
+stops the scale's own uploads and is undone through the vendor app. A wrong
+association key locks out every reader until the account's own key is written
+back from setup mode. A wrong user list misattributes weigh-ins until the
+vendor app rewrites it. <code>SYNC_OK</code> is left out of the measurement session here
+because its effect on a WBS06 is unestablished; a client that tries it should
+save the store first.</p>
+<p>WBS06 also has a Bluetooth firmware transfer, over both BLE and Classic.
+<a href="https://github.com/TomAnthony/YourOwnWeigh">YourOwnWeigh</a> uses it to install
+patched firmware that uploads to the owner's own server, and is the place to
+read about it and about recovery. Its data format is not reproduced here.</p>
+<h2 id="verification-and-limits">Verification and limits<a class="headerlink" href="#verification-and-limits" title="Permanent link">&para;</a></h2>
 <p>The source is withings-local v0.5.0 at
 <code>52cfaa1f9157972373d34ce3021dbcd481c2f907</code>, including its native RFCOMM
 listener, WPP codec/auth/measures and WBS06 guide. Upstream reports one real
@@ -12219,10 +12355,17 @@ authentication and WPP vectors, exact-MAC handling, exponent/deduplication
 and fragmented/coalesced FragFsm frames with synthetic values only. Its
 same-timestamp regression preserves Bob, guest and Alice with attribution,
 then suppresses only identical per-user/time/type records on reread.</p>
+<p>Nobody else has published the incoming Classic path. A reading of other
+public Withings work on 2026-12-29 added the BLE service above and two stock
+firmware versions for this model, 551 (built January 2019) and 1181, both
+from YourOwnWeigh, which takes the other route of replacing the firmware. See
+<a href="../../research/withings-wpp-landscape/">Withings scales: who has worked out what</a>.</p>
 <p>Open questions are the stock firmware matrix (upstream did not state a
-version for its successful scale), RESET optionality, reset retention and
-battery-loss behavior. No WBS06 v551/WBS05S patch, YourOwnWeigh replacement
-service, BLE composition path or other-model compatibility is claimed.</p>
+version for its successful scale), whether the BLE service can serve
+measurements, RESET
+optionality, reset retention, battery-loss behavior and whether any of the
+writes above behave on a WBS06 as they do elsewhere. No BLE composition path
+or other-model compatibility is claimed.</p>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="https://github.com/pierosavi/withings-local/blob/52cfaa1f9157972373d34ce3021dbcd481c2f907/docs/wbs06.md">withings-local WBS06 guide at the pinned revision</a></li>
