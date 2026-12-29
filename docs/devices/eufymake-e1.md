@@ -23,12 +23,14 @@ implementations fill in cloud signing and telemetry.
 | LAN-direct TLS WebSocket | File, thumbnail and preview transfer |
 
 - **Enumeration / identity**: cloud. `POST /v1/app/query_fdm_list` after login is
-  the only established way to learn a printer's identity, its MQTT key and its
-  P2P ID.
-- **Reachability**: the ThroughTek **PPPP** (`cs2p2p`) stack supports LAN search
+  the only established way to learn a printer's name and its keys.
+- **Finding the printer**: broadcast `F1 30 00 00` to UDP **32108**. The printer
+  answers with its P2P ID, and the reply comes from its LAN address. No account
+  is needed. Confirmed on one E1; see [Finding it on the LAN](#finding-it-on-the-lan).
+  Cloud enumeration still supplies the printer name and keys.
+- **Reachability**: the ThroughTek **PPPP** (`cs2p2p`) stack supports direct LAN
   and relay sessions. The captured sessions do not establish which route they
-  used, and UDP 32108 remains a stack-default hypothesis rather than a confirmed
-  E1 assignment. Cloud enumeration still supplies the printer name, ID and keys.
+  used.
 - **Cloud MQTT control/telemetry**: AES-256-CBC payloads use the per-device
   **`secret_key`** and fixed IV `3DPrintAnkerMake`, not the DSK. This key/IV
   applies to cloud MQTT only.
@@ -40,6 +42,26 @@ implementations fill in cloud signing and telemetry.
 Store all three per-device credentials by device ID. No route to obtain them
 directly from the printer is established.
 
+## Finding it on the LAN
+
+1. Bind UDP port 32108, with broadcast allowed.
+2. Send the four bytes `F1 30 00 00` to port 32108 at `255.255.255.255` and at
+   each interface's own broadcast address. Repeat every second for five seconds.
+3. Keep replies that start with `F1 41 00 14`. The next 20 bytes are the P2P ID:
+
+| Reply bytes | Meaning |
+|---|---|
+| 4–11 | Prefix, ASCII, padded with NUL (`USPRAKM` on the one E1 seen) |
+| 12–15 | Number, big-endian |
+| 16–23 | Suffix, ASCII, padded with NUL |
+
+For example, `f141001455535052414b4d000001e2404142434445000000` is
+`USPRAKM-123456-ABCDE` (invented number and suffix). Match that ID to `p2p_did`
+in the account's printer list to get the name and keys.
+
+This works on the same subnet only. Whether the printer answers a probe sent
+from a different port was not checked.
+
 ## Setup and credential flow
 
 The machine-readable version is `setup.methods[].token_flow` in the spec:
@@ -49,8 +71,11 @@ The machine-readable version is `setup.methods[].token_flow` in the spec:
    **password sealed** with an ephemeral P-256 ECDH exchange against a fixed
    app-embedded server key (AES-CBC, then Base64). Returns `auth_token`,
    `user_id` and the API `domain`. A second factor is an **emailed code** a
-   trusted device skips; five failures → cooldown, excess → 24-hour lock. *(The
-   seal is the one part confirmed against the live API.)*
+   trusted device skips; five failures → cooldown, excess → 24-hour lock.
+   **Send the headers `App_name: anker_make` and `Model_type: PC`.** Without both,
+   the server answers code `10000`, "Failed to request.", before it checks the
+   account. *(Confirmed on both hosts, up to the wrong-password answer `26006`; no
+   real account was signed in.)*
 2. **List printers** — `POST /v1/app/query_fdm_list` with the `X-Auth-Token`
    header; each entry carries the printer's **`secret_key`** (MQTT key) and
    **`p2p_did`**.

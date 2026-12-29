@@ -627,6 +627,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **eufyMake E1 / AnkerMake sign-in and discovery** (`eufymake-e1`). Sign-in needs two headers the
+  spec did not list, `App_name` and `Model_type`. Without them every sign-in fails with code 10000,
+  whatever the password. The LAN search is now exact: port, probe and reply layout, confirmed on a
+  real E1, and it needs no account. The printer list uses the real field names (`station_sn`,
+  `station_name`) and the `/v1/app` paths.
+
 - **LED panel details that would have broken a client.** iLEDColor's StartStream announces only the
   bytes sent in chunks, not the start and end packets, and EndStream goes to A952. SPOTLED colour
   type 128 is RGB323, not RGB332, and no SPOTLED firmware image was ever obtained. Magic Display
