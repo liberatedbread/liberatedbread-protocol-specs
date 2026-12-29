@@ -72,8 +72,7 @@ Other PPPP devices, such as cameras, answer the same probe. Keep only IDs that
 match `^[A-Z]{2}PRAKM-`. The maker's plastic printers pass too: the ID does not
 say which model it is.
 
-This works on the same subnet only. Whether the printer answers a probe sent
-from a different port was not checked.
+This works on the same subnet only.
 
 ## Setup and credential flow
 

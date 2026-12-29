@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Facts the mobile app had to hard-code or guess.** Pixel layouts and uploads for `coolledx-led-sign`
+  and `pix-backpack`; the opening messages and ability JSON for `meizu-myvu-glasses`; the Wi-Fi setup
+  commands for `magic-home-zengge-wifi`; the advertisement layout for `ge-cync-ble-mesh`; job order and
+  status bits for `cat-printer` and `fichero-d11-printer`; print commands for `brother-ql-1110nwb`; the
+  image layout for `even-g1-glasses`; and how to tell a v6 bridge for `limitlessled-milight-bridge`.
+
 - **Five products whose app was withdrawn**, read out of the old Android apps. None was tried on
   hardware. The formats have worked examples in `tests/test_app_review_specs.py`.
   - **PulsePet GoBone dog toy** (`pulsepet-gobone`): driving, automatic play and versions.
@@ -635,6 +641,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   finds them as before. Entries from before the move give the old path.
 
 ### Fixed
+
+- **Wire format corrections from the mobile app's list.** All of these come from reading vendor apps
+  and public clients; none was tried on hardware for this change.
+  - SEEBlue (`seeblue-motorcycle-led`): the length byte counts the packet bytes only. The schema said
+    it also counted the index and protocol bytes.
+  - LED space and Nyan (`led-space`, `nyan-bt-image-controller`): no length goes in front of a frame,
+    over Bluetooth or UDP, and nothing is split at 180 bytes.
+  - PAX (`pax-vape`): a message is filled to 16 bytes before it is encrypted.
+  - SP108E (`led-shop-sp108e`): the Wi-Fi setup frame had its password and token fields mislabelled.
+  - WLED (`wled-controller`): Wi-Fi setup now goes through `/json/cfg`. The settings form clears
+    every field it is not sent, the setup network's password included.
+  - iLEDcolor (`iledcolor-led-panel`): a still picture has a 22-byte item header in both public
+    sources. The 20-byte upload we once sent stays as a record only.
+  - Matter (`matter-device`): only a fallback, so a speaker or hub that speaks Matter keeps its name.
 
 - **eufyMake E1 / AnkerMake sign-in challenges** (`eufymake-e1`). The captcha image comes in the
   login reply itself, and the path the spec gave for it does not exist. The emailed-code step answers
