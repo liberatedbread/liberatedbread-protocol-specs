@@ -284,13 +284,13 @@ def test_lan_search_probe_and_reply_example():
     assert len(reply) == lan["reply_length"]
     parts = {f["field"]: reply[f["offset"] : f["offset"] + f["length"]] for f in lan["reply_payload"]}
     assert sum(len(p) for p in parts.values()) == length
-    text = "-".join(
-        (
-            parts["prefix"].rstrip(b"\0").decode("ascii"),
-            f"{int.from_bytes(parts['number'], 'big'):06d}",
-            parts["suffix"].rstrip(b"\0").decode("ascii"),
-        )
-    )
+    values = {
+        name: int.from_bytes(raw, "big") if name == "number" else raw.rstrip(b"\0").decode("ascii")
+        for name, raw in parts.items()
+    }
+    sources = [k["source"] for k in search["identity_mapping"]["stable_keys"]]
+    assert sources == [f"binary:{name}" for name in lan["composed_fields"]]
+    text = lan["composed_fields"]["p2p_did"].format(**values)
     assert text == lan["synthetic_example"]["p2p_did"]
     assert text.split("-")[0] in lan["known_prefixes"]
 
