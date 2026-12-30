@@ -244,8 +244,10 @@ no public rollback. The newer **Bespoke AI Laundry Combo** generation
 yet — its LAN OCF surface refuses the community certificate — so blocking its
 updates while it still washes from the panel is the whole game. See
 [its spec](devices/samsung-bespoke-ai-laundry-combo.md). Older Samsung
-appliances do answer a local session (LocalThings / `smartthings-local`), so a
-block there costs only the vendor cloud.
+appliances do answer a local session
+([OCF local-control generation](devices/samsung-smartthings-ocf-appliances.md),
+via LocalThings / `smartthings-local`), so a block there costs only the vendor
+cloud.
 
 ## After the vendor is gone
 

@@ -161,8 +161,10 @@ The "other Samsung devices" worth knowing about split by generation:
 
 - **Older Samsung appliances** (≈2022-era `DA_WM_TP2_20_COMMON` /
   `TP1X` boards and some earlier washers, dryers, fridges, ovens and ACs) do
-  answer a local OCF session today via
-  [LocalThings](https://github.com/mbillow/localthings) (Home Assistant) on the
+  answer a local OCF session today — see
+  [Samsung SmartThings appliances (OCF local-control generation)](samsung-smartthings-ocf-appliances.md),
+  which points at [LocalThings](https://github.com/mbillow/localthings) (Home
+  Assistant) on the
   [`smartthings-local`](https://github.com/QuiteYellow/SmartThings-Local)
   library — local control with no cloud account after setup.
 - **Samsung's oldest non-SmartThings Wi-Fi appliances** (the "Smart
