@@ -210,6 +210,38 @@ itself, which needs no hostname: [Router Setup](router-setup.md) does it on
 OpenWrt and MikroTik, and the
 [Roomba worked example](https://liberatedbread.com/firewall/) covers the rest.
 
+## Samsung SmartThings appliances: block the device, keep it paired
+
+Samsung washers, dryers, combos, fridges, ovens and ACs that work with
+SmartThings order and fetch firmware over their **standing SmartThings /
+Samsung-IoT connection**, not from a separate update host a DNS list can pick
+off. No appliance-specific firmware hostname is confirmed here; the Samsung OTN
+names that appear in TV blocklists (`samsungotn.net`, `otn.samsungcloudcdn.com`)
+are unverified for appliances. So, as with the Roomba, the tool is the firewall
+rule on the appliance, and the DNS list is at best a second layer.
+
+Two Samsung-specific catches:
+
+- **Keep it paired in SmartThings.** Removing an appliance from SmartThings
+  makes it reset its own Wi-Fi the next time it reaches Samsung, and it then
+  drops off the network until re-onboarded. Block its internet with it still
+  paired.
+- **Expect noise offline.** Some Samsung appliances drop and rejoin Wi-Fi
+  repeatedly when they cannot reach the cloud, and energy totals stop counting
+  while offline. [Router Setup](router-setup.md) option `i` keeps the LAN and
+  the router's clock/DNS reachable, which is what local control and schedules
+  need.
+
+The motivation is not hypothetical: a 2026 Bespoke firmware update is widely
+reported to have blanked the cycle screen and disabled the start button, with
+no public rollback. The newer **Bespoke AI Laundry Combo** generation
+(`WD18DB8995BZT1` and siblings) additionally has **no supported local control**
+yet — its LAN OCF surface refuses the community certificate — so blocking its
+updates while it still washes from the panel is the whole game. See
+[its spec](devices/samsung-bespoke-ai-laundry-combo.md). Older Samsung
+appliances do answer a local session (LocalThings / `smartthings-local`), so a
+block there costs only the vendor cloud.
+
 ## After the vendor is gone
 
 A shut-down service is not a reason to drop the block. A device that still
