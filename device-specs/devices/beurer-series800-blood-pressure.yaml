@@ -99,7 +99,8 @@ device:
     device.pairing), unconfirmed for the BM92; (3) whether
     BM92 actually exposes 0x2A49 Blood Pressure Feature and what it claims;
     (4) FCC ID (device.report lists a 2023-08-30 filing but is bot-blocked;
-    the printed manual should carry it); (5) whether a user-slot selection
+    the 2023 US manual prints only a Part 15 statement and no FCC ID, so it
+    needs a device-label photo); (5) whether a user-slot selection
     write precedes sync — the Pro app has a user-selection view, but its BLE
     write path could not be established. Physical user selection before
     inflation is documented in the manual.
@@ -197,6 +198,10 @@ device:
           - action: "Select user memory 1 or 2 with the User button before inflation, then take a measurement and let the result save automatically."
             actor: "user"
             expect: "Saved result followed by automatic BLE transfer; do not power off during transfer."
+            notes: >
+              `Er7` on the display means the data could not be sent: enable
+              Bluetooth on the phone and start the app or client. The monitor
+              switches itself off after one minute without a button press.
           - action: "Connect to the PREMIUM800 advertisement during transfer and let the OS bond with the device."
             actor: "client"
             request:
@@ -218,14 +223,37 @@ device:
               action: "Enable 0x2A35 indications"
             expect: "One indication per saved record; record count, ordering, and transfer completion behavior remain unverified."
     factory_reset:
-      applicable: "unknown"
-      confidence: "low"
+      applicable: true
+      confidence: "medium"
       effect: >
-        Not established. Neither app contains a BP-monitor reset procedure,
-        and no hardware was available. Stored state that a
-        reset would presumably clear: the 2x120 measurement memory, user
-        slot configuration, and any bond keys. Consult the printed manual;
-        do not invent a button sequence.
+        Erases all saved readings (both user memories) and restores the
+        settings to factory defaults.
+      description: >
+        Documented in the BM92 US manual; neither app offers a reset. The
+        manual does not say whether Bluetooth bonds are cleared. To erase only
+        one user's readings, use the shorter clear instead: with the monitor
+        on and that user selected, press MEMORY, wait for the flashing `AVG`,
+        then hold both arrow buttons for 5 seconds until `CL 0_` appears.
+      procedures:
+        - name: "Hold both arrow buttons for 15 seconds from the morning average"
+          applies_to: ["BM92"]
+          verified: false
+          basis: >
+            Beurer's 2023 US BM92 instructions, section on displaying and
+            deleting measurements. Not replayed against a monitor here.
+          hold_seconds: 15
+          power_state: "on"
+          indicator: "`CL` appears on the display."
+          steps:
+            - action: "With the monitor switched on, press the MEMORY button."
+              actor: "user"
+              expect: "`AVG` flashes on the display."
+            - action: "Press an arrow button to switch to the morning average."
+              actor: "user"
+              expect: "The morning symbol flashes. Holding the arrows from the first `AVG` screen instead is the per-user clear."
+            - action: "Hold both arrow buttons together for 15 seconds."
+              actor: "user"
+              expect: "`CL` appears; all readings are erased and settings are back to factory defaults."
     rejoin:
       in_place_supported: true
       requires_factory_reset: false
@@ -236,12 +264,15 @@ device:
         not yet confirmed on this device).
     credentials:
       wifi_passphrase_protection: "not_applicable"
-      stored_on_device: []
+      stored_on_device:
+        - "Stored readings (2 users x 120) — personal health data"
+        - "BLE bond key, if the monitor keeps one (inferred, not observed)"
       issued_to_client: []
       notes: >
-        No credentials of any kind: no WiFi, no account token on the
-        device, no pairing PIN. The only shared secret is the OS-level BLE
-        bond key, if bonding encrypts the link.
+        No WiFi credentials, no account token on the device and no app-level
+        PIN; the OS may still ask for a passkey (see device.pairing). The
+        only shared secret is the OS-level BLE bond key, if bonding encrypts
+        the link.
 
   pairing:
     required: true
@@ -259,8 +290,8 @@ device:
         BM 54 manual gives it as six digits. That also explains the app-code
         finding: neither app contains a PIN of its own because the passkey
         dialog is the operating system's, raised by the OS bonding call. Not
-        confirmed for the BM92 itself, whose manual could not be retrieved;
-        treat the length as the family's, and size the field from the
+        confirmed for the BM92 itself: its 2023 US manual was reviewed and
+        mentions no PIN, passkey or pairing code either way; treat the length as the family's, and size the field from the
         prompt.
     exclusivity:
       single_connection: true
@@ -282,17 +313,18 @@ device:
       notes: >
         The phone side is ordinary: forget the monitor in the OS Bluetooth
         settings and remove it in the app. No source describes clearing the
-        monitor's own record of a bond, and the device has no factory reset
-        established either (see `setup.factory_reset`), so a monitor that
-        refuses a second phone may have no documented way back.
+        monitor's own record of a bond. The manual's factory reset (see
+        `setup.factory_reset`) erases readings and settings but does not say
+        whether it clears bonds, so for a monitor that refuses a second phone
+        it is worth trying only as a last resort.
     notes: >
       The gate is an ordinary link-layer bond with a passkey the monitor
       displays — the reading that best fits both the app code (it calls the
       OS bonding API and carries no PIN) and Beurer's own manuals for
       sibling HealthManager Pro monitors (a PIN appears on the monitor at
       first connection and is entered on the phone). Low confidence because
-      the BM92's own manual was not available and nobody has watched it
-      pair; the vendor app and account are not involved in the bond itself.
+      the BM92's own manual says nothing about a PIN or pairing code and
+      nobody has watched it pair; the vendor app and account are not involved in the bond itself.
       One btsnoop capture of a real sync would settle the association
       model, whether indications need an encrypted link, and whether the
       monitor holds one bond or several.
@@ -795,8 +827,8 @@ helpful_urls:
     url: "https://device.report/beurer/bm92"
     description: >-
       Lists a Beurer BM92 FCC filing dated 2023-08-30; the page is
-      bot-blocked, so the exact FCC ID was not retrieved (the printed
-      Premium 800 manual should carry it).
+      bot-blocked, so the exact FCC ID was not retrieved (the 2023 US
+      Premium 800 manual does not print one).
   - title: "Bluetooth SIG Blood Pressure Profile"
     url: "https://www.bluetooth.com/specifications/specs/blood-pressure-profile-1-1-1/"
     description: >-
@@ -813,7 +845,7 @@ helpful_urls:
     url: "https://www.manualslib.com/manual/2001931/Beurer-Bm-93.html"
     kind: "manual"
     description: >
-      Vendor manual for one of the family this spec covers — the BM 93 is the model whose 0x2A35 payload tail remains an open question here.
+      Vendor manual for the BM 93, a sibling in the same HealthManager family that uses the same 0x1810/0x2A35 path.
 evidence:
   artifacts:
     - type: "static_analysis"

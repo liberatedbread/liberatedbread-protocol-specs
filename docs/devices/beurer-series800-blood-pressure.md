@@ -38,7 +38,7 @@ the vendor apps and corroborated by community work on the sister BM85.
 | Companion app | beurer HealthManager Pro (`com.beurer.healthmanager`); no account required for local use |
 | Chipset | Unknown (no teardown/FCC detail retrieved) |
 | Radio | BLE only — no WiFi |
-| FCC ID | Unknown — device.report lists a filing dated 2023-08-30 but is bot-blocked; the printed manual should carry it |
+| FCC ID | Unknown — device.report lists a filing dated 2023-08-30 but is bot-blocked, and the 2023 US manual prints none; needs a device-label photo |
 | BLE name | `PREMIUM800` |
 
 ## Initial Setup
@@ -52,14 +52,15 @@ transfers the saved result.
 | Setup required | No |
 | Method | `ble_direct` |
 | Advertised name | `PREMIUM800` (BM92), `PREMIUM800W` (BC54W) |
-| Passphrase protection | not_applicable (no WiFi, no PIN found in app code) |
+| Passphrase protection | not_applicable (no WiFi, no app-level PIN; the OS may ask for a passkey) |
 | Confidence | medium (app analysis and vendor manual; not replayed against hardware) |
 
 The app requests OS bonding and carries no PIN of its
 own. Beurer's manuals for sibling HealthManager Pro monitors (BM 96, BM 54)
 have the monitor show a PIN on its display at first connection, entered on the
 phone — so expect an OS passkey prompt (six digits on the BM 54). Unconfirmed
-for the BM92 until someone pairs one.
+for the BM92 until someone pairs one: its own manual mentions no PIN, passkey
+or pairing code.
 
 The BM92-specific manual workflow is:
 
@@ -74,7 +75,9 @@ The BM92-specific manual workflow is:
    cuff and take a measurement. The result saves automatically.
 4. With HealthManager Pro or another BLE client ready, connect and bond when
    the monitor advertises for its automatic transfer. Do not power it off
-   during transfer.
+   during transfer. `Er7` on the display means the data could not be sent:
+   enable Bluetooth on the phone and start the app. The monitor switches
+   itself off after one minute without a button press.
 5. Write standard Current Time (`0x2A2B` on service `0x1805`) so subsequent
    records carry correct timestamps.
 6. Enable **indications** on `0x2A35` (CCCD write of `0x0002`) and collect
@@ -87,10 +90,15 @@ record; use the Pro reconnect/transfer prompt or take a new measurement until
 a capture establishes other behavior. Measurements still work without the
 phone and remain in the two 120-entry user memories.
 
-**Factory reset**: unknown. Neither app contains a BP-monitor reset procedure
-and no hardware was available. Check the printed manual; do not guess a button
-sequence. A reset would presumably clear the measurement memory and user
-configuration.
+**Factory reset** (from the 2023 US manual; not verified on hardware): with the
+monitor on, press **MEMORY** (`AVG` flashes), press an arrow button to reach
+the morning average, then hold **both arrow buttons for 15 seconds** until `CL`
+appears. This erases every saved reading and restores the default settings. The
+manual does not say whether Bluetooth bonds are cleared.
+
+**Clearing one user's readings**: with the monitor on and that user selected,
+press **MEMORY**, then hold both arrow buttons for **5 seconds** until `CL 0_`
+appears.
 
 **Rebinding to a new phone**: just pair from the new phone. There is no network
 credential to move. If the device stops accepting new bonds, remove the

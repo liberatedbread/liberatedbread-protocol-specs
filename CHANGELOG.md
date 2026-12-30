@@ -531,7 +531,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   names a command to send on a timer, or in answer to a notification. The JLX
   laser meter, which hangs up after about 44 s if its keep-alives go unanswered,
   is the first user, with Acaia scales, Even G1, MYVU, SmartRow, four Govee
-  lights, Chemion, Furby Connect, LEGO SMART Play, the Kano wand, Marstek
+  lights, Furby Connect, LEGO SMART Play, the Kano wand, Marstek
   batteries and SmartDawn lights. SOMA V2, QuietCool and the Wyze Lock Bolt now
   say how soon they drop an idle link.
 
@@ -682,6 +682,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   finds them as before. Entries from before the move give the old path.
 
 ### Fixed
+
+- **About 230 device specs checked again against their research.** Each proposed change was checked
+  by a second reader against the source, and the result was reviewed once more. Nearly all of it
+  comes from vendor apps, manuals and public clients; no device was driven for this change. If you
+  built a client from an older version, these are the ones that would have failed or done harm:
+  - AM43 blind motors (`am43-blind-motor`): the command called "reset limits" is really a factory
+    reset. It is renamed, and setting the travel limits over Bluetooth is now documented.
+  - Schlage locks (`schlage-smart-locks`): one history download size could have written to the
+    factory-reset attribute. The timezone, user ID and firmware-update details are also corrected.
+  - Rabbit Air (`rabbit-air-purifier`): the Wi-Fi module versions that accept a control key were
+    swapped. Each model now has its own setup and reset steps.
+  - Tapo and Kasa KLAP (`tplink-tapo-klap`): the starting sequence number and its test vectors.
+  - Apple AirPort (`apple-airport-acp`): the login session key is 40 bytes, not 20.
+  - Omron (`omron-connect`): the sending and receiving channels were the wrong way round.
+  - Insta360 (`insta360-camera`): "authorized" and "refused" were the wrong way round. The Wi-Fi
+    HTTP control is added.
+  - Nuki (`nuki-smart-lock`): the pairing steps, and a paperclip reset that was wrong.
+  - June oven (`june-oven`): the pairing PIN, and why the oven rejects a replacement server.
+  - Victron (`victron-instant-readout-ble`): how a missing current reading is recognised. Ten more
+    product types are added.
+  - OBDLink MX+ (`obdlink-mx-plus`): it is a Bluetooth Classic adapter.
+  - Also corrected: Lightify gateway, Parrot drones, SwitchBot, UREVO walking pads, VanMoof,
+    Fingerbot and BowFlex 560.
+- **Some commands have new names, because the old ones were wrong.** Clients that look them up by
+  name need updating: `am43-blind-motor`, `astral-hoops`, `chemion-glasses`, `magic-display`,
+  `schlage-smart-locks`, `seeblue-motorcycle-led` and `urevo-walking-pad`. On Chemion, `play_slot`
+  is now a different message.
+- **`dyson_discover.py` reports the real serial.** It used the hostname; the serial is in the
+  service name.
 
 - **Wire format corrections from the mobile app's list.** All of these come from reading vendor apps
   and public clients; none was tried on hardware for this change.

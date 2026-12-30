@@ -1086,7 +1086,7 @@ each one replaces a special case.
 ### P22 — Keeping a BLE link open { #p22 }
 
 **Status: landed.** Top-level `keep_alive` is in `schema.json` and used by the
-JLX laser meter, Acaia, Even G1, MYVU, SmartRow, Chemion, Furby Connect, LEGO
+JLX laser meter, Acaia, Even G1, MYVU, SmartRow, Furby Connect, LEGO
 SMART Play, Kano wand, Marstek, SmartDawn and four Govee specs. The mobile app
 does not read it yet.
 
@@ -1136,7 +1136,7 @@ either/or behaviour, false matches included.
 ### P24 — Breaking ties between matches { #p24 }
 
 **Status: landed (schema).** `identification.service_data` (10 specs) and
-`identification.local_name_advisory` (10 specs).
+`identification.local_name_advisory` (14 specs).
 
 **Problem.** Two specs can match one device equally well, and the evidence that
 would separate them had nowhere to go. Xiaomi products share the `fe95` UUID but
