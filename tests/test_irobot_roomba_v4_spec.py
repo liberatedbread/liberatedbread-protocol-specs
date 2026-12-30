@@ -137,5 +137,8 @@ def test_firmware_entry_and_legacy_boundary():
     assert SPEC["local_access"]["status"] == "native"
     assert SPEC["local_access"]["internet_block_safe"] is False
     assert "w155040_local_mqtt" in DETAILS
-    assert SPEC["device"]["testing"]["detail"] == "capture-verified"
+    # The schema reserves "capture-verified" for captures this project holds, and
+    # it holds none for this device.
+    assert SPEC["device"]["testing"]["status"] == "untested"
+    assert "detail" not in SPEC["device"]["testing"]
     assert DETAILS["aws_sigv4"]["not_mqtt"].startswith("Cognito SigV4 is for HTTPS")
