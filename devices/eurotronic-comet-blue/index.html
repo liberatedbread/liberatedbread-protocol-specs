@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12306,7 +12306,9 @@ has not.</p>
   timer). The same EUROprog 2 app drives both, and they use the same UUID
   base, but the protocol is not the same. See
   <a href="#telling-the-siblings-apart">Telling the siblings apart</a>.</li>
-<li><strong>Comet Zero Blue.</strong> It is in neither vendor app's device list. Do not
+<li><strong>Comet Zero Blue.</strong> It is not in EUROprog 2's device list or in the
+  analysed ET Blue 1.0.2, but ET Blue's Google Play listing named it as of
+  2026-11-01. That does not show it uses the same GATT table, so do not
   assume it speaks this protocol.</li>
 <li><strong>Genius BLE100.</strong> ET Blue drives it with the same Comet Blue UUIDs, so it
   probably shares this table. That is unverified.</li>
@@ -12606,6 +12608,11 @@ published a GATT dump. Match characteristics by UUID, not by handle.</p>
 <li>A non-zero write status is a wrong PIN.</li>
 <li>Whether a wrong PIN produces an ATT error, a disconnect or both is not
   established. Nor is whether repeated wrong PINs lock the valve out.</li>
+<li>rikroe's Home Assistant custom component reads the battery
+  (<code>47e9ee2c-47e9-11e4-8939-164230d1df67</code>) after the PIN write. It treats a
+  timeout of that read as a likely wrong PIN on Linux and ESPHome Bluetooth
+  backends. So check the write status, and also confirm the PIN with a gated
+  read such as this one.</li>
 </ul>
 <h3 id="temperature-block-47e9ee2b-47e9-11e4-8939-164230d1df67">Temperature block (<code>47e9ee2b-47e9-11e4-8939-164230d1df67</code>)<a class="headerlink" href="#temperature-block-47e9ee2b-47e9-11e4-8939-164230d1df67" title="Permanent link">&para;</a></h3>
 <table>
@@ -12700,6 +12707,10 @@ mean, and write them all back.</p>
 <li>rikroe reports that a holiday in progress reads back hour <code>128</code> in its
   start. The manual mentions six vacation profiles, but the valve exposes
   eight slots and every client addresses all eight.</li>
+<li>rikroe's library (v1.4.0 and v2.0.0) writes nine <code>0x00</code> bytes when start
+  equals end, or when the temperature is below 8.0 °C or at or above 29.0 °C.
+  That is a client artefact, not a documented way to clear a slot. What the
+  valve does with it is unknown.</li>
 </ul>
 <h3 id="firmware-update-role-level-only">Firmware update (role level only)<a class="headerlink" href="#firmware-update-role-level-only" title="Permanent link">&para;</a></h3>
 <p>Characteristic <code>47e9ee40-47e9-11e4-8939-164230d1df67</code> carries EUROprog 2's
@@ -12832,17 +12843,29 @@ implementations.</p>
 </li>
 <li>On older firmware the PIN write went out too soon after connecting. Wait
     1 s and retry.</li>
+<li><strong>The PIN write seems to go through, but reading the battery times out.</strong>
+  This is likely a wrong PIN on Linux and ESPHome Bluetooth backends,
+  according to rikroe's Home Assistant custom component.</li>
 <li><strong>A name-filtered scanner does not find the valve.</strong> EUROprog 2 matches
   only the exact name <code>Comet Blue</code> and applies no UUID filter, and a rebadge
   may advertise another name. Filter on service
   <code>47e9ee00-47e9-11e4-8939-164230d1df67</code> instead, with active scanning on.</li>
 <li><strong>The valve turns OFF after a third-party client changed only comfort or
-  eco.</strong> This is a defect in rikroe's library. When the setpoint is not
-  supplied, it leaves <code>0x00</code> instead of <code>0x80</code> in byte 1 of the temperature
-  block. rikroe's Home Assistant component says in a code comment that the
-  valve turns OFF otherwise, and its climate entity works around the defect
-  by always resending the setpoint. Send <code>0x80</code> in every field you are not
-  changing.</li>
+  eco.</strong> This is a defect in rikroe's library v1.4.0, fixed in v2.0.0. When
+  the setpoint is not supplied, v1.4.0 leaves <code>0x00</code> instead of <code>0x80</code> in
+  byte 1 of the temperature block. rikroe's Home Assistant custom component,
+  which pins v1.4.0, says in a code comment that the valve turns OFF
+  otherwise, and works around the defect by always resending the setpoint.
+  Send <code>0x80</code> in every field you are not changing.</li>
+<li><strong>Offsets or schedules look wrong in a client built on rikroe's library
+  v1.4.0.</strong> All three defects are fixed in v2.0.0.</li>
+<li>Positive temperature offsets are written undoubled and truncated
+    (+1.5 °C is sent as <code>01</code>, not <code>03</code>), so the valve gets too small an
+    offset. Negative offsets are right.</li>
+<li>Schedule periods 3 and 4 are displayed wrongly: period 2 is repeated as
+    period 3, period 3 is shown as period 4, and the real period 4 never
+    appears. The bytes on the valve are correct.</li>
+<li>A holiday that starts or ends on day 31 is rejected when read back.</li>
 <li><strong>Switching to manual or auto mode also clears the child lock.</strong> rikroe's
   mode switch writes flags byte 0 as <code>0x01</code> or <code>0x00</code> without reading it
   first, which drops bit 7. Do a read-modify-write instead.</li>

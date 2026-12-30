@@ -121,12 +121,13 @@
   ],
   "local_access": {
     "covers": [
-      "Identity, size, battery and frames of touches"
+      "Identity, size, battery and frames of touches",
+      "Decoding pressure and labels",
+      "Setting the lights, which an open project does on a real unit"
     ],
     "not_covered": [
       "Loading new overlay layouts, which has no public description",
-      "Raw data over Bluetooth, which nobody has shown to exist",
-      "Setting the lights: the registers are listed, the write is not tested"
+      "Raw data over Bluetooth, which nobody has shown to exist"
     ],
     "status": "native",
     "summary": "Touches and pressure over USB, with no account or cloud. The maker's own library is open source."
@@ -146,16 +147,68 @@
         "8": "peak, 6 bytes"
       },
       "header": "contents[1], counter[1], time[4], then each section that `contents` names",
-      "pressure": "Compressed with a run-length scheme. The open Sensel-Morph-Liberation project documents and implements it.\n",
-      "scaling": "Divide positions by 2 to the power of register a0 (256 on the measured unit) for millimetres from the top left, and force by 2 to the power of a1. Area counts sensor cells. Touch IDs are reused, so they do not name a finger. The unit of the time field is not known.\n",
+      "labels": {
+        "example": "02 02 01 01 on a 5-cell grid gives 255, 255, 1, 1, 255.",
+        "notes": "Which touch each cell belongs to. Starts at the byte after the pressure data. Enlarge by repeating the nearest cell, never by blending.\n",
+        "steps": [
+          "The first run is background: read a length and output that many cells of 255. No label byte follows.",
+          "Any other run is a length, then a label byte. Output (byte & 0x7f) that many times.",
+          "If the label byte is below 0x80 the next run is background. Otherwise it is another label run.",
+          "Stop when exactly columns * rows cells are out."
+        ],
+        "verification": "reported"
+      },
+      "number_format": "Pressure and labels use numbers of one or two bytes. If bit 7 of the first byte is clear, that byte is the value. Otherwise the value is (first & 0x7f) | (second << 7).\n",
+      "peak_position": "Sources disagree on peak x and y. The maker's library scales them like other positions; the open Sensel-Morph-Liberation project measured whole millimetres that need no scaling. Peak force scales like force in both.\n",
+      "pressure": {
+        "example": "03 f5 09 is base 3, then 1269 zeros: an untouched medium grid of 47 * 27 cells.",
+        "steps": [
+          "Read one number: the base.",
+          "Start in zero mode: read n, output n zero cells, then switch to value mode.",
+          "In value mode, read v. If v is not 0, output one cell of base + v and stay. If v is 0, output nothing and return to zero mode.",
+          "Stop when exactly columns * rows cells are out. Without labels, that must also be the end of the data.",
+          "Divide each cell by 2 to the power of register a1 for force."
+        ],
+        "verification": "reported"
+      },
+      "scaling": "Divide positions by 2 to the power of register a0 (256 on the measured unit) for millimetres from the top left, and force by 2 to the power of a1 (8 on that unit). Area counts sensor cells, divided by 2 to the power of a2 (1 on that unit). The ellipse group starts with its orientation, a signed 16-bit value: divide by 2 to the power of a3 (16 on that unit) for degrees. Touch IDs are reused, so they do not name a finger. The unit of the time field is not known.\n",
       "section_order": "Touches, tilt sensor, then compressed pressure and labels.",
+      "source_grid": {
+        "expansion": "Pressure and labels arrive on this smaller grid. Each side grows to (n - 1) * scale + 1, which is 185 by 105 for both. Pressure is smoothed with four-tap interpolation along each axis; the exact weights are not established.\n",
+        "high": {
+          "columns": 93,
+          "reply": "00 00 5d 35 02 02",
+          "rows": 53,
+          "x_scale": 2,
+          "y_scale": 2
+        },
+        "medium": {
+          "columns": 47,
+          "reply": "00 00 2f 1b 04 04",
+          "rows": 27,
+          "x_scale": 4,
+          "y_scale": 4
+        },
+        "notes": "Measured on one unit; low detail was not. That unit once sent a medium grid while reporting high, so check that the data fills the grid exactly.\n",
+        "register_1c": "6 bytes. Bytes 2 to 5, counting from 0, are columns, rows, x scale and y scale.",
+        "verification": "reported"
+      },
+      "tilt_sensor": "x[2], y[2], z[2], each signed. About 15,600 counts per g, estimated by the open project from one unit at rest.\n",
       "touch_state": {
         "0": "invalid",
         "1": "started",
         "2": "moved",
         "3": "ended"
       },
-      "touches": "count[1], then per touch: ID[1], state[1], x[2], y[2], force[2], area[2]. Extra groups follow if register 4b asks for them."
+      "touches": "extra-fields mask[1] (same bits as register 4b), count[1], then per touch: ID[1], state[1], x[2], y[2], force[2], area[2], and the extra groups this mask names, lowest bit first. The section starts with two bytes, not one: reading the mask as the count shifts every later field.\n"
+    },
+    "lights": {
+      "chunk": "size[2], up to 512 bytes of data, sum of the data. Each chunk is answered by 07.",
+      "data": "One brightness per light, 1 or 2 bytes each as register 81 says, from 0 to the value in register 82. Register 84 gives the number of lights. Every write sends all of them.\n",
+      "header": "01 80 00 04, total size[4], sum of those four size bytes. Answered by 07 80.",
+      "header_example_24_bytes": "01 80 00 04 18 00 00 00 18",
+      "notes": "The maker's library and the open project agree on these bytes, and the open project drives the lights this way on a real unit.\n",
+      "verification": "reported"
     },
     "registers": [
       {
@@ -190,6 +243,30 @@
       },
       {
         "access": "read",
+        "address": "0b",
+        "name": "Firmware release",
+        "size": 1
+      },
+      {
+        "access": "read",
+        "address": "0c",
+        "name": "Device ID",
+        "size": 2
+      },
+      {
+        "access": "read",
+        "address": "0e",
+        "name": "Device revision",
+        "size": 1
+      },
+      {
+        "access": "read, variable size",
+        "address": "0f",
+        "name": "Serial number: text, padded with ff on the measured unit",
+        "size": 0
+      },
+      {
+        "access": "read",
         "address": "10",
         "name": "Sensor columns",
         "size": 2
@@ -213,6 +290,24 @@
         "size": 4
       },
       {
+        "access": "read, variable size",
+        "address": "1c",
+        "name": "Compressed grid (see frame.source_grid)",
+        "size": 0
+      },
+      {
+        "access": "read and write",
+        "address": "20",
+        "name": "Highest frame rate, unit not known (2000 on the measured unit)",
+        "size": 2
+      },
+      {
+        "access": "read and write",
+        "address": "22",
+        "name": "Frame buffering: 0 off, otherwise how many frames to hold",
+        "size": 1
+      },
+      {
         "access": "read and write",
         "address": "23",
         "name": "Detail: 0 high, 1 medium, 2 low",
@@ -227,7 +322,7 @@
       {
         "access": "read and write",
         "address": "25",
-        "name": "Scanning: 0 off, 1 on request",
+        "name": "Scanning: 0 off, 1 on request, 2 continuous (see replies.continuous_frame)",
         "size": 1
       },
       {
@@ -250,8 +345,44 @@
       },
       {
         "access": "read and write",
+        "address": "41",
+        "name": "Merge nearby touches: 0 off, 1 on",
+        "size": 1
+      },
+      {
+        "access": "read and write",
+        "address": "47",
+        "name": "Smallest force that counts as a touch (24 on the measured unit)",
+        "size": 2
+      },
+      {
+        "access": "read and write",
         "address": "4b",
         "name": "Extra fields per touch",
+        "size": 1
+      },
+      {
+        "access": "read",
+        "address": "60",
+        "name": "Tilt sensor x, signed",
+        "size": 2
+      },
+      {
+        "access": "read",
+        "address": "62",
+        "name": "Tilt sensor y, signed",
+        "size": 2
+      },
+      {
+        "access": "read",
+        "address": "64",
+        "name": "Tilt sensor z, signed",
+        "size": 2
+      },
+      {
+        "access": "read",
+        "address": "70",
+        "name": "Battery status, values not known",
         "size": 1
       },
       {
@@ -259,6 +390,30 @@
         "address": "71",
         "name": "Battery percent",
         "size": 1
+      },
+      {
+        "access": "read",
+        "address": "72",
+        "name": "Power button pressed",
+        "size": 1
+      },
+      {
+        "access": "read and write, variable size",
+        "address": "80",
+        "name": "Brightness of every light (see lights)",
+        "size": 0
+      },
+      {
+        "access": "read",
+        "address": "81",
+        "name": "Bytes per light in register 80",
+        "size": 1
+      },
+      {
+        "access": "read",
+        "address": "82",
+        "name": "Highest light brightness",
+        "size": 2
       },
       {
         "access": "read",
@@ -277,9 +432,46 @@
         "address": "a1",
         "name": "Force scale, as a power of two",
         "size": 1
+      },
+      {
+        "access": "read",
+        "address": "a2",
+        "name": "Area scale, as a power of two",
+        "size": 1
+      },
+      {
+        "access": "read",
+        "address": "a3",
+        "name": "Angle scale, as a power of two",
+        "size": 1
+      },
+      {
+        "access": "read",
+        "address": "a4",
+        "name": "Time scale, as a power of two",
+        "size": 1
+      },
+      {
+        "access": "not known",
+        "address": "d0",
+        "name": "Device open. Listed by the maker but never used by its library, so the effect is not known",
+        "size": 1
+      },
+      {
+        "access": "write",
+        "address": "e0",
+        "name": "Soft reset: writing 1 restarts the unit, so never use it as a probe",
+        "size": 1
+      },
+      {
+        "access": "read",
+        "address": "ec",
+        "name": "Error code",
+        "size": 1
       }
     ],
     "replies": {
+      "continuous_frame": "With register 25 set to 2, frames arrive without being asked for. They start with 09 instead of 03 and are otherwise the same, and one can arrive ahead of another reply. From the maker's library only; the open project never used this mode.\n",
       "fixed_read": "01, register, size[2], payload, checksum",
       "variable_read": "03, register, 00, size[2], payload, checksum. Ask with size 00.",
       "write": "05, register"

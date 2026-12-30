@@ -3699,7 +3699,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4329,7 +4329,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12244,9 +12244,11 @@ ASSA ABLOY shut down the Kevo app and web portal
 (<a href="https://www.kwikset.com/support/answers/what-does-the-kevo-app-shutdown-mean-to-my-kevo-door-lock">Kwikset support notice</a>,
 <a href="https://ca.weiserlock.com/support/troubleshooting/support-articles/kevo-app-shutdown">Weiser notice</a>).
 Remote control, eKey management and the Kevo Plus gateway relay all died with
-it. The physical key and key fobs still work — which proves the lock's BLE
-authentication is fully self-contained — so <strong>local BLE is the only remaining
-electronic control path</strong>.</p>
+it. The physical key and key fobs still work, so the lock can authenticate
+over BLE with no cloud behind it, and <strong>local BLE is the only remaining
+electronic control path</strong>. One exception: a phone permission whose certificate
+type is <code>0x22</code> ("server-verified") needs a fresh cloud answer on every use.
+Whether the UniKey API behind the app still answers has not been checked.</p>
 <p>The complete phone-side BLE protocol was recovered from the Android app
 (<code>com.unikey.kevo</code> v3.1.1.33967p, unobfuscated) and re-verified for this
 document. No public documentation of the Kevo GATT profile existed before;
@@ -12323,7 +12325,7 @@ provisioning is genuinely required.</p>
 </tr>
 <tr>
 <td>Confidence</td>
-<td>medium (full exchange read from the decompiled app; not run against hardware here)</td>
+<td>low (exchange read from the decompiled app; not run against hardware, and lock acceptance of a self-issued certificate is unproven)</td>
 </tr>
 </tbody>
 </table>
@@ -12332,16 +12334,25 @@ the GATT service; the user puts the lock in enroll mode physically; the lock
 connects and drives a certificate+nonce exchange (device cert <code>0x29</code>, server
 cert <code>0x28</code>, phone nonce <code>0x40</code>, lock hardware cert <code>0x21</code>, manufacturer chain
 <code>0x22</code>, lock nonce <code>0x43</code>, session certificate <code>0x60</code>). Both sides then derive
-the shared secret (see below). The official app registers the new eKey to the
-cloud afterwards, but that step is irrelevant for local operation — caveat: it
-is <strong>unknown</strong> whether the lock later de-auths devices that never appear in
-the cloud (the <code>0xF0</code> "deny and wipe" verdict exists), so keep your derived
-secret and certs safe.</p>
-<p><strong>Credential extraction</strong> (the other route): per-lock shared secrets live in
-the app's SharedPreferences (base64, key contains <code>device_shared_secret</code>);
-device identity keys/certs live in the sqlcipher database <code>kevo</code>, whose
-passphrase is wrapped by an Android-Keystore RSA key — extraction needs the
-phone itself, so do it while a working paired phone still exists.</p>
+the shared secret (see below). No cloud call happens during the exchange, but
+the server certificate comes from the cloud and the device certificate is
+normally the cloud-signed one returned at login. <strong>Nothing shows that a lock
+accepts a self-issued device certificate</strong>, so this route is unproven. It is
+also unknown whether the lock later de-auths devices that never appear in the
+cloud.</p>
+<p><strong>Credential extraction</strong> (the other route): the app's SQLCipher database
+<code>kevo</code> holds the per-lock shared secret (<code>Locks.LockSharedSecret</code>), the
+permission (<code>Devices</code>: <code>certificate</code>, <code>deviceDbuToken</code>,
+<code>deviceVerificationToken</code>) and the phone's identity (<code>Certificates</code>: X25519
+private key, Ed25519 signing key, signed public certificate).
+SharedPreferences add the server public certificate and the account record;
+they hold no lock secret (an earlier version of this page said they did). The
+database password is the account's database key plus a phone-specific salt, and
+the account record is wrapped by an Android-Keystore RSA-2048 key, so a copied
+database file is not enough: export the decrypted fields on the phone, while a
+working paired phone still exists. The set is reusable, but not for
+server-verified (<code>0x22</code>) permissions, and how long a lock keeps accepting it is
+unproven.</p>
 <p><strong>Factory reset</strong>: the second-generation installation and user guide documents
 holding the Reset button on the back panel for <strong>ten seconds</strong>, until the lock
 beeps and the light ring flashes red; this clears enrolled devices. First-gen
@@ -12349,7 +12360,11 @@ hardware differs — consult the guide for the generation in hand rather than
 guessing a sequence on a door lock.</p>
 <p><strong>Rebinding</strong>: a previously enrolled client rejoins with its cached shared
 secret (or re-runs the key-present flow with its certificates). A reset is
-only needed to revoke a lost credential.</p>
+only needed to revoke a lost credential. A successful unlock does not use the
+secret up, but the official app wipes it on a <code>0xF0</code> verdict, on an HMAC
+mismatch in a signed certificate it receives, and when a cloud refresh no
+longer lists the permission. One failed exchange can cost a working phone its
+cached secret, so export first and experiment afterwards.</p>
 <h2 id="protocol-summary">Protocol Summary<a class="headerlink" href="#protocol-summary" title="Permanent link">&para;</a></h2>
 <h3 id="advertisements">Advertisements<a class="headerlink" href="#advertisements" title="Permanent link">&para;</a></h3>
 <p><strong>Controller → air</strong>: legacy-connectable, ~250 ms interval, lowest TX power,
@@ -12413,7 +12428,8 @@ and status queries.</p>
 <p>(A fifth characteristic <code>0x0969</code> is constructed in the app's static
 initializer but never added to the service — dead code.)</p>
 <h3 id="session-flow-touch-to-open-lock-unlock">Session flow (touch-to-open / lock / unlock)<a class="headerlink" href="#session-flow-touch-to-open-lock-unlock" title="Permanent link">&para;</a></h3>
-<p>All steps driven by the lock:</p>
+<p>All steps driven by the lock. This is the whole session for ordinary
+permissions; server-verified ones add a cloud round trip (below).</p>
 <ol>
 <li>Lock writes STATUS <code>[0,0,0,0x01]</code> — challenge-UUID begin.</li>
 <li>Lock reads DATA_STREAM ← controller's 16-byte device UUID (BE).</li>
@@ -12431,6 +12447,12 @@ initializer but never added to the service — dead code.)</p>
     (byte[1] = battery level); <code>0xF0</code> denied <strong>and the cached secret is wiped</strong>
     (forces the key-present flow next time).</li>
 </ol>
+<p><strong>Server-verified permissions</strong> (certificate type <code>0x22</code>): the lock issues a
+challenge, the app sends it to
+<code>PUT /Locks/{lockId}/Permissions/{permissionId}/Verify</code> as
+<code>challengeCertificate</code> (base64), and the returned <code>challengeHash</code> goes back to
+the lock. On the certificate channel both travel in field <code>0x9A</code>. Every use
+needs a new answer, so these credentials do not work offline.</p>
 <p>Other STATUS byte[3] types: <code>0x9A</code> firmware version, <code>0x9B</code> firmware-upgrade
 marker, <code>0x12</code> bolt-position family, <code>0x15</code> enroll begin result, <code>0x30</code>
 key-present begin.</p>
@@ -12484,6 +12506,10 @@ arrives in the <code>0x04</code> verdict STATUS; there is no separate battery op
 <ul>
 <li><strong>Shared secret</strong> (enroll): <code>HMAC-SHA256(key = X25519(phonePriv, lockPub
   from cert field 0x35), msg = lockNonce ‖ phoneNonce)</code>, both nonces 32 bytes.</li>
+<li><strong>Shared secret</strong> (key-present): base64-decode <code>deviceDbuToken</code>, then
+  AES-128-CBC/NoPadding with key = first 16 bytes of <code>X25519(phonePriv,
+  serverPub)</code>, IV = token bytes 0..15, ciphertext = the rest.
+  <code>deviceVerificationToken</code> is the copy encrypted for the lock.</li>
 <li><strong>Challenge-response</strong>: <code>HMAC-SHA256(key = sharedSecret, msg = nonce XOR
   cmd)</code> as above.</li>
 <li>Certificates: UniKey TLV <code>[field:1][len:2 LE][value]</code>; int fields are LE.

@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -5943,6 +5943,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#usb-serial-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      USB serial route
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-two-configuration-widths-are-different" class="md-nav__link">
     <span class="md-ellipsis">
       The two configuration widths are different
@@ -5979,6 +5988,15 @@
   <a href="#battery-9-meaningful-field-bytes" class="md-nav__link">
     <span class="md-ellipsis">
       Battery — 9 meaningful field bytes
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#button-event-8-bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Button event — 8 bytes
     </span>
   </a>
   
@@ -12076,6 +12094,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#usb-serial-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      USB serial route
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#the-two-configuration-widths-are-different" class="md-nav__link">
     <span class="md-ellipsis">
       The two configuration widths are different
@@ -12112,6 +12139,15 @@
   <a href="#battery-9-meaningful-field-bytes" class="md-nav__link">
     <span class="md-ellipsis">
       Battery — 9 meaningful field bytes
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#button-event-8-bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Button event — 8 bytes
     </span>
   </a>
   
@@ -12309,6 +12345,10 @@ Do not COBS-encode them again.</p>
 </tr>
 </tbody>
 </table>
+<p>Sending the battery and device-information requests after entering API mode is a
+conservative choice, not a documented requirement. The official Python client
+sends device-information first, and the C++ examples never send a mode request.
+Whether the ring answers outside API mode is unverified.</p>
 <h3 id="api-frame-and-cobs-stream">API frame and COBS stream<a class="headerlink" href="#api-frame-and-cobs-stream" title="Permanent link">&para;</a></h3>
 <p>Before COBS encoding, every package is:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>type:u8 | id:u8 | payload_size:u16le | payload...
@@ -12329,6 +12369,13 @@ Incoming BLE notifications do not preserve package boundaries:</p>
 <p>Split at zero bytes, COBS-decode each nonempty body, then require exactly
 <code>4 + payload_size</code> decoded bytes before parsing the payload. There is no
 additional fragment header or BLE-MIDI timestamp in this API stream.</p>
+<h3 id="usb-serial-route">USB serial route<a class="headerlink" href="#usb-serial-route" title="Permanent link">&para;</a></h3>
+<p>The official Python client can also read the same API stream over USB serial at
+921600 baud with even parity (8 data bits and 1 stop bit are its library's
+defaults). Turn Wave off and disconnect it from Bluetooth first, open the port,
+write only <code>enter_api_mode</code>, then decode the same COBS frames. This is reported
+from source and untested here. The bridge chip and USB VID/PID are unknown, and
+using the charging port for it is an inference.</p>
 <h3 id="the-two-configuration-widths-are-different">The two configuration widths are different<a class="headerlink" href="#the-two-configuration-widths-are-different" title="Permanent link">&para;</a></h3>
 <p>The original <strong>8-byte</strong> configuration payload is:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>u8 datastream | u8 spectrogram_enabled | 2 reserved zero bytes |
@@ -12429,6 +12476,41 @@ official C++ value type commonly has three trailing native-alignment bytes,
 so a 12-byte payload may also be encountered; preserve those trailing bytes
 rather than decoding them as fields. The actual on-wire length and padding are
 unconfirmed and remain a capture target.</p>
+<h3 id="button-event-8-bytes">Button event — 8 bytes<a class="headerlink" href="#button-event-8-bytes" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Offset</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td>u8</td>
+<td>button: 0 top, 1 middle, 2 bottom</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td>u8</td>
+<td>action: 0 up, 1 down, 2 long, 3 long up, 4 extra long, 5 extra long up, 6 click, 7 double click (marked not used upstream)</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td>2 bytes</td>
+<td>reserved; zero in upstream test fixtures</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td>float32</td>
+<td>timestamp; seconds is inferred, epoch unknown</td>
+</tr>
+</tbody>
+</table>
+<p>Long means held for 500 ms or more. A short press arrives as down, up, then
+click, so do not count the click as a second press. The timestamp's relation to
+the motion counter is not established.</p>
 <h3 id="spectrogram-392-bytes">Spectrogram — 392 bytes<a class="headerlink" href="#spectrogram-392-bytes" title="Permanent link">&para;</a></h3>
 <p>Ninety-six floats occupy offsets 0–383, followed by the unsigned 64-bit
 microsecond counter at offset 384. There are six consecutive 16-bin channels:</p>
@@ -12452,9 +12534,9 @@ address display order, so neither order is promoted to a product identity rule.<
 1.7.4 is the latest firmware</strong>. No update path was exercised or asserted.</p>
 <p>Still needed: an owner advertisement/GATT dump; motion, battery and spectrogram
 captures; sensor and bin calibration; timestamp semantics; a standalone-MIDI
-mapping check; a clean-disconnect test; and bonding/reset documentation. Button
-timestamp semantics and operations outside the minimal command set are left
-out rather than guessed.</p>
+mapping check; a clean-disconnect test; a USB serial check; the button
+timestamp's unit and epoch; and bonding/reset documentation. Operations outside
+the minimal command set are left out rather than guessed.</p>
 <p><code>tests/test_genki_wave.py</code> independently implements COBS and stream
 reassembly with the Python standard library, checks every fixed write against
 its pre-COBS bytes, and exercises the motion, raw-motion, battery, spectrogram

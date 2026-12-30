@@ -3657,7 +3657,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4287,7 +4287,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12259,7 +12259,7 @@ remove the hub from that phone's Bluetooth device list first.</p>
 <tr>
 <td><code>f4db6da0-2fcf-d296-a741-42ff6328ef42</code></td>
 <td>Command service</td>
-<td>All commands + OTA stream</td>
+<td>All commands</td>
 </tr>
 <tr>
 <td><code>58511d0a-2cd1-6188-5445-9f98c91be785</code></td>
@@ -12294,17 +12294,17 @@ remove the hub from that phone's Bluetooth device list first.</p>
 <tr>
 <td><code>210f99f0-8508-11e3-baa7-0800200c9a66</code></td>
 <td>OTA new image</td>
-<td>12-byte image header</td>
+<td>12-byte image header; the app also writes the block frames here</td>
 </tr>
 <tr>
 <td><code>2691aa80-8508-11e3-baa7-0800200c9a66</code></td>
 <td>OTA image content</td>
-<td>16-byte blocks</td>
+<td>Presumed image body; never written by the app (unverified)</td>
 </tr>
 <tr>
 <td><code>2bdc5760-8508-11e3-baa7-0800200c9a66</code></td>
 <td>OTA expected sequence</td>
-<td>Block flow control</td>
+<td>Notify; byte 0 = next block number</td>
 </tr>
 </tbody>
 </table>
@@ -12346,9 +12346,10 @@ remove the hub from that phone's Bluetooth device list first.</p>
 </tr>
 </tbody>
 </table>
-<p>Writes are plain GATT writes (no encryption, no authentication). When sending a
-multi-frame upload, pace frames at <strong>one per 200 ms</strong> — that is the timing the
-original app uses.</p>
+<p>Writes are plain GATT writes (no encryption, no authentication). In a live
+preview, pace frames at <strong>one per 200 ms</strong> — that is the timing the original app
+uses. In a stored glove-set sync, the app instead sends each frame as soon as the
+previous write is acknowledged.</p>
 <h3 id="commands-opcodes">Commands (opcodes)<a class="headerlink" href="#commands-opcodes" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -12363,26 +12364,26 @@ original app uses.</p>
 <tr>
 <td><code>0x01</code></td>
 <td>writeModeSettings</td>
-<td><code>[numColors, patternCode, 0, motionType, 1, threshold, low, medium, high]</code></td>
-<td>Mode header; pattern code <code>0xFF</code> = custom pattern (send <code>0x07</code> next)</td>
+<td>index = mode slot, <code>[numColors, patternCode, 0, motionType, sequence, threshold, low, medium, high]</code></td>
+<td>Mode header; for a custom pattern the pattern code is the ID in its <code>0x07</code> frame</td>
 </tr>
 <tr>
 <td><code>0x02</code></td>
 <td>writeBlockSettings</td>
-<td><code>[blockIndex, R, G, B, 0, 1]</code></td>
-<td>One color of the sequence; one frame per color, in order</td>
+<td>index = mode slot, <code>[blockIndex, R, G, B, 0, sequence]</code></td>
+<td>One color of the sequence (1–8); one frame per color, in order</td>
 </tr>
 <tr>
 <td><code>0x03</code></td>
 <td>changeDisplayMode</td>
 <td><code>[mode]</code></td>
-<td>App sends <code>[1]</code> after an upload ("show uploaded mode")</td>
+<td>App sends <code>[1]</code> after a preview ("show uploaded mode")</td>
 </tr>
 <tr>
 <td><code>0x04</code></td>
 <td>changeRunMode</td>
-<td>index <code>1</code>, payload <code>[0, 0]</code></td>
-<td>Start running the uploaded mode</td>
+<td>index <code>1</code>, <code>[0, 0]</code> (preview) or <code>[mode count, option]</code> (stored sync); index <code>3</code>, <code>[0, 0]</code></td>
+<td><code>1</code> = run modes; <code>3</code> = direct color, sent once before <code>0x05</code></td>
 </tr>
 <tr>
 <td><code>0x05</code></td>
@@ -12393,8 +12394,8 @@ original app uses.</p>
 <tr>
 <td><code>0x07</code></td>
 <td>flashingPatternSettings</td>
-<td>14 bytes</td>
-<td>Custom strobe/gap/fader pattern definition</td>
+<td>index = pattern ID, 14 bytes</td>
+<td>Custom strobe/gap/fader pattern definition; ID <code>0xFF</code> in a preview, counting up from 34 in a stored sync</td>
 </tr>
 <tr>
 <td><code>0x09</code></td>
@@ -12406,17 +12407,37 @@ original app uses.</p>
 <td><code>0x0A</code></td>
 <td>syncStarted</td>
 <td>index <code>1</code> = start, <code>2</code> = end</td>
-<td>Brackets a sync/OTA session</td>
+<td>Start and end bracket a stored sync; OTA sends start only</td>
 </tr>
 </tbody>
 </table>
-<p>A full mode upload is: <code>0x01</code> → one <code>0x02</code> per colour → optional <code>0x07</code> →
-<code>0x03(1)</code> → <code>0x04</code>. Opcode <code>0x06</code> is skipped in the app and presumed reserved.</p>
+<p>The <code>0x07</code> payload, in order: strobe, gap, group gap, brightness speed, fader
+speed, color repeat, group repeat, grouping number, first-color strobe,
+first-color repeat, first-color position, ramp target, first-color gap,
+gap up/down.</p>
+<p>Motion type is 0 none, 1 speed, 2 tilt, 3 flux. <code>threshold</code> is a preset selector
+(0 low, 1 medium, 2 high, 3 custom), not a boundary. Speed and flux use <code>low</code> and
+<code>high</code> with <code>medium</code> 0; tilt puts its high value in <code>medium</code> and leaves <code>high</code> 0.</p>
+<p><strong>Live preview</strong> (mode slot 0, sequence 1): <code>0x01</code> → one <code>0x02</code> per colour →
+optional <code>0x07</code> → <code>0x03(1)</code> → <code>0x04(1)</code>. Previewing a single colour is just one
+<code>0x02</code> and then <code>0x03(1)</code>.</p>
+<p><strong>Stored glove-set sync</strong>: <code>0x0A(1)</code> → for each enabled mode (at most 6, numbered
+from 1) and each of its two sequences: optional <code>0x07</code> → <code>0x01</code> → one <code>0x02</code> per
+colour → then, once, <code>0x04(1)</code> with <code>[mode count, option]</code> → <code>0x0A(2)</code>. No <code>0x03</code>
+is sent.</p>
+<p>Both sequences come from static analysis and have not been run on hardware.
+Opcode <code>0x06</code> is skipped in the app and presumed reserved.</p>
 <h3 id="firmware-updates-ota">Firmware updates (OTA)<a class="headerlink" href="#firmware-updates-ota" title="Permanent link">&para;</a></h3>
-<p>The hub implements the documented Qualcomm CSR OTA service, and the updater flow
-is known: CRC32 the image (zero-padded to a 16-byte multiple), write a 12-byte
-header <code>[CRC32 LE][length LE][00 10 01 08]</code>, bracket with <code>syncStarted</code>, stream
-16-byte blocks, abort on a 10-second stall. In practice this is moot today: the
+<p>The app's updater flow is: CRC32 the image (zero-padded to a 16-byte multiple; an
+aligned image still gains 16 zero bytes), send <code>syncStarted(1)</code>, write a 12-byte
+header <code>[CRC32 LE][padded length LE][00 10 01 08]</code> to <code>210f99f0</code>, enable
+notifications on <code>2bdc5760</code>, then send one block frame per notification and abort
+on a 10-second stall. It never sends <code>syncStarted(2)</code>. Each block frame is 20
+bytes: an XOR of the data and block-number bytes, 16 data bytes, <code>00</code>, and the
+block number (2 bytes, little-endian).</p>
+<p>A working transfer is unproven. The app writes the blocks to <code>210f99f0</code> rather
+than to the image-content characteristic, and its sender fills in only the first
+block, sending zeros for the rest. In practice this is moot today: the
 vendor's firmware host is dead, so no image is available to flash unless one is
 recovered from the community.</p>
 <h2 id="open-questions">Open Questions<a class="headerlink" href="#open-questions" title="Permanent link">&para;</a></h2>

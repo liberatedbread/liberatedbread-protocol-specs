@@ -612,9 +612,75 @@
   },
   "device": {
     "category": "hub",
+    "discovery": {
+      "methods": [
+        {
+          "ssdp": {
+            "match": {
+              "description": "Reported, SHC 2 only: static analysis of shca-core 1.2.44.498 shows a Basic:1 root device advertised at every service start, registered or not. Never captured on a network, so an SHC 2 that does not answer is not evidence of a fault.\n",
+              "rule": "Accept a reply only when the description document's UDN starts with \"uuid:15e43877-be54-4524-940b-\". The built-in manufacturer \"MEDION\", friendlyName \"SmartHome Controller 2.0\" and modelDescription \"medion SHC 2.0\" are supporting signals; a configuration file can override those three. Basic:1 alone matches unrelated devices.\n"
+            },
+            "multicast_group": "239.255.255.250",
+            "multicast_port": 1900,
+            "request": {
+              "line_ending": "CRLF",
+              "mx": 2,
+              "template": "M-SEARCH * HTTP/1.1\r\nHOST: {multicast_group}:{multicast_port}\r\nST:{search_target}\r\nMAN: \"ssdp:discover\"\r\nMX: {mx}\r\n\r\n",
+              "template_notes": "The vendor app's own request. It sends with TTL 4 and listens for 3 seconds.\n",
+              "transport": "udp"
+            },
+            "response_mapping": {
+              "location": {
+                "action": "fetch_xml",
+                "parse": {
+                  "device_identity": {
+                    "display": {
+                      "source": "xml://device/friendlyName"
+                    },
+                    "stable_keys": [
+                      {
+                        "key": "udn",
+                        "source": "xml://device/UDN"
+                      },
+                      {
+                        "key": "serial",
+                        "source": "xml://device/serialNumber"
+                      }
+                    ]
+                  },
+                  "parse_rules": [
+                    "Keep the host from LOCATION and drop its port: that port serves only the description document. The control API is on 8080.",
+                    "UDN is \"uuid:15e43877-be54-4524-940b-\" followed by the controller serial. It is not a canonical UUID; compare it as a string."
+                  ]
+                },
+                "url": "LOCATION"
+              }
+            },
+            "search_targets": [
+              "urn:schemas-upnp-org:device:Basic:1"
+            ],
+            "timing": {
+              "response_wait_seconds": 3
+            }
+          },
+          "type": "ssdp"
+        }
+      ]
+    },
     "identification": {
       "default_port": 8080,
-      "notes": "No scan signal is documented: no mDNS service type, no SSDP target, no vetted MAC prefix. One openHAB test fixture shows an SHC 1 with a MAC in eQ-3's 00:1a:22 block, which fits eQ-3 having built hardware for RWE, but a single fixture is not enough to declare a prefix. Identify the controller after the user enters its address: GET /status (with a token) and read controllerType.\n"
+      "notes": "SSDP is reported for the SHC 2 only, from static analysis of shca-core 1.2.44.498: it advertises at every service start, whether or not the controller is registered (see discovery). It has not been captured on a network. No SSDP evidence was found in the SHC 1 app layer 3.1.1111.0 (its OS image was not searched), no mDNS service type is known for either generation, and there is no vetted MAC prefix. One openHAB test fixture shows an SHC 1 with a MAC in eQ-3's 00:1a:22 block, which fits eQ-3 having built hardware for RWE, but a single fixture is not enough to declare a prefix. Otherwise identify the controller after the user enters its address: GET /status (with a token) and read controllerType.\n",
+      "ssdp_match": [
+        {
+          "description": "Fixed text in the UPnP description template shipped with SHC 2 shca-core 1.2.44.498; the controller serial follows it. Basic:1 on its own is generic (Hue bridges, cameras, many others) and must never be treated as a match without this condition.\n",
+          "field": "UDN",
+          "match": "prefix",
+          "value": "uuid:15e43877-be54-4524-940b-"
+        }
+      ],
+      "ssdp_search_targets": [
+        "urn:schemas-upnp-org:device:Basic:1"
+      ]
     },
     "manufacturer": "LIVISI GmbH (formerly innogy SmartHome / RWE SmartHome)",
     "manufacturer_status": "shutdown",
@@ -666,18 +732,69 @@
         "issued_to_client": [
           "OAuth2 access_token (a JWT bearer token), from POST /auth/token. It expires; re-request with the stored password."
         ],
-        "notes": "This spec documents Ethernet bring-up only, so no Wi-Fi passphrase crosses any link here. The SHC 2 status reply reports Wi-Fi hotspot and WPS state, so it has a radio, but its Wi-Fi onboarding is not documented by any source read. The local password and the token both travel in clear HTTP.\n",
+        "notes": "Ethernet bring-up moves no Wi-Fi password. On an SHC 2 set up over Bluetooth LE, the vendor app writes the Wi-Fi password as plain text, adds no encryption and requests no pairing; whether the controller requires link-level encryption was not checked. Bluetooth carries only the Wi-Fi credentials, never the admin password. The local password and the token both travel in clear HTTP.\n",
         "stored_on_device": [
           "Local SmartHome password for the fixed user admin",
+          "Wi-Fi password, on an SHC 2 that was joined to Wi-Fi",
           "Radio pairing keys for the LIVISI devices taught to the controller (not exposed by the API)"
         ],
-        "wifi_passphrase_protection": "not_applicable"
+        "wifi_passphrase_protection": "plaintext"
       },
       "factory_reset": {
-        "applicable": "unknown",
-        "confidence": "low",
-        "description": "Factory reset is distinct from physically gated local password recovery. On the two analyzed versions, Classic password recovery has a five-minute window, while SHC 2 can recreate the default user and invalidate old tokens; see protocol_details.password_recovery. Those facts do not establish a factory-reset button, hold timing or state- erasure procedure. How far devices can be re-taught after a true factory reset without the cloud remains unknown.\n",
-        "effect": "Not established. No reviewed source gives a factory-reset procedure or says which pairings, rules, credentials and settings survive.\n"
+        "applicable": true,
+        "confidence": "medium",
+        "description": "Do not reset a working controller casually. Devices, rooms and rules have to be set up again, and no cloud copy is left. A reset SHC 1 may also not come back to a usable local web app: a fresh SHC 1 attempts an update and an initial registration before its local listener starts, and those servers are gone. Which individual settings survive a reset is not established. Neither procedure has been run by this project. Factory reset is separate from physically gated password recovery, which is the thing to try first for a lost password; see protocol_details.password_recovery.\n",
+        "effect": "Deletes the controller's previous settings. The configuration can no longer be restored: the vendor app promised it back from the LIVISI data centre, which closed on 2024-03-01.\n",
+        "procedures": [
+          {
+            "applies_to": [
+              "SHC 1 (Classic)"
+            ],
+            "basis": "Vendor manual for the RWE SmartHome controller (SHC 1), section 8, reset to delivery state.",
+            "glyph": "generic/hold-button-while-powering-on.svg",
+            "hold_seconds": 10,
+            "indicator": "The display shows RESET.",
+            "name": "SHC 1: hold the left button while plugging in",
+            "power_state": "booting",
+            "steps": [
+              {
+                "action": "Unplug the controller's power supply from the wall socket.",
+                "actor": "user"
+              },
+              {
+                "action": "Hold the left button below the display and plug the power supply back in. Keep holding the button for 10 seconds.",
+                "actor": "user",
+                "expect": "The display shows RESET."
+              },
+              {
+                "action": "Wait for the controller to restart.",
+                "actor": "device",
+                "expect": "The restart takes up to 2 minutes.",
+                "timeout_seconds": 120
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "SHC 2"
+            ],
+            "basis": "Static analysis of SHC 2 shca-core 1.2.44.498, which checks at start-up for a button held at least 10 seconds, then clears user data and reboots. No manual was found that describes it.",
+            "description": "The firmware does not say which button it means. The reset goes ahead even when the vendor's servers cannot be reached.",
+            "glyph": "generic/hold-button-while-powering-on.svg",
+            "hold_seconds": 10,
+            "name": "SHC 2: hold the button at start-up",
+            "power_state": "booting",
+            "steps": [
+              {
+                "action": "Hold the controller's button while it starts up, for at least 10 seconds.",
+                "actor": "user",
+                "expect": "The controller clears its user data and reboots."
+              }
+            ],
+            "verified": false
+          }
+        ]
       },
       "methods": [
         {
@@ -826,6 +943,138 @@
           "verified": false
         },
         {
+          "basis": "Static analysis of the vendor app, whose UUIDs agree with the Bluetooth library in SHC 2 shca-core 1.2.44.498. Not run on hardware.",
+          "ble": {
+            "advertised_name": "SHH ",
+            "advertised_name_match": "prefix",
+            "service_uuid": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+          },
+          "description": "Gives an SHC 2 the name and password of a Wi-Fi network, in place of the Ethernet cable. It carries only the Wi-Fi credentials, never the local admin password or a token, so the local web app setup of the primary method still has to follow. The SHC 1 has no such route. The vendor app adds no encryption of its own and requests no pairing; whether the controller demands an encrypted link was not checked.\n",
+          "name": "Wi-Fi over Bluetooth LE (SHC 2 only)",
+          "role": "alternative",
+          "steps": [
+            {
+              "action": "Scan for a Bluetooth name of 'SHH ' plus the 20-character controller serial, connect, and discover services.",
+              "actor": "client"
+            },
+            {
+              "action": "Write this client's name as text.",
+              "actor": "client",
+              "notes": "The vendor app writes the phone's name.",
+              "request": {
+                "action": "fe290001-4ea9-4524-95eb-fbc005aaa7a5",
+                "protocol": "ble_gatt",
+                "service": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+              }
+            },
+            {
+              "action": "Subscribe to connection status.",
+              "actor": "client",
+              "expect": "Notifications whose byte 1 is 0 idle, 1 in progress, 2 success, 3 failed.",
+              "request": {
+                "action": "fe290002-4ea9-4524-95eb-fbc005aaa7a5",
+                "protocol": "ble_gatt",
+                "service": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+              }
+            },
+            {
+              "action": "Optional: write one byte 0x01 to rescan for networks, then read the 20 scan slots (protocol_details.ble_wifi_provisioning).",
+              "actor": "client",
+              "request": {
+                "action": "fe290008-4ea9-4524-95eb-fbc005aaa7a5",
+                "protocol": "ble_gatt",
+                "service": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+              }
+            },
+            {
+              "action": "Write one byte 0x00 to drop any current Wi-Fi connection, then wait 1 second.",
+              "actor": "client",
+              "request": {
+                "action": "fe290006-4ea9-4524-95eb-fbc005aaa7a5",
+                "protocol": "ble_gatt",
+                "service": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+              }
+            },
+            {
+              "action": "Write the network name.",
+              "actor": "client",
+              "request": {
+                "action": "fe290003-4ea9-4524-95eb-fbc005aaa7a5",
+                "arguments": [
+                  {
+                    "description": "Network name as UTF-8 text; the vendor app trims surrounding spaces.",
+                    "name": "ssid",
+                    "required": true,
+                    "type": "string"
+                  }
+                ],
+                "protocol": "ble_gatt",
+                "service": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+              }
+            },
+            {
+              "action": "Write the network password. Skip this for an open network.",
+              "actor": "client",
+              "request": {
+                "action": "fe290004-4ea9-4524-95eb-fbc005aaa7a5",
+                "arguments": [
+                  {
+                    "description": "Network password as text; the vendor app trims surrounding spaces.",
+                    "name": "password",
+                    "required": false,
+                    "type": "string"
+                  }
+                ],
+                "protocol": "ble_gatt",
+                "service": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+              }
+            },
+            {
+              "action": "Write the security type. Skip this for an open network.",
+              "actor": "client",
+              "request": {
+                "action": "fe290005-4ea9-4524-95eb-fbc005aaa7a5",
+                "arguments": [
+                  {
+                    "description": "One of the lowercase strings wep, wpa, wpa2. The vendor app defaults to wpa2.",
+                    "name": "security",
+                    "required": false,
+                    "type": "string"
+                  }
+                ],
+                "protocol": "ble_gatt",
+                "service": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+              }
+            },
+            {
+              "action": "Write one byte 0x01 to connect.",
+              "actor": "client",
+              "expect": "Status byte 1 goes to 1, then 2 on success or 3 on failure.",
+              "request": {
+                "action": "fe290006-4ea9-4524-95eb-fbc005aaa7a5",
+                "protocol": "ble_gatt",
+                "service": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+              }
+            },
+            {
+              "action": "After status 2, unsubscribe and write to the end-session characteristic, then disconnect.",
+              "actor": "client",
+              "notes": "The vendor app writes the phone's name here too; whether the value matters is not known.",
+              "request": {
+                "action": "fe290009-4ea9-4524-95eb-fbc005aaa7a5",
+                "protocol": "ble_gatt",
+                "service": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+              }
+            },
+            {
+              "action": "Find the controller's new LAN address, then continue with the local web app steps of the primary method.",
+              "actor": "user"
+            }
+          ],
+          "type": "ble_provisioning",
+          "verified": false
+        },
+        {
           "cloud": {
             "local_alternative": "Local SmartHome, the primary method above: local web app plus the port-8080 API. It needs no account.",
             "provider": "LIVISI SmartHome services (ex innogy SmartHome / RWE SmartHome)"
@@ -844,10 +1093,10 @@
           "verified": false
         }
       ],
-      "notes": "A controller comes up on Ethernet by DHCP. Local SmartHome must then be initialised once in the controller's local web app: log in with the label default, set a new local password and accept the terms. Every API client then logs in as the fixed user \"admin\" with that password and gets a bearer token. Firmware minimums and the default-password rules come from LIVISI's official community post of 2022-09-30. The password rules come from the LIVISI FAQ as preserved by the successor community. None of it has been run by this project.\n",
+      "notes": "A controller comes up on Ethernet by DHCP. Local SmartHome must then be initialised once in the controller's local web app: log in with the label default, set a new local password and accept the terms. Every API client then logs in as the fixed user \"admin\" with that password and gets a bearer token. Firmware minimums and the default-password rules come from LIVISI's official community post of 2022-09-30. The password rules come from the LIVISI FAQ as preserved by the successor community. None of it has been run by this project. An SHC 2 can also be put on Wi-Fi over Bluetooth LE (the alternative method below), which replaces only the Ethernet step.\nAn unregistered SHC 2 also raises a setup access point (protocol_details.setup_access_point). While looking for units being set up on the LAN, the vendor app read /status on port 80 of each SSDP hit and kept those whose operationStatus was \"updating\" or \"registering\". Neither route is documented here in full.\n",
       "rejoin": {
         "in_place_supported": true,
-        "notes": "Inferred, not sourced: the controller is a wired DHCP client, so a new router means a new lease and nothing else. The local password and device pairings live on the controller. The vendor FAQ's advice to fix the IP exists because clients are configured with an address, not a discovered identity. Update the client's host after a move.\n",
+        "notes": "Inferred, not sourced: the controller is a wired DHCP client, so a new router means a new lease and nothing else. The local password and device pairings live on the controller. The vendor FAQ's advice to fix the IP exists because clients are configured with an address, not a discovered identity. Update the client's host after a move. An SHC 2 that is on Wi-Fi also needs the new network's name and password (the Bluetooth LE method above).\n",
         "requires_factory_reset": false
       },
       "required": true
@@ -868,7 +1117,7 @@
           }
         },
         "model": "SHC 1 (Classic)",
-        "notes": "Device type \"SHC\" in GET /device. Local SmartHome needs firmware 1.914-3.1.1043.0 or later (first update to 1.913-3.0.1008.0). WebSocket events on port 8080. GET /status carries serialNumber, osVersion, appVersion and configVersion at the top level. GET /device/{id}/state wraps the property map in a \"state\" object. Controller load properties are spelled CPULoad, memoryLoad and OSState. Room setpoints are written as pointTemperature. From controller software 3.1.1056.0, first-time Local SmartHome setup has to be confirmed with a button press on the controller. The firmware string is osVersion-appVersion (the openHAB fixture's 1.914 and 3.1.1025.0 have that form).\n"
+        "notes": "Device type \"SHC\" in GET /device. Local SmartHome needs firmware 1.914-3.1.1043.0 or later (first update to 1.913-3.0.1008.0). WebSocket events on port 8080. GET /status carries serialNumber, osVersion, appVersion and configVersion at the top level. GET /device/{id}/state wraps the property map in a \"state\" object. Controller load properties are spelled CPULoad, memoryLoad and OSState. Room setpoints are written as pointTemperature. From controller software 3.1.1056.0, first-time Local SmartHome setup has to be confirmed with a button press on the controller. The firmware string is osVersion-appVersion (the openHAB fixture's 1.914 and 3.1.1025.0 have that form). The vendor mobile app's own gate for local mode was lower, 3.1.1014.0; the minimum above is LIVISI's published one and is the one to use.\n"
       },
       {
         "identification": {
@@ -880,7 +1129,7 @@
           }
         },
         "model": "SHC 2",
-        "notes": "Device type \"SHCA\" in GET /device. Local SmartHome needs firmware 8.17-1.2.39.443 or later (first update to 8.17-1.1.36.426); openHAB states the minimum as 1.2.x. WebSocket events on port 9090. GET /status nests serialNumber, osVersion, appVersion, configVersion, operationStatus and network details under a \"gateway\" object. GET /device/{id}/state returns the property map unwrapped. Controller load properties are spelled cpuUsage, memoryUsage and operationStatus. Room setpoints are written as setpointTemperature. The planbnet library opens up to 10 concurrent HTTP connections to an SHC 2 against 1 to an SHC 1.\n"
+        "notes": "Device type \"SHCA\" in GET /device. Local SmartHome needs firmware 8.17-1.2.39.443 or later (first update to 8.17-1.1.36.426); openHAB states the minimum as 1.2.x. WebSocket events on port 9090. GET /status nests serialNumber, osVersion, appVersion, configVersion, operationStatus and network details under a \"gateway\" object. GET /device/{id}/state returns the property map unwrapped. Controller load properties are spelled cpuUsage, memoryUsage and operationStatus. Room setpoints are written as setpointTemperature. The planbnet library opens up to 10 concurrent HTTP connections to an SHC 2 against 1 to an SHC 1. The vendor mobile app's own gate for local mode was lower, 1.2.37.428 (and 1.1.33.414 for WPS); the minimum above is LIVISI's published one and is the one to use.\n"
       }
     ]
   },
@@ -963,6 +1212,21 @@
         "type": "source_review"
       },
       {
+        "description": "SHC 2 Bluetooth LE Wi-Fi setup, SHC 2 UPnP advertisement and description template, heartbeat reply in both firmwares, SHC 2 start-up reset check, USB update folder names, update action types, error 7000 and the app's own firmware gates. Nothing was run on hardware.\n",
+        "obtained_via": "Static analysis of the vendor Android app 3.41.5, the SHC 2 shca-core 1.2.44.498 package and the SHC 1 3.1.1111.0 app layer",
+        "type": "source_review"
+      },
+      {
+        "description": "Error codes 5003-6002, the hbeat ping/pong heartbeat, the event `desc` field and the hub action names.",
+        "obtained_via": "Archived copies of the vendor developer pages (error codes, WebSocket, hub actions), dated 2020-02-01",
+        "type": "documentation_review"
+      },
+      {
+        "description": "Section 8: reset to delivery state with the left button held for 10 seconds while plugging in.",
+        "obtained_via": "Vendor manual for the RWE SmartHome controller (SHC 1), German",
+        "type": "documentation_review"
+      },
+      {
         "description": "Official LIVISI post of 2022-09-30 (preserved): availability from 2022-09-26, firmware minimums per generation, default passwords (SN / PIN), button confirmation from 3.1.1056.0 (edit of 2022-11-07).",
         "type": "documentation_review",
         "url": "https://lsh.community/forum/thread/4551-infos-zum-lokalen-smarthome/"
@@ -982,20 +1246,25 @@
         },
         "enter": {
           "how": "unknown",
-          "notes": "No local command or endpoint that starts an update is documented."
+          "notes": "USB stick (`custom`): on an SHC 1, the community guide puts the files in the root of an empty FAT32 stick and power-cycles the controller with it inserted. SHC 2 firmware looks on the stick for a folder shca-app-update-<a.b.c.d> and also for shca-fw-update-<a.b> (the OS). No SHC 2 OS package is known, and the community guide says the SHC 2 OS cannot be updated this way. Cloud: the vendor app posted two action types, TriggerSoftwareUpdate (target the controller, param shcUpdateAction = \"Update\") and UpdateDevice (target also the controller, with the peripheral's /device/<id> link in param device). Both are named here only; neither is offered as a command.\n"
         },
         "image": {
-          "notes": "The controller fetched its updates (including the January/February 2024 ones that switched on Local SmartHome) from the LIVISI cloud. Whether images are still obtainable after the 2024-03-01 shutdown is open (see remaining_unknowns). No local upload endpoint is known, so none is declared here.\n",
+          "notes": "The controller fetched its updates (including the January/February 2024 ones that switched on Local SmartHome) from the LIVISI cloud, which is gone. Update packages for a USB stick survive as community mirrors; their origin is not authenticated. SHC 1: OS 1.914 (nk_signed.bin) and app 3.1.1111.0 (shc.zip). SHC 2: app 1.2.44.498 only, a signed RPM repository in a folder named shca-app-update-1.2.44.498. The SHC 2 package and its repository index carry signatures from one RSA key, and the SHC 1 OS image starts with an opaque 256-byte block; whether either controller enforces a signature is unknown.\n",
           "signing": "unknown",
           "source": "vendor_cloud"
         },
         "mechanisms": [
-          "vendor_cloud"
+          "vendor_cloud",
+          "custom"
         ],
         "recovery": {
-          "interrupted": "unknown"
+          "interrupted": "unknown",
+          "notes": "High brick risk. No update was run by this project, no way of restoring a failed one has been demonstrated, and one community report describes an SHC 1 stuck on UPDATING during a USB update.\n"
         },
-        "transport": "cloud",
+        "transport": [
+          "cloud",
+          "usb"
+        ],
         "verification": "reported"
       },
       "type": "firmware_update"
@@ -1240,7 +1509,8 @@
     "not_covered": [
       "Teaching new radio devices to the controller and editing rules: done in the local web app, not through any API documented here",
       "Remote access: there is none; use a VPN into the LAN, never a port forward",
-      "Factory-reset procedure and erasure semantics; physically gated password recovery is documented separately on the two held versions",
+      "Factory reset over the API: it is a button procedure (setup.factory_reset), and it loses the configuration for good",
+      "Firmware updates: USB-stick updates exist but are untested here and risky (features)",
       "Generic runtime local-access enable/disable control or any bypass for a registered SHC 2 with local access disabled"
     ],
     "status": "native",
@@ -1262,7 +1532,7 @@
       "example": "{\"type\":\"SetState\",\"namespace\":\"core.RWE\",\"target\":\"/capability/0123456789abcdef0123456789abcdef\",\"params\":{\"dimLevel\":{\"type\":\"Constant\",\"value\":60}}}",
       "fields": [
         {
-          "description": "SetState, StartRamp, StopRamp, Restart.",
+          "description": "SetState, StartRamp, StopRamp, Restart. The controller also knows FactoryReset, SetLocalAccess, GetLocalAccessState, SetTimeZone, TriggerRule, ForgetActiveNetwork, GetSHCTypeInfo, TriggerSoftwareUpdate and UpdateDevice (vendor app, and in part the archived vendor documentation). They are listed so a reader recognises them and are deliberately not offered as commands: none was exercised, and several erase the configuration, lock out local access or start a firmware update.\n",
           "name": "type"
         },
         {
@@ -1469,7 +1739,15 @@
         "5000": "Configuration could not be updated.",
         "5001": "Could not obtain exclusive access to the configuration.",
         "5002": "Communication with the SHC failed.",
-        "5006": "Controller offline."
+        "5003": "Latest terms and conditions not accepted.",
+        "5004": "A controller is already registered.",
+        "5005": "The user has no controller.",
+        "5006": "Controller offline.",
+        "5009": "Registration failed.",
+        "6000": "SmartCode request not allowed, or too many tries.",
+        "6001": "SmartCode already redeemed.",
+        "6002": "Access restricted after too many wrong SmartCode PINs.",
+        "7000": "Local functions restricted until the controller is registered. From the vendor app, not the archived vendor table."
       }
     },
     "Event": {
@@ -1477,7 +1755,7 @@
       "example": "{\"sequenceNumber\":-1,\"type\":\"StateChanged\",\"namespace\":\"core.RWE\",\"timestamp\":\"2026-10-25T08:00:00.0000000Z\",\"source\":\"/capability/0123456789abcdef0123456789abcdef\",\"properties\":{\"onState\":true}}",
       "fields": [
         {
-          "description": "StateChanged, ButtonPressed, MotionDetected, MessageCreated, MessageDeleted, NewMessageReceived, ConfigurationChanged, Disconnect.",
+          "description": "StateChanged, ButtonPressed, MotionDetected, MessageCreated, MessageDeleted, NewMessageReceived, ConfigurationChanged, Disconnect. The vendor documentation also shows a separate `desc` field with the full path of the event definition; it is not needed to handle the event.",
           "name": "type"
         },
         {
@@ -1506,6 +1784,8 @@
         }
       ],
       "parse_rules": [
+        "Ignore a frame with an `hbeat` key: it is the heartbeat reply (websocket.notes), has no `type`, and is not an event.",
+        "Use only the text after the last `/` of `type`. The vendor app does this; every documented example has a bare name, so it is a precaution.",
         "Ignore frames with no properties unless you handle that type (message and configuration events).",
         "Map source to the capability or device id and apply each property in `properties` by name; the names match CapabilityState.",
         "Some devices send both StateChanged and ButtonPressed for one press; openHAB acts on ButtonPressed only.",
@@ -1682,6 +1962,26 @@
         ]
       }
     },
+    "ble_wifi_provisioning": {
+      "advertised_name": "'SHH ' followed by the 20-character controller serial (24 characters in all)",
+      "applies_to": "SHC 2 only",
+      "not_verified_on_hardware": true,
+      "scan_slots": {
+        "characteristic_uuids": "fe29SSSS-4ea9-4524-95eb-fbc005aaa7a5, where SSSS is 0101-0109, 0110-0119 and 0120. The digits are decimal, so there is no 010a-010f.",
+        "count": 20,
+        "descriptor_uuids": {
+          "security": "fe2905nn-4ea9-4524-95eb-fbc005aaa7a5",
+          "signal": "fe2904nn-4ea9-4524-95eb-fbc005aaa7a5",
+          "ssid": "fe2902nn-4ea9-4524-95eb-fbc005aaa7a5"
+        },
+        "nn": "The last two digits of the slot, e.g. slot 0112 has its network name in fe290212-4ea9-4524-95eb-fbc005aaa7a5.",
+        "read_order": "The vendor app reads the slot characteristic first, then its three descriptors. A slot that cannot be read is skipped.",
+        "signal_format": "Unsigned big-endian integer over the whole value. Divide by 25 and round down for 0-4 bars; clamp anything above 4.",
+        "ssid_and_security_format": "Text padded with 0x00 bytes; strip them."
+      },
+      "service": "fe290000-4ea9-4524-95eb-fbc005aaa7a5",
+      "verification": "reported"
+    },
     "password_recovery": {
       "applies_to": {
         "classic": "3.1.1111.0",
@@ -1724,6 +2024,17 @@
         ]
       },
       "verification": "reported"
+    },
+    "setup_access_point": {
+      "applies_to": "SHC 2 only, while unregistered",
+      "gateway_ip": "192.168.100.1",
+      "notes": "From static analysis. The network name, its password and the request that joins a home network are not documented here.",
+      "paths_used_by_vendor_app": [
+        "/status",
+        "/network/wifi/networks"
+      ],
+      "port": 80,
+      "verification": "reported"
     }
   },
   "remaining_unknowns": [
@@ -1733,12 +2044,194 @@
     "controllerType at the top level of /status on SHC 2 is not shown by openHAB's SHC 2 fixture, which has only the `gateway` object. It is effectively confirmed by the planbnet library, which chooses the SHC 2 event port (9090) from a top-level controllerType of Avatar and could not reach an SHC 2 otherwise; the fixture most likely omits it. The GET /device controller type (SHC vs SHCA) stays the fallback discriminator.",
     "Namespace for shutterLevel SetState: CosipDevices.RWE (planbnet) vs core.RWE (openHAB).",
     "Physical button identity and hold timing for first-time confirmation or password recovery. Classic's five-minute recovery window and SHC 2 default-user recreation/token invalidation do not establish that timing.",
-    "Factory-reset procedure and state-erasure semantics for either generation; password recovery is not factory reset.",
+    "Factory reset: which button the SHC 2 means, and exactly which settings survive a reset on either generation. Password recovery is not factory reset.",
+    "SHC 2 Bluetooth LE Wi-Fi setup: whether the characteristics require an encrypted link, what status byte 0 means, and whether the value written to the end-session characteristic matters.",
     "Whether fresh units on the exact held versions expose the local UI/API with WAN/DNS unavailable. Classic NTP, update, initial-registration and possible master-key work can precede the listener; accountless behavior must not be inferred on arbitrary older firmware.",
     "Whether anything in Local SmartHome still needs internet after the 2024-03-01 shutdown (the 2022-09-30 vendor post said it partly did at the time).",
-    "No mDNS/SSDP announcement is documented; only the host names SMARTHOME01 / SHCONTROLLER01 from the vendor how-to. A LAN capture would settle discovery.",
+    "SHC 2 SSDP is known from static analysis of shca-core 1.2.44.498 only; a LAN capture would confirm it and show the LOCATION port. No announcement is known for the SHC 1, whose OS image was not searched, beyond the host name SMARTHOME01 from the vendor how-to.",
     "LIVISI GmbH's corporate status after the shutdown: the Essen register entry shows deleted, apparently a move to Munich; no insolvency or liquidation source found.",
-    "Whether firmware updates are still obtainable after the shutdown (the successor community has an 'Updating the SHC' guide; not read)."
+    "Firmware: whether either controller enforces image signatures, a source for the SHC 2 OS image, and the radio firmware of the peripherals."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "commands": {
+            "set_client_name": {
+              "description": "Tell the controller this client's name; the first write after connecting.",
+              "parameters": {
+                "name": {
+                  "description": "Free text. The vendor app sends the phone name.",
+                  "type": "string"
+                }
+              },
+              "template": [
+                "{name}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Client name",
+          "properties": [
+            "write"
+          ],
+          "uuid": "fe290001-4ea9-4524-95eb-fbc005aaa7a5"
+        },
+        {
+          "format": [
+            {
+              "length": 1,
+              "name": "wifi_connection_status",
+              "notes": "Byte 0 is not read by the vendor app; its meaning is unknown.",
+              "offset": 1,
+              "type": "uint8",
+              "values": {
+                "0": "idle",
+                "1": "in progress",
+                "2": "success",
+                "3": "failed"
+              }
+            }
+          ],
+          "name": "Wi-Fi connection status",
+          "properties": [
+            "notify"
+          ],
+          "role": "notify",
+          "uuid": "fe290002-4ea9-4524-95eb-fbc005aaa7a5"
+        },
+        {
+          "commands": {
+            "set_ssid": {
+              "description": "Set the Wi-Fi network name.",
+              "parameters": {
+                "ssid": {
+                  "description": "Network name, UTF-8, surrounding spaces trimmed.",
+                  "type": "string"
+                }
+              },
+              "template": [
+                "{ssid}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Network name",
+          "properties": [
+            "write"
+          ],
+          "uuid": "fe290003-4ea9-4524-95eb-fbc005aaa7a5"
+        },
+        {
+          "commands": {
+            "set_wifi_password": {
+              "description": "Set the Wi-Fi password. Not sent for an open network.",
+              "parameters": {
+                "password": {
+                  "description": "Network password, sent as readable text.",
+                  "type": "string"
+                }
+              },
+              "template": [
+                "{password}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Network password",
+          "properties": [
+            "write"
+          ],
+          "uuid": "fe290004-4ea9-4524-95eb-fbc005aaa7a5"
+        },
+        {
+          "commands": {
+            "set_wifi_security": {
+              "description": "Set the security type. Not sent for an open network.",
+              "parameters": {
+                "security": {
+                  "description": "One of wep, wpa, wpa2, in lower case.",
+                  "type": "string"
+                }
+              },
+              "template": [
+                "{security}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Network security",
+          "properties": [
+            "write"
+          ],
+          "uuid": "fe290005-4ea9-4524-95eb-fbc005aaa7a5"
+        },
+        {
+          "commands": {
+            "wifi_connect": {
+              "description": "Join the network written before.",
+              "value": [
+                1
+              ],
+              "verification": "reported"
+            },
+            "wifi_disconnect": {
+              "description": "Leave the current Wi-Fi network. The vendor app sends it, then waits 1 second, before writing a new network name.",
+              "value": [
+                0
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Connect",
+          "properties": [
+            "write"
+          ],
+          "uuid": "fe290006-4ea9-4524-95eb-fbc005aaa7a5"
+        },
+        {
+          "commands": {
+            "wifi_rescan": {
+              "description": "Scan for Wi-Fi networks again and refresh the 20 scan slots.",
+              "value": [
+                1
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Rescan",
+          "properties": [
+            "write"
+          ],
+          "uuid": "fe290008-4ea9-4524-95eb-fbc005aaa7a5"
+        },
+        {
+          "commands": {
+            "end_session": {
+              "description": "Ask the controller to end the Bluetooth session.",
+              "parameters": {
+                "name": {
+                  "description": "The vendor app sends the phone name; whether the value matters is unknown.",
+                  "type": "string"
+                }
+              },
+              "template": [
+                "{name}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "End session",
+          "properties": [
+            "write"
+          ],
+          "uuid": "fe290009-4ea9-4524-95eb-fbc005aaa7a5"
+        }
+      ],
+      "name": "Wi-Fi setup (SHC 2 only)",
+      "notes": "Used only to put an SHC 2 on Wi-Fi; nothing else is controlled over Bluetooth. The write order is in device.setup.methods, and the 20 scan-result characteristics are in protocol_details.ble_wifi_provisioning. Reported from static analysis of the vendor app; the properties are the operations the app uses, not a GATT dump.\n",
+      "uuid": "fe290000-4ea9-4524-95eb-fbc005aaa7a5"
+    }
   ],
   "websocket": {
     "channels": [
@@ -1760,6 +2253,6 @@
       "port": 9090,
       "scheme": "ws"
     },
-    "notes": "Pick the port by generation rather than by trial: 9090 on SHC 2, 8080 on SHC 1 (variants; both reference clients branch on the controller type). The fallback entry is the SHC 1 address. The token is the same access_token as the HTTP API, URL-encoded into the query string. openHAB encodes it on both generations; the planbnet library only on SHC 2, and a JWT is URL-safe apart from padding anyway. There is no other handshake and nothing is sent by the client. openHAB reconnects when no frame arrives for 900 s (its default idle timeout), and the planbnet library pings every 10 s with a 10 s timeout. On token expiry, get a new token and reconnect. openHAB polls the controller's own CPU/memory state on SHC 1 every minute because, per its source, the SHC 1 does not push those events; SHC 2 does.\n"
+    "notes": "Pick the port by generation rather than by trial: 9090 on SHC 2, 8080 on SHC 1 (variants; both reference clients branch on the controller type). The fallback entry is the SHC 1 address. The token is the same access_token as the HTTP API, URL-encoded into the query string. openHAB encodes it on both generations; the planbnet library only on SHC 2, and a JWT is URL-safe apart from padding anyway. There is no other handshake and the client has to send nothing. The vendor API documents an optional application heartbeat for clients that cannot send WebSocket pings: send {\"hbeat\":\"ping\"}, expect {\"hbeat\":\"pong\"}, and reconnect if no answer comes. The vendor app sends it every 60 s, and the reply is present in the firmware of both generations (SHC 1 3.1.1111.0, SHC 2 shca-core 1.2.44.498). openHAB reconnects when no frame arrives for 900 s (its default idle timeout), and the planbnet library pings every 10 s with a 10 s timeout. On token expiry, get a new token and reconnect. openHAB polls the controller's own CPU/memory state on SHC 1 every minute because, per its source, the SHC 1 does not push those events; SHC 2 does.\n"
   }
 }

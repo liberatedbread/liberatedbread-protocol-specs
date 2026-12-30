@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4148,6 +4148,30 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Other families">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#beurer-sanitas-session" class="md-nav__link">
+    <span class="md-ellipsis">
+      Beurer / Sanitas session
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trisa-session" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trisa session
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4260,7 +4284,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12045,6 +12069,30 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Other families">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#beurer-sanitas-session" class="md-nav__link">
+    <span class="md-ellipsis">
+      Beurer / Sanitas session
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trisa-session" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trisa session
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -12292,18 +12340,59 @@ next session.</p>
   50 g units (4–5 and 14–15), impedance (6–7), fat/water/muscle in 0.1%
   (8–13), raw BMR/AMR (16–19; units unresolved), and BMI in 0.1 (20–21).
   BF800 live records can set timestamp bit 31 as a flag; mask it with
-  <code>0x7fffffff</code> before decoding Unix seconds.</li>
+  <code>0x7fffffff</code> before decoding Unix seconds.
+  See <a href="#beurer-sanitas-session">Beurer / Sanitas session</a> for how to get one.</li>
 <li><strong>Trisa Body Analyze 4.0:</strong> service <strong><code>0x7802</code></strong>, not <code>0x78b2</code>, with an XOR
   challenge-response. Its compact layout uses 24-bit little-endian mantissas
   and signed exponents. The public <code>df 28 1e 00 fe …</code> example decodes to
   mantissa 7720 and exponent −2, or 77.20 kg. Timestamp, R1, R2, user and
   status fields occur in that order only when their flags are present. The
   complete example is 20 bytes; shorter records compact rather than retaining
-  fixed offsets.</li>
+  fixed offsets. R1 seems to be always 0; R2 carries the value, with no
+  documented unit. Status bit 0 means the weight is stable, and
+  <code>status &amp; 0x0e</code> is the impedance state: 0 idle, 2 processing, 4 shoes,
+  6 barefoot, 8 finished, 0x0a error.</li>
 </ul>
+<p>Both the Medisana BS444 and the Trisa report the manufacturer name "Transtek",
+which suggests a shared OEM. That is an inference; their protocols still differ.
+The BS444's documented MAC prefix is <code>E4:54:EB</code>, a weak hint only.</p>
+<h3 id="beurer-sanitas-session">Beurer / Sanitas session<a class="headerlink" href="#beurer-sanitas-session" title="Permanent link">&para;</a></h3>
+<p>Frames start with <code>e7</code> or <code>f7</code> (<code>&lt;sb&gt;</code> below). A few use <code>e6</code>/<code>e9</code>/<code>ea</code> or
+<code>f6</code>/<code>f9</code>/<code>fa</code> instead. Which models use the <code>e</code> family and which the <code>f</code> family
+is unresolved.</p>
+<ol>
+<li>Enable notifications on <code>0xffe1</code>.</li>
+<li>Write <code>e6 01</code> (or <code>f6 01</code>) and wait for <code>e6 00 20</code> (or <code>f6 00 20</code>).</li>
+<li>Write <code>e9</code> (or <code>f9</code>) and the current Unix time, 4 bytes.</li>
+<li>Write <code>&lt;sb&gt; 4f</code> and the 8-byte big-endian user id. The reply carries a raw
+   battery value (scale unknown), thresholds, unit and whether the user exists.</li>
+</ol>
+<p>To weigh, write <code>&lt;sb&gt; 40 &lt;user id&gt;</code>. The scale sends live weights as
+<code>&lt;sb&gt; 58 &lt;status&gt; &lt;weight&gt;</code>; answer each with
+<code>&lt;sb&gt; f1 58 &lt;status&gt; &lt;weight high byte&gt;</code>. Status 0 means stable. It then sends
+<code>&lt;sb&gt; 59 &lt;count&gt; &lt;current&gt; …</code>; answer each with <code>&lt;sb&gt; f1 59 &lt;count&gt; &lt;current&gt;</code>.
+The first of these is a header with the user id. The following ones each carry
+11 bytes, and two make the 22-byte record. Saved records (<code>0x41</code>, delivered as
+<code>0x42</code>) work the same way without the header.</p>
+<p>The YAML also lists the user, threshold, unit and unknown-measurement commands.
+<code>0x32</code>, <code>0x43</code> and <code>0x49</code> delete data from the scale.</p>
+<h3 id="trisa-session">Trisa session<a class="headerlink" href="#trisa-session" title="Permanent link">&para;</a></h3>
+<p>For first contact, hold the scale's button for several seconds; which button
+and the exact time are not documented. All three indications (<code>0x8a21</code>,
+<code>0x8a22</code>, <code>0x8a82</code>) must be enabled after connecting.</p>
+<ul>
+<li><strong>Pairing:</strong> <code>0x8a82</code> delivers <code>a0</code> and a 4-byte password. Store it, write
+  <code>21 &lt;password&gt;</code> and then <code>22</code> to <code>0x8a81</code>, and disconnect.</li>
+<li><strong>Reading:</strong> <code>0x8a82</code> delivers <code>a1</code> and a 4-byte challenge. Write
+  <code>20 &lt;challenge XOR password&gt;</code>, then <code>02</code> and the seconds since 2010-01-01 UTC
+  as uint32 little-endian. Measurements arrive on <code>0x8a21</code>. Write <code>22</code> to finish.</li>
+</ul>
+<p>The scale advertises as <code>11257B*</code> until a host sets that id, then as <code>01257B</code>
+followed by the id in uppercase hex.</p>
 <h2 id="setup-pairing-and-rebinding">Setup, pairing and rebinding<a class="headerlink" href="#setup-pairing-and-rebinding" title="Permanent link">&para;</a></h2>
 <p>Local clients connect directly. Beurer/Sanitas register a user, Medisana accepts
-its clock write, and Trisa completes its application-layer challenge-response;
+its clock write, and Trisa completes its application-layer challenge-response
+(after a button hold on first contact);
 those are distinct from BLE bonding. The reviewed Medisana clients use ordinary
 GATT without a proprietary account exchange. Exact bonding behavior on every
 model remains a hardware-validation item.</p>

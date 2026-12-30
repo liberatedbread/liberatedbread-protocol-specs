@@ -1770,9 +1770,9 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#wi-fi-path-platform-feature" class="md-nav__link">
+  <a href="#wi-fi-path-legacy-platform-feature" class="md-nav__link">
     <span class="md-ellipsis">
-      Wi-Fi path (platform feature)
+      Wi-Fi path (legacy platform feature)
     </span>
   </a>
   
@@ -3657,7 +3657,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4287,7 +4287,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12088,9 +12088,9 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#wi-fi-path-platform-feature" class="md-nav__link">
+  <a href="#wi-fi-path-legacy-platform-feature" class="md-nav__link">
     <span class="md-ellipsis">
-      Wi-Fi path (platform feature)
+      Wi-Fi path (legacy platform feature)
     </span>
   </a>
   
@@ -12221,8 +12221,15 @@ or account is needed for local control.</p>
 </tbody>
 </table>
 <p>Power the lights and they advertise immediately. Connect, subscribe to the
-DDP and BIN notify characteristics, raise MTU, and send <code>M_TIME_SYNC</code> — then
-commands flow. No pairing or authentication on the command path.</p>
+DDP and BIN notify characteristics, raise MTU, and commands flow. The app
+sends <code>M_TIME_SYNC</code> about 5 s after connecting; other commands are accepted
+before it. No pairing, and no authentication on a unit in its default open
+state.</p>
+<p><strong>Device password</strong> (from app code, untested on hardware): an owner can set a
+4–16 character password in the app. <code>M_DEVICE_INFO_NOTIFY</code> then has
+<code>security</code> set and <code>login</code> clear, and the app sends mt=2101
+<code>SimpleMessage {s1: password}</code>; mt=2102 <code>{s1: old, s2: new}</code> sets or changes
+it. How a locked unit treats commands sent before the login is unknown.</p>
 <p><strong>Factory reset</strong>: the protocol has <code>M_FACTORY_RESET</code> (mt=2598) and
 <code>M_REBOOT</code> (mt=2599) commands (low confidence — from app code). The
 controller also has a physical mode button: press to switch effects,
@@ -12233,9 +12240,14 @@ provisioning (Wi-Fi SKUs only) is re-done in place via the app's AP-mode
 flow; nothing depends on the old network.</p>
 <h2 id="protocol-summary">Protocol Summary<a class="headerlink" href="#protocol-summary" title="Permanent link">&para;</a></h2>
 <p>Discovery: advertised local name is 6–8 chars starting with <code>DN</code>
-(case-insensitive), plus the custom service UUID below; a 14-byte
-manufacturer-data record carries firmware version, factory id, product type,
-pixel width/height, group, vendor and run-mode flags.</p>
+(case-insensitive). The tested curtain does not advertise the service UUID
+below, and the app does not filter on it: it checks the name plus vendor id
+<code>0x7274</code>. The manufacturer-data record is 14 bytes. The first two sit where a
+company id belongs (reported as <code>0x61EA</code>) but match the unit's firmware
+version, 60001, read big-endian, so do not match on them. The 12 payload bytes
+are factory id (u16 BE), product type (u16 BE), pixel width (u8), height (u8),
+group (u16 BE), vendor (u16 BE, bytes 8–9 = <code>72 74</code>), run-mode/leader flags
+(u8) and a pad byte.</p>
 <h3 id="ble-services">BLE Services<a class="headerlink" href="#ble-services" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -12274,7 +12286,7 @@ pixel width/height, group, vendor and run-mode flags.</p>
 <tr>
 <td><code>27923001-2072-...-077119514e44</code></td>
 <td>Uploader</td>
-<td>Firmware upload (OTA flow)</td>
+<td>Stored designs and firmware upload</td>
 </tr>
 </tbody>
 </table>
@@ -12321,7 +12333,9 @@ prefixed with a 4-byte fragment header:</p>
 </tr>
 </tbody>
 </table>
-<p>Writes use <code>WRITE_TYPE_NO_RESPONSE</code> (BleUtils5 sets write type 2).</p>
+<p>DDP and Uploader writes use write-with-response (Android write type 2;
+captures show only ATT Write Requests). The BIN keep-alive goes out as
+write-without-response.</p>
 <h3 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h3>
 <p>Commands are protobuf messages under a 20-byte extended (DNX) header:</p>
 <table>
@@ -12477,9 +12491,9 @@ prefixed with a 4-byte fragment header:</p>
 </tr>
 </tbody>
 </table>
-<p>Inbound highlights: <code>M_DEVICE_INFO_NOTIFY</code> (mt=2103, hardware/ports/fwVer/
-effects/width/height), <code>M_POWER_STATUS_NOTIFY</code> (2105), <code>M_PLAY_INFO_NOTIFY</code>
-(2610).</p>
+<p>Inbound highlights: <code>M_DEVICE_INFO_NOTIFY</code> (mt=2103, firmware version/power
+state/width/height/brightness/power limit; field numbers in the YAML spec),
+<code>M_POWER_STATUS_NOTIFY</code> (2105), <code>M_PLAY_INFO_NOTIFY</code> (2610).</p>
 <h3 id="image-animation-frames-pixel-push">Image / animation frames (pixel push)<a class="headerlink" href="#image-animation-frames-pixel-push" title="Permanent link">&para;</a></h3>
 <p><strong>Confirmed live path (v1.2.4):</strong> the app's draw / photo-to-light modes push
 pixels over the <strong>BIN channel</strong>, not the DDP channel. <code>M_DOODLE_START</code>
@@ -12514,6 +12528,10 @@ uncommitted cid is a silent no-op. The vendor app refreshes
 <code>M_END_INSTALL_ANIMATION</code> (mt 2918–2920) messages from <code>p2p.proto</code> were
 never observed on the wire and are presumed a legacy/alternate flow;
 <code>.eff</code> (<code>type=0</code> + path) uploads serve CDN catalogue effects only.</p>
+<p><strong>Firmware update</strong> (from app code, untested on hardware): the same Uploader
+flow with <code>UploadRequest.type=5</code> and no <code>path</code> or <code>cid</code>, then <code>M_REBOOT</code>
+(2599) about 1 s after completion. Message types 2912–2914 are defined but
+unused by the current app. Never start a type 5 upload by accident.</p>
 <p>Machine-readable capability: the YAML spec declares
 <code>features: [image_upload]</code> (rgb888, device-reported resolution) plus
 <code>stored_upload</code> (<code>container_format: daniao_amx</code>, <code>file_type: 3</code>,
@@ -12522,8 +12540,11 @@ never observed on the wire and are presumed a legacy/alternate flow;
 that implement the fragment framing + packet encoders. Per-model
 resolution (width × height) comes from the manufacturer-data record and
 <code>M_DEVICE_INFO_NOTIFY</code> (mt=2103).</p>
-<h3 id="wi-fi-path-platform-feature">Wi-Fi path (platform feature)<a class="headerlink" href="#wi-fi-path-platform-feature" title="Permanent link">&para;</a></h3>
-<p>Same DDP framing over UDP port 4048; devices announce presence to app UDP
+<h3 id="wi-fi-path-legacy-platform-feature">Wi-Fi path (legacy platform feature)<a class="headerlink" href="#wi-fi-path-legacy-platform-feature" title="Permanent link">&para;</a></h3>
+<p>The UDP code still ships in the current apps but is never started. The
+SmartDawn app can send Wi-Fi credentials over BLE (mt=2202,
+<code>SimpleMessage {s1: ssid, s2: password}</code>), but only from a developer settings
+page. The legacy path: same DDP framing over UDP port 4048; devices announce presence to app UDP
 port 14040; AP-mode provisioning per the SmartPixel manual (<code>DN??????</code> /
 <code>i5g*</code> hotspot, password <code>00000000</code>, WPA/OPEN only). Unverified which
 SmartDawn SKUs ship Wi-Fi.</p>

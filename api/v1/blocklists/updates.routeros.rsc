@@ -16,6 +16,8 @@
 # redirect answers A only; AAAA still comes from upstream.
 #
 # Devices:
+#   Anova Precision Oven (anova-precision-oven)
+#   Philips Hue Bridge (hue-bridge)
 #   June Intelligent Oven (june-oven)
 #   June Intelligent Oven (Project July, second generation) (june-oven-project-july)
 #   LG webOS TV Second Screen Protocol (lg-webos)
@@ -26,9 +28,12 @@
 # Point these at a LAN NTP server (your router, or chrony on any always-on host),
 # or regenerate with --time-server <address> to have the redirect written for you:
 #   pool.ntp.org (and subdomains)  [tplink-kasa-smart-plug | time | reported]
+#   time.android.com  [june-oven | time | reported]
 #   time.nist.gov  [tplink-kasa-smart-plug | time | reported]
 #
 # Left out, because blocking them breaks the device or its clock:
+#   - time.meethue.com (hue-bridge): Nobody has blocked it and watched. The bridge would
+#     lose one of its clock sources, which its schedules may depend on.
 #   - lgtvsdp.com (lg-webos): The TV takes its clock from this service — a header on its
 #     HTTPS API rather than NTP — and the Content Store, app updates and home-screen
 #     configuration live here too. Blocked, the clock resets after a cold boot (to
@@ -41,10 +46,12 @@
 
 /ip dns static
 remove [find where comment~"^liberatedbread:all:"]
+add name=anovaculinary.io type=NXDOMAIN comment="liberatedbread:all: anova-precision-oven"
 add name=dev-devices-ota.junelife.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=devices-ota.walker-cloud.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=download.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=downloads.project-july.org type=NXDOMAIN comment="liberatedbread:all: june-oven-project-july"
+add name=june-us-prod-devices-ota.junelife.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=messaging.junelife.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=nsu.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=otn.samsungcloudcdn.com type=NXDOMAIN comment="liberatedbread:all: samsung-bespoke-ai-laundry-combo"

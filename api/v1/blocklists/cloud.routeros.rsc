@@ -16,7 +16,9 @@
 # Devices:
 #   Anova Precision Oven (anova-precision-oven)
 #   Coway Airmega Wi-Fi air purifiers (AP-1022K Icon S, AP-1720G 250S) — owner-run local server (coway-air-purifier-local)
+#   FC SmartHome / Fingerchip BLE Locks (fc-smarthome-lock)
 #   Fitbit Aria (FB201) — protocol v3 replacement server (fitbit-aria-fb201)
+#   Philips Hue Bridge (hue-bridge)
 #   June Intelligent Oven (june-oven)
 #   June Intelligent Oven (Project July, second generation) (june-oven-project-july)
 #   LG webOS TV Second Screen Protocol (lg-webos)
@@ -29,9 +31,12 @@
 # Point these at a LAN NTP server (your router, or chrony on any always-on host),
 # or regenerate with --time-server <address> to have the redirect written for you:
 #   pool.ntp.org (and subdomains)  [tplink-kasa-smart-plug | time | reported]
+#   time.android.com  [june-oven | time | reported]
 #   time.nist.gov  [tplink-kasa-smart-plug | time | reported]
 #
 # Left out, because blocking them breaks the device or its clock:
+#   - time.meethue.com (hue-bridge): Nobody has blocked it and watched. The bridge would
+#     lose one of its clock sources, which its schedules may depend on.
 #   - lgtvsdp.com (lg-webos): The TV takes its clock from this service — a header on its
 #     HTTPS API rather than NTP — and the Content Store, app updates and home-screen
 #     configuration live here too. Blocked, the clock resets after a cold boot (to
@@ -49,12 +54,20 @@
 #     clock is not set.
 #
 # Read before applying. Blocking these has a cost on some units:
+#   - bridge.meethue.com (hue-bridge, impact unknown): Nobody has blocked it and
+#     watched. On older firmware the vendor cloud link would probably stop.
+#   - dcp.cpp.philips.com (hue-bridge, impact unknown): Nobody has blocked it and
+#     watched. On older firmware the vendor cloud link would probably stop.
+#   - dcp.dc1.philips.com (hue-bridge, impact unknown): Nobody has blocked it and
+#     watched. On older firmware the vendor cloud link would probably stop.
 #   - deventry.tplinkcloud.com (tplink-kasa-smart-plug, impact unknown): TP-Link staff
 #     say an HS103 (hardware 2, firmware 1.1.2) must be able to resolve this name and
 #     devs-gw.tplinkcloud.com; what fails when it cannot is not stated.
 #   - devs-gw.tplinkcloud.com (tplink-kasa-smart-plug, impact unknown): TP-Link staff
 #     say an HS103 (hardware 2, firmware 1.1.2) must be able to resolve this name and
 #     deventry.tplinkcloud.com; what fails when it cannot is not stated.
+#   - diagnostics.meethue.com (hue-bridge, impact unknown): Nobody has blocked it and
+#     watched. Diagnostic reports to the vendor would stop.
 #   - iot-prod.anovaculinary.io (anova-precision-oven, impact degraded): The app and
 #     token clients lose the oven. Its own controls still work. Workaround: For the
 #     original oven, a local server in place of this host.
@@ -78,31 +91,49 @@
 #     voice assistants and app-driven updates stop, and the 2023 builds listed there
 #     reconnect Wi-Fi every 10 minutes. Workaround: As for n-devs.tplinkcloud.com:
 #     unbind before blocking, or answer the connection on the LAN.
+#   - provision.meethue.com (hue-bridge, impact unknown): Nobody has blocked it and
+#     watched. The bridge could probably not obtain or renew its vendor cloud
+#     credentials.
 #   - samsungcloudsolution.net (samsung-bespoke-ai-laundry-combo, impact unknown): A
 #     Samsung device-cloud parent seen on TVs; its role on appliances is not
 #     established, and the standing SmartThings link an appliance uses may live under
 #     different names. Recorded so a reader knows it is a lead, not a confirmed
 #     appliance dependency. Redirecting it in DNS, or firewalling the appliance, is what
 #     would cut the standing link.
+#   - www.ecdinterface.philips.com (hue-bridge, impact unknown): Nobody has blocked it
+#     and watched. On older firmware the vendor portal and notification requests would
+#     fail.
+#   - www.fcsmartlock.com (fc-smarthome-lock, impact unknown): Vendor remote unlock, the
+#     lock's history upload, app login and fetching the owner device record stop. Local
+#     BLE is not known to need this host, but nobody has reported blocking it and
+#     watching.
+#   - www2.meethue.com (hue-bridge, impact unknown): Nobody has blocked it and watched.
+#     What would stop is not known.
 #
 # Each rule below is preceded by: devices | roles | verification.
 # 'reported' and 'hypothesis' entries have not been observed by this project.
 
 /ip dns static
 remove [find where comment~"^liberatedbread:all:"]
+add name=anovaculinary.io type=NXDOMAIN comment="liberatedbread:all: anova-precision-oven"
 add name=aps1-api.tplinkra.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
+add name=bridge.meethue.com type=NXDOMAIN comment="liberatedbread:all: hue-bridge"
 add name=cert.iotp.coway.com type=NXDOMAIN comment="liberatedbread:all: coway-air-purifier-local"
+add name=dcp.cpp.philips.com type=NXDOMAIN comment="liberatedbread:all: hue-bridge"
+add name=dcp.dc1.philips.com type=NXDOMAIN comment="liberatedbread:all: hue-bridge"
 add name=dev-devices-ota.junelife.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=deventry.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=device-auth.samsungsmartappliance.com type=NXDOMAIN comment="liberatedbread:all: samsung-legacy-ac"
 add name=devices-ota.walker-cloud.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=devs-gw.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=devs.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
+add name=diagnostics.meethue.com type=NXDOMAIN comment="liberatedbread:all: hue-bridge"
 add name=download.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=downloads.project-july.org type=NXDOMAIN comment="liberatedbread:all: june-oven-project-july"
 add name=emp.lgsmartplatform.com match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=icert-fs.iocareus.com type=NXDOMAIN comment="liberatedbread:all: coway-air-purifier-local"
 add name=iot-prod.anovaculinary.io type=NXDOMAIN comment="liberatedbread:all: anova-precision-oven"
+add name=june-us-prod-devices-ota.junelife.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=lgad.cjpowercast.com.edgesuite.net type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=lgsmartad.com match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=lgtvcommon.com match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: lg-webos"
@@ -111,6 +142,7 @@ add name=n-devs.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplin
 add name=n-use1-devs.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=nsu.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=otn.samsungcloudcdn.com type=NXDOMAIN comment="liberatedbread:all: samsung-bespoke-ai-laundry-combo"
+add name=provision.meethue.com type=NXDOMAIN comment="liberatedbread:all: hue-bridge"
 add name=rdx2.lgtvsdp.com match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=rootca-fs.iocareus.com.s3.ap-northeast-2.amazonaws.com type=NXDOMAIN comment="liberatedbread:all: coway-air-purifier-local"
 add name=s1.samsungsmartappliance.com type=NXDOMAIN comment="liberatedbread:all: samsung-legacy-ac"
@@ -121,3 +153,6 @@ add name=su-dev.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=su-ssl.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=su.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=use1-api.tplinkra.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
+add name=www.ecdinterface.philips.com type=NXDOMAIN comment="liberatedbread:all: hue-bridge"
+add name=www.fcsmartlock.com type=NXDOMAIN comment="liberatedbread:all: fc-smarthome-lock"
+add name=www2.meethue.com type=NXDOMAIN comment="liberatedbread:all: hue-bridge"

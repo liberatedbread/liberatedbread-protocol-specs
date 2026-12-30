@@ -177,6 +177,33 @@
       }
     ]
   },
+  "features": [
+    {
+      "description": "Replace the wristband's firmware over Bluetooth. No image is available.",
+      "dfu": {
+        "enter": {
+          "how": "in_place",
+          "notes": "The app sends the update to 577f0002's service while connected as usual. No bootloader entry was found."
+        },
+        "image": {
+          "format": "Two Intel HEX files, one per processor, with version metadata in lines starting '#!'",
+          "notes": "The app downloaded both files from the vendor's server, using an account token and the wristband's serial number. That server is gone and no image has been found. Metadata can mark an image as encrypted. The app fills gaps in the HEX with 7f, not ff.",
+          "signing": "unknown",
+          "source": "vendor_cloud"
+        },
+        "mechanisms": [
+          "vendor_ble"
+        ],
+        "notes": "From the vendor's app; never tried. Numbers in brackets are byte counts, integers are low byte first, and messages use the usual packet framing. The app erases sector 129 of area 1, then updates area 4 (radio processor), then area 1 (main processor).\nGet version: 18, area (1). Sector hashes: 1a, area (1), count (1), sector (2) each; at most 10 at a time. Reply: 1a, count (1), then sector (2) and SHA-1 (20) each. Erase: 1b, then the same fields as 1a. Write page: 1c, area (1), page (2), 256 bytes. Commit: 1e, area (1), flags (4), length (4), SHA-1 (20), second hash (20), IV (16), major (2), minor (2), patch (2), capability bits (4), source revision (20). Reply: 1e, result (1), 0 for success. For an unencrypted image flags are 0, the second hash repeats the first and the IV is zeros.\nA sector is 4096 bytes. The image is padded with zeros to a whole sector, and the length and SHA-1 cover the padded image. Only sectors whose hash differs are erased and written; the app reads the hashes again before committing, and sends restart only after a successful commit. If capability bit 0x1 is set it takes an update lock first, which is not described here. It updates whenever the version differs, so it can install an older one.\n",
+        "recovery": {
+          "interrupted": "unknown"
+        },
+        "transport": "ble",
+        "verification": "reported"
+      },
+      "type": "firmware_update"
+    }
+  ],
   "helpful_urls": [
     {
       "description": "Firefly Design's public client for the layer Atlas built on.",
@@ -186,11 +213,26 @@
     }
   ],
   "protocol_details": {
+    "exercise_files": {
+      "commit": "8f, flags (4), length (4), SHA-1 (20). Reply: 8f, flags (4), result (4). The app sends flags 0, length 0 and the SHA-1 of empty input, not a hash of the files.",
+      "erase": "8b, then the same fields as hash.",
+      "hash": "8a, region count (4), then address (4) and length (4) per region. Reply: 8a, count (4), then address (4), length (4) and SHA-1 (20) per region.",
+      "notes": "How the app pushes exercise files to the wristband. Numbers in brackets are byte counts; integers are low byte first. The app takes an update lock first, which is not described here. It then works in regions of 4096 bytes: hash them, erase and rewrite the ones that differ, hash again, commit. It sends at most 10 regions in one hash or erase and 256 bytes in one write, and waits for a ping to come back after each erase and write. It never sends read. 8e is not part of this; it is the preferences message.\n",
+      "read": "8d, address (4), length (4). Reply: 8d, address (4), length (4), data.",
+      "verification": "reported",
+      "write": "8c, address (4), length (4), data. Writing 'test' at address 258 is 8c 02 01 00 00 04 00 00 00 74 65 73 74, before packet framing."
+    },
     "framing": {
       "rules": [
         "A packet numbered 0 starts a new message. Any other number must be the next one expected; if not, drop the message.",
         "Ignore bytes past the message length."
       ],
+      "verification": "reported"
+    },
+    "learn_and_stream": {
+      "learn": "Teach the wristband an exercise: 99, flags (4), session id (4), activity id (4), name length (1), name, countdown (4), set count (1), one byte per set. Flags: 1 start, 2 report, 4 force end. Force end is sent alone as 99 04 00 00 00.",
+      "notes": "Not offered as commands: the app does not decode a reply to either, so what comes back is not known. Numbers in brackets are byte counts; integers are low byte first.",
+      "stream": "92, flags (4). Flags: 0x1 motion sensor, 0x2 heart rate, 0x80000000 enable, 0x40000000 disable. The app defines this message but no use of it was found.",
       "verification": "reported"
     },
     "preferences": {
@@ -207,12 +249,17 @@
       },
       "verification": "reported",
       "version": {
+        "capability_bits": "0x1 lock; 0x2 boot version; 0x4 sync flags, which also means records can be requested ahead; 0x8 identify; 0x10 logging and diagnostics; 0x20 name; 0x40 retained. These are the generic Firefly meanings; which bits this wristband sets is not known.",
         "layout": "5: major. 7: minor. 9: patch (2 bytes each). 11: capability bits (4 bytes). 15: 20-byte source revision.",
         "length": 35
       }
     },
     "workout_records": {
-      "outline": "Records and exercise files are read, erased and written by address and checked by hash, with message types 8a to 8f. Heart-rate records hold a start time (4), an interval (2) and samples of quality (1), heart rate (2), VO2 (2) and calories (2), each followed by a list of extra properties.",
+      "acknowledge": "11, page (4), length (2), hash (2), type (4), all as received. The app sends it once it has handled the record. Whether the wristband then deletes the record is not known.",
+      "data": "10, 16 bytes the app skips, page (4), length (2), hash (2), type (4), contents. Page fffffffe means there are no more records.",
+      "notes": "Numbers in brackets are byte counts. Integers are low byte first. An earlier version of this spec said records are read with the 8a to 8f messages; the app uses those only to push exercise files.",
+      "outline": "Heart-rate records hold a start time (4), an interval (2) and samples of quality (1), heart rate (2), VO2 (2) and calories (2), each followed by a list of extra properties.",
+      "start": "0f, or 0f, 1 (4), offset (4). The app uses the second form; the offset is how many records it has received and not yet acknowledged.",
       "verification": "reported"
     }
   },
@@ -222,7 +269,9 @@
     "Whether pairing is needed.",
     "The unit of the vibration time. Milliseconds is inferred from the app's 300.",
     "The units of the display and power-off timeouts.",
-    "The role of a second identifier in the app, a327cf3c-f033-4a54-8b7f-03c56ba3203f."
+    "The role of a second identifier in the app, a327cf3c-f033-4a54-8b7f-03c56ba3203f.",
+    "Whether the wristband checks who made a firmware image, beyond its SHA-1.",
+    "What the wristband replies to the learn and stream messages."
   ],
   "services": [
     {
@@ -283,6 +332,22 @@
                 0,
                 0,
                 0
+              ],
+              "verification": "reported"
+            },
+            "ping": {
+              "description": "Test the link. The message is 01, a two-byte payload length and the payload; the wristband sends the same payload back. These four payload bytes are only an example. The fields below do not decode the reply.",
+              "value": [
+                0,
+                7,
+                0,
+                1,
+                4,
+                0,
+                120,
+                86,
+                52,
+                18
               ],
               "verification": "reported"
             },

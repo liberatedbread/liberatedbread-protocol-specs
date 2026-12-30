@@ -3501,7 +3501,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4131,7 +4131,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -8171,6 +8171,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Topics and commands">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rooms-settings-maps-and-schedules" class="md-nav__link">
+    <span class="md-ellipsis">
+      Rooms, settings, maps and schedules
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -12042,6 +12057,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Topics and commands">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rooms-settings-maps-and-schedules" class="md-nav__link">
+    <span class="md-ellipsis">
+      Rooms, settings, maps and schedules
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -12243,7 +12273,7 @@ us about.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="err">GET https://disc-prod.iot.irobotapi.com/v1/discover/endpoints?country_code=&lt;CC&gt;</span>
 </code></pre></div>
 <p>Read the Gigya API key/data-center domain and the selected deployment's
-   <code>httpBase</code>, <code>mqttAts</code>, <code>irbtTopics</code> and <code>awsRegion</code>.</p>
+   <code>httpBase</code>, <code>httpBaseAuth</code>, <code>mqttAts</code>, <code>irbtTopics</code> and <code>awsRegion</code>.</p>
 <ol>
 <li><strong>Gigya account login</strong></li>
 </ol>
@@ -12278,8 +12308,9 @@ us about.</p>
 <p>Accept both response shapes: top-level IoT fields in the held app and
    <code>connection_tokens</code> lists in newer clients. The selected token's <code>devices</code>
    must include the intended BLID, and its <code>clientid</code> claim must equal the MQTT
-   client ID. The <code>password</code> in robot metadata belongs to the legacy protocol,
-   not V4 MQTT.</p>
+   client ID. The <code>password</code> in robot metadata is the robot's local MQTT
+   password (<code>:1:&lt;epoch&gt;:&lt;value&gt;</code>, used whole), never the cloud one. Local
+   control with it is reported only on W155040.</p>
 <p>Tokens live for roughly five minutes in the public implementation, which
 refreshes <code>/v2/login</code> every four minutes. Treat those as observed timings, not a
 guaranteed server policy.</p>
@@ -12409,8 +12440,29 @@ vendor app and room/region examples also document <code>rmtApp</code>.</p>
 </code></pre></div>
 <p>Merge partial shadow documents. Identified V4 sub-shadows are <code>ro-currentstate</code>,
 <code>ro-stats</code>, <code>ro-configinfo</code>, <code>ro-services</code>, <code>rw-settings</code>, <code>rw-software</code>,
-<code>rw-schedule</code> and <code>rw-constatus</code>. Map/room-cleaning payload schemas and
-schedules remain open.</p>
+<code>rw-schedule</code> and <code>rw-constatus</code>. Read one with
+<code>$aws/things/{blid}/shadow/name/{shadow}/get</code>; the answer comes on
+<code>get/accepted</code>. Battery and mission state are in <code>ro-currentstate</code>. The robot
+acknowledges a command by updating <code>lastCommand</code> in <code>rw-software</code>.</p>
+<h3 id="rooms-settings-maps-and-schedules">Rooms, settings, maps and schedules<a class="headerlink" href="#rooms-settings-maps-and-schedules" title="Permanent link">&para;</a></h3>
+<p>All of this is reported by public clients, not tested here.</p>
+<ul>
+<li><strong>Rooms:</strong> add the map and regions to a <code>start</code> command (not <code>clean</code>).
+  <code>initiator</code> is mandatory, and no map version is needed. Always send <code>p2map_id</code>:
+  a <code>clean</code> command without one cleaned the whole house.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="p">{</span><span class="nt">"command"</span><span class="p">:</span><span class="s2">"start"</span><span class="p">,</span><span class="nt">"time"</span><span class="p">:</span><span class="mi">1700000000</span><span class="p">,</span><span class="nt">"initiator"</span><span class="p">:</span><span class="s2">"rmtApp"</span><span class="p">,</span><span class="nt">"p2map_id"</span><span class="p">:</span><span class="s2">"&lt;p2map_id&gt;"</span><span class="p">,</span><span class="nt">"regions"</span><span class="p">:[{</span><span class="nt">"region_id"</span><span class="p">:</span><span class="s2">"10"</span><span class="p">,</span><span class="nt">"type"</span><span class="p">:</span><span class="s2">"rid"</span><span class="p">}]}</span>
+</code></pre></div>
+<p><code>type</code> is <code>rid</code> for a room, <code>zid</code> for a zone, <code>tid</code> for a temporary zone or target.
+- <strong>Settings:</strong> publish <code>{"state":{"desired":{"childLock":true}}}</code> to
+  <code>$aws/things/{blid}/shadow/name/rw-settings/update</code>. Only <code>childLock</code> has a
+  reported physical effect. <code>ecoCharge</code>, <code>noAutoPasses</code> and <code>vacHigh</code> read back
+  changed; <code>schedHold</code> does too, but does nothing.
+- <strong>Maps:</strong> SigV4-signed <code>GET /v1/p2maps/{p2map_id}</code> and
+  <code>/v1/p2maps/{p2map_id}/versions/{p2mapv_id}</code> on the deployment's <code>httpBaseAuth</code>.
+  Room names and IDs are in <code>geojson_details.regions</code>.
+- <strong>Schedules:</strong> <code>/v1/households/{household_id}/settings/schedule</code> on the same
+  base. To pause a schedule, set its <code>enabled</code> to false.</p>
 <h2 id="w155040-local-mqtt-and-ble-setup">W155040 local MQTT and BLE setup<a class="headerlink" href="#w155040-local-mqtt-and-ble-setup" title="Permanent link">&para;</a></h2>
 <p>This section is limited to <strong>Roomba Max 705 Vac (W155040)</strong> and the public
 8.6.2 / host 3.8.126 evidence. Do not apply it to 104/105/205/Combo 405.</p>
@@ -12422,19 +12474,28 @@ schedules remain open.</p>
   (<code>p25-705+9.3.6</code>, seen on a W155020 too) that Bluetooth setup opens it and a
   reboot closes it again.</li>
 <li>Local commands use topic <code>cmd</code> and
-  <code>{"command":"start","time":1700000000,"initiator":"localApp"}</code>. Public tests
-  cover start/clean/pause/resume/dock/stop/find/reset. Commands are
-  fire-and-forget.</li>
+  <code>{"command":"start","time":1700000000,"initiator":"localApp"}</code>. The public
+  client saw find, start, dock, pause and resume work. <code>stop</code> was only recorded,
+  <code>spot</code> and <code>quick</code> were recorded with no motion, and there is no published result
+  for <code>clean</code> or <code>reset</code>. Commands are fire-and-forget.</li>
+<li>The robot sleeps after about 10 idle minutes on the dock. It then ignores local
+  and cloud commands until a <code>start</code> or <code>clean</code> wakes it.</li>
 <li>A local identity read publishes <code>{"get":"discovery"}</code> to <code>wifictl</code> and
   returns identity/capabilities on <code>wifistat</code>. Battery and rich mission state
   still come from cloud shadows.</li>
-<li>The public client logs in once to retrieve the local password. It reports a
-  TLS <code>CertificateVerify</code> key/certificate mismatch and uses a helper that skips
-  that check. A stock-TLS recipe and safe trust policy remain open.</li>
+<li>The public client logs in once to retrieve the local password, which is reported
+  to change when the robot is re-provisioned.</li>
+<li>The robot is reported to sign the TLS handshake with a key that does not match its
+  certificate. The client's documents describe a patched library that skips the
+  check, but its published helper uses stock OpenSSL with TLS 1.2 pinned,
+  certificate verification off and RSA+SHA256/384/512 signatures. Another project's
+  client failed with a bad signature even at TLS 1.2. No recipe is established.</li>
 <li>BLE service <code>c74edd21-763c-4e54-85a8-43bb75035d75</code> carries provisioning and
   Wi-Fi re-provisioning fields with a physical-button gate. Public firmware
   analysis finds no dedicated provisioned-robot BLE motion channel; local
-  motion uses MQTT.</li>
+  motion uses MQTT. The spec has the field map and the Wi-Fi change sequence. Do
+  not read the identity fields casually: that starts provisioning and can drop the
+  robot's cloud connection.</li>
 </ul>
 <p>That is one project's result on one model, so it is a lead to follow and no reason
 to cut a 705 off from the internet.</p>
@@ -12469,7 +12530,7 @@ unbind is separate.</p>
 <li>A fresh test-account capture of Gigya signing, SigV4 and the custom
   authorizer upgrade with secrets redacted.</li>
 <li>Exact V4 model/firmware/local-transport coverage and response-shape transitions.</li>
-<li>Map/room-cleaning payloads, schedules and advanced settings.</li>
+<li>Temporary cleaning zones, the map-version key name and the real effect of most settings.</li>
 <li>A stock-TLS W155040 client, nested block-trailer verification, an independently anchored OTA production-key chain and recovery behavior.</li>
 </ul>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>

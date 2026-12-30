@@ -3711,7 +3711,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4341,7 +4341,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12361,15 +12361,9 @@ Scan your own controller with nRF Connect and record what you find.</p>
 <tbody>
 <tr>
 <td><code>0000ffec-0000-1000-8000-00805f9b34fb</code></td>
-<td>Telemetry Notify</td>
-<td>Notify</td>
-<td>Free-running 16-byte status frames</td>
-</tr>
-<tr>
-<td><code>0000ffe1-0000-1000-8000-00805f9b34fb</code></td>
-<td>Serial Data</td>
-<td>Read, Write, Write Without Response, Notify</td>
-<td>Bidirectional serial channel on HM-10-style modules</td>
+<td>Telemetry / Serial Data</td>
+<td>Notify, Write, Write Without Response</td>
+<td>16-byte status frames out, command frames in</td>
 </tr>
 </tbody>
 </table>
@@ -12380,14 +12374,17 @@ Scan your own controller with nRF Connect and record what you find.</p>
 <li><strong>Selection</strong>: manual. Pick the controller by address after confirming it with a scan.</li>
 <li><strong>CCCD</strong>: standard <code>0x2902</code> to enable notifications</li>
 <li><strong>Pairing</strong>: no bonding on HM-10-style bridges ("Just Works" or none)</li>
-<li><strong>Keep-alive</strong>: none required — the controller pushes telemetry unprompted once
-  notifications are enabled</li>
+<li><strong>Starting telemetry</strong>: many units push frames as soon as notifications are enabled;
+  others need a start command first. Either <code>status_start</code>
+  (<code>AA 13 EC 07 01 F1 A2 5D</code>) or the data-gather system command (<code>0x88 0x06</code> to <code>0xA0</code>)</li>
+<li><strong>Keep-alive</strong>: not settled — one open client repeats <code>status_start</code> every 2 s, others
+  send nothing after the start</li>
 </ul>
 <div class="admonition warning">
 <p class="admonition-title"><code>0xFFE0</code> is not a Fardriver signature — do not match on it</p>
-<p><code>0xFFE0</code> is the generic HM-10/HM-19 BLE-UART service. The MoTool Slacker spec already
-uses it as its sole identification signal, and SP107E LED controllers advertise it as
-well. A registry matcher keyed on that UUID would classify a single advertisement as
+<p><code>0xFFE0</code> is the generic HM-10/HM-19 BLE-UART service. The MoTool Slacker uses
+the same service (and is matched by name only for that reason), and SP107E LED
+controllers advertise it as well. A registry matcher keyed on that UUID would classify a single advertisement as
 several different devices — and could then point Fardriver telemetry, or an
 <strong>advanced write</strong>, at unrelated hardware. Combined with this device's own
 per-unit UUID variation, it is not a safe auto-match signal.</p>
@@ -12396,7 +12393,13 @@ unique local-name prefix, manufacturer-specific advertisement data, or a read-on
 framing probe (subscribe, confirm 16-byte <code>0xAA</code> frames).</p>
 </div>
 <h3 id="status-frame-format">Status frame format<a class="headerlink" href="#status-frame-format" title="Permanent link">&para;</a></h3>
-<p>The controller free-runs status frames as BLE notifications. Each is 16 bytes:</p>
+<p>Status frames arrive as 16-byte BLE notifications starting <code>0xAA</code>, in one of two formats
+depending on the controller's generation. The check bytes tell you which.</p>
+<p><strong>Older format</strong>: byte 1 is a plain index, the 12 payload bytes hold big-endian words, and
+bytes 14–15 are the 16-bit sum of bytes 0–13, big-endian. There is no address table, so
+nothing below about reassembly, CRC16 or image offsets applies. The known fields are in the
+spec under <code>protocol_details.older_status_frame</code>.</p>
+<p><strong>Newer format</strong>:</p>
 <table>
 <thead>
 <tr>
@@ -12414,7 +12417,7 @@ framing probe (subscribe, confirm 16-byte <code>0xAA</code> frames).</p>
 <tr>
 <td>1</td>
 <td>1</td>
-<td>6-bit block ID + 2-bit flags</td>
+<td>6-bit block ID (low bits) + 2-bit flags (top bits, normally 2)</td>
 </tr>
 <tr>
 <td>2</td>
@@ -12424,12 +12427,14 @@ framing probe (subscribe, confirm 16-byte <code>0xAA</code> frames).</p>
 <tr>
 <td>14</td>
 <td>2</td>
-<td>CRC16</td>
+<td>CRC16, little-endian</td>
 </tr>
 </tbody>
 </table>
 <p>When the ID field is <code>&lt; 0x37</code>, it indexes a 55-entry table of flash addresses spanning
-<code>0x00</code>–<code>0xFA</code>, and the payload is the mirror of that region. Frames rotate through
+<code>0x00</code>–<code>0xFA</code>, and the payload is the mirror of that region. The table is in the spec
+(<code>protocol_details.status_address_table</code>). Its entries are 16-bit word addresses, so the
+image byte offset is the address × 2. Frames rotate through
 nearly all addresses, with hot blocks repeated roughly every 3–4 frames.</p>
 <p><strong>Reassembly</strong>: collect frames until the addressed blocks cover the range, and you
 have a 512-byte (<code>0x200</code>) image of controller memory. The field table below is decoded
@@ -12523,7 +12528,7 @@ frame.</p>
 </tr>
 <tr>
 <td>MOSFET (controller) temperature</td>
-<td><code>0x1AC</code></td>
+<td><code>0x1B6</code></td>
 <td>int16</td>
 <td>°C</td>
 </tr>
@@ -12535,7 +12540,7 @@ frame.</p>
 </tr>
 <tr>
 <td>Battery SOC</td>
-<td><code>0x1EA</code></td>
+<td><code>0x1EB</code></td>
 <td>int8</td>
 <td>percent</td>
 </tr>
@@ -12586,7 +12591,7 @@ writing them is <code>advanced</code> — see the write path.</p>
 </tbody>
 </table>
 <h3 id="write-path">Write path<a class="headerlink" href="#write-path" title="Permanent link">&para;</a></h3>
-<p>Parameter writes use a shorter variable-length frame (typically 8 bytes) with <code>flags = 1</code>:</p>
+<p>Parameter writes use a shorter variable-length frame (typically 8 bytes):</p>
 <table>
 <thead>
 <tr>
@@ -12604,12 +12609,12 @@ writing them is <code>advanced</code> — see the write path.</p>
 <tr>
 <td>1</td>
 <td>1</td>
-<td>Computed length (flags = 1)</td>
+<td><code>(flags &lt;&lt; 6) \| (total length − 2)</code> — <code>0x46</code> or <code>0xC6</code> for 8 bytes; both are in use</td>
 </tr>
 <tr>
 <td>2</td>
 <td>2</td>
-<td>Register address (hi, lo)</td>
+<td>Register address: one byte, sent twice</td>
 </tr>
 <tr>
 <td>4</td>
@@ -12619,13 +12624,13 @@ writing them is <code>advanced</code> — see the write path.</p>
 <tr>
 <td>4+n</td>
 <td>2</td>
-<td>CRC16 (same parameters as above, computed over the frame)</td>
+<td>CRC16, little-endian (same parameters as above, computed over the frame)</td>
 </tr>
 </tbody>
 </table>
 <p>System commands write <code>0x88 XX</code> to address <code>0xA0</code> — self-balance/calibration, data
 gather, and controller reset.</p>
-<p>Both write commands are declared in the spec with <code>advanced: true</code>:</p>
+<p>The two register-level commands are declared in the spec with <code>advanced: true</code>:</p>
 <table>
 <thead>
 <tr>
@@ -12650,8 +12655,8 @@ gather, and controller reset.</p>
 vehicle</strong>, so here is what you are taking on:</p>
 <ul>
 <li><strong>Confirm before trusting.</strong> The frame <em>shape</em> is MEDIUM confidence (derived from
-  community RE). Exact per-parameter payload encodings and <strong>CRC byte order are
-  unverified</strong> — capture the vendor app writing a known value on your own unit first.</li>
+  community RE), and the CRC is little-endian (checked against vendor-app write
+  frames). Exact per-parameter payload encodings are <strong>unverified</strong> — capture the vendor app writing a known value on your own unit first.</li>
 <li><strong>Validate on a stand</strong>, wheel off the ground, never while moving.</li>
 <li><strong>Wrong values can overheat</strong> the motor or controller; a mistimed self-balance or
   reset can leave the controller unable to drive until reconfigured.</li>

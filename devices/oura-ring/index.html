@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12250,7 +12250,9 @@ powered dock through these confirmations:</p>
 button-hold procedure. Yellow starts the erase; do not interrupt it casually.</p>
 <p>An already connected, bonded and app-authenticated host can instead send the
 advanced <code>1a 00</code> protocol reset. Upstream observed the Ring 4 link drop before a
-reply, so silence is not itself a success acknowledgement. Both reset paths
+reply, so silence is not itself a success acknowledgement. The vendor app encodes
+its factory reset as <code>1a 01 01</code> and waits up to 360 s for a <code>1b</code> reply; whether the
+two forms differ in effect is unknown. Both reset paths
 require resetting the next-sync cursor to zero; the hardware path restarted
 event time near zero upstream, while the protocol path left it running. Resetting
 the cursor must not delete the owner's already-exported archive, which remains
@@ -12375,13 +12377,27 @@ AES primitive vector.</p>
 <td>Same product-info envelope</td>
 </tr>
 <tr>
+<td>Feature status</td>
+<td><code>2f 02 20 &lt;feature&gt;</code></td>
+<td><code>2f 06 21 &lt;feature&gt; &lt;mode&gt; &lt;status&gt; &lt;state&gt; &lt;subscription&gt;</code></td>
+</tr>
+<tr>
+<td>Feature latest value</td>
+<td><code>2f 02 24 &lt;feature&gt;</code></td>
+<td><code>2f &lt;len&gt; 25 &lt;feature&gt; &lt;result&gt; &lt;status&gt; &lt;state&gt; &lt;counter:u16 LE&gt; &lt;data&gt;</code></td>
+</tr>
+<tr>
 <td>Capabilities page</td>
 <td><code>2f 02 01 &lt;page&gt;</code></td>
 <td>Extended tag <code>02</code>: page count and feature/value pairs; read all pages</td>
 </tr>
 </tbody>
 </table>
-<p>Battery is app-authenticated on keyed rings. Exact authentication gates for
+<p>Product-information requests are <code>18 03 &lt;offset:u16 LE&gt; &lt;length:u8&gt;</code>. The hardware
+ID and serial are ASCII; the product code is binary. Hardware ID prefix <code>BLB_</code> is
+the Gen3 family (product-code byte 0 is 1 for Heritage, 6 for Horizon), and <code>ORE_</code>
+or <code>JAD_</code> is Ring 4.</p>
+<p>Battery and the two feature reads are app-authenticated on keyed rings. Exact authentication gates for
 other operations remain firmware-dependent.</p>
 <h3 id="firmware-update-entry-advanced-bounded">Firmware-update entry (advanced, bounded)<a class="headerlink" href="#firmware-update-entry-advanced-bounded" title="Permanent link">&para;</a></h3>
 <p>The advanced <code>0e 01 00</code> request enters firmware-update mode; it is distinct from
@@ -12389,92 +12405,55 @@ the destructive <code>1a 00</code> factory reset and has no factory-reset cursor
 A <code>0f 01 &lt;result&gt;</code> response carries its result at raw frame offset 2: <code>0</code> accepts
 mode entry, <code>1</code> reports low battery and <code>2</code> reports sleep-analysis busy. Acceptance
 does not mean firmware was installed.</p>
+<p>The vendor app's "Soft reset" button sends the forced form, <code>0e 01 ff</code>, with no
+image afterwards. It is neither a factory reset nor a plain reboot; tapping the
+dock, which is also called a soft reset, only reboots the ring.</p>
 <p>The advanced command and result codes are declared, but this spec still does
 not provide a firmware updater. Gen3/Ring 4 images use encrypted
 Infineon/Cypress CYACD2 containers with <code>@EIV</code> records and are bundled in the
 vendor app. There is no container signature field; bootloader-side
-plaintext-signature enforcement remains unknown. Transfer commands, update-mode
-identity/layout, normal exit and interrupted-update recovery remain open.</p>
+plaintext-signature enforcement remains unknown.</p>
+<p>The app has two update paths. The bootloader path follows <code>0e</code> entry: the app scans
+for service <code>00060000-f8ce-11e4-abf4-0002a5d5c51b</code> at the ring's normal address. The
+in-protocol path uses tag <code>2b</code> on the normal service, without <code>0e</code>, when capability
+0 has a value of 4 or higher; its activate step can refuse a downgrade. Complete
+transfer commands, the update-mode name, post-entry timeout, normal exit and
+interrupted-update recovery remain open.</p>
 <p>Ten stock ring/charger variants are now preserved, including Cooper 1.0.2 and
 Nomad2 0.5.0. Ring 4 Oreo is 2.7.0 in the public bundle, while the newer 2.11.0
 image remains account-gated. These older images are preservation evidence, not
-recommended downgrades or a demonstrated restore path.</p>
+recommended downgrades or a demonstrated restore path. The Gen3 (3.0.2) and Ring 4
+(2.7.0) images are older than the versions upstream reports, and no known command
+reads the flash back for a backup.</p>
 <p>The pinned upstream source revision passed <strong>200 Rust tests and 13 Python
 tests</strong> on synthetic/reference fixtures, with two optional tests ignored for
 missing external inputs. Windows encrypted-bond handling and protected key-file
 permissions are source-reviewed capabilities; no Windows pairing or physical
 ring was exercised here.</p>
 <h3 id="history-synchronization">History synchronization<a class="headerlink" href="#history-synchronization" title="Permanent link">&para;</a></h3>
-<p>When the unit establishes the reported app-style route, register history in this
-exact order before requesting events:</p>
-<table>
-<thead>
-<tr>
-<th>Order</th>
-<th>Request</th>
-<th>Registration meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>1</td>
-<td><code>16 01 02</code></td>
-<td>Register the application event stream</td>
-</tr>
-<tr>
-<td>2</td>
-<td><code>18 03 14 00 10</code></td>
-<td>Category <code>0x14</code>, mask <code>0x1000</code></td>
-</tr>
-<tr>
-<td>3</td>
-<td><code>18 03 18 00 10</code></td>
-<td>Category <code>0x18</code>, mask <code>0x1000</code></td>
-</tr>
-<tr>
-<td>4</td>
-<td><code>18 03 28 00 09</code></td>
-<td>Category <code>0x28</code>, mask <code>0x0900</code></td>
-</tr>
-<tr>
-<td>5</td>
-<td><code>18 03 34 00 04</code></td>
-<td>Category <code>0x34</code>, mask <code>0x0400</code></td>
-</tr>
-<tr>
-<td>6</td>
-<td><code>18 03 04 00 10</code></td>
-<td>Category <code>0x04</code>, mask <code>0x1000</code></td>
-</tr>
-<tr>
-<td>7</td>
-<td><code>18 03 08 00 10</code></td>
-<td>Category <code>0x08</code>, mask <code>0x1000</code></td>
-</tr>
-</tbody>
-</table>
-<p>In registration context, <code>18 03 &lt;category&gt; &lt;flags:u16 LE&gt;</code> uses an opaque
-category selector and a category-specific enable/filter mask. Individual category
-names and flag bits are not inferred. The <code>0x18</code> tag and even complete requests
-can be identical to serial/hardware/product-code reads: dispatch by operation
-context, not tag alone. Those same bytes are product-info slot requests only in
-metadata context.</p>
-<p>This reported newer-ring setup is not a universal Gen3/Ring 4 requirement. Use
-the unit's capabilities to select app-style or legacy history. If the sequence or
-extended history is not established, use the unit's established legacy path rather
-than inventing category substitutes. Explicit unsupported extended status permits
-legacy fallback; timeout or malformed registration replies abort setup instead of
-becoming a successful fallback.</p>
+<p>Set the ring clock first. There is one request shape, and reply tag <code>13</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>12 09 &lt;unix_seconds:u64 LE&gt; &lt;timezone in 30-minute units:int8&gt;
+</code></pre></div>
+<p>Send exact seconds: they date the ring's history. For example, 1700000000 with a
+timezone of +2 half hours is <code>12 09 00 f1 53 65 00 00 00 00 02</code>. An earlier version
+of this page listed a second, counter-style shape; it was the same frame misread,
+and using an arbitrary low byte sets the clock up to 255 seconds off.</p>
+<p>Optionally send <code>16 01 02</code> (reply tag <code>17</code>) before history requests. It is a
+connection-mode request that lasts for the BLE connection and is reported to
+shorten the connection interval. A refusal costs speed only. The six <code>18 03</code>
+requests this page used to call category registrations are ordinary
+product-information reads and subscribe to nothing.</p>
 <p>The legacy request is:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>10 09 &lt;start_deciseconds:u32 LE&gt; &lt;max_events:u8&gt; &lt;flags:int32 LE = -1&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>10 09 &lt;start_deciseconds:u32 LE&gt; &lt;max_events:u8&gt; &lt;flags:int32 LE = -1&gt;
 </code></pre></div>
 <p>Each legacy event is <code>tag | length | ring_timestamp:u32 LE | body</code>; timestamps
 are <strong>deciseconds</strong> (100 ms ticks), not Unix seconds. History tags are <code>&gt;= 0x41</code>.
 Multiple frames can be concatenated in one notification: walk all of them and
 reject a truncated trailing frame.</p>
 <p>Extended history is selected only when the unit's capability information
-establishes support. Its request is:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>2f 0c 41 &lt;buffer_id = 0&gt; &lt;start_ms:u64 LE&gt; &lt;max_events:u16 LE&gt;
+establishes support. A ring without it answers <code>2f 02 00 41</code>; fall back to the
+legacy request. The extended request is:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>2f 0c 41 &lt;buffer_id = 0&gt; &lt;start_ms:u64 LE&gt; &lt;max_events:u16 LE&gt;
 </code></pre></div>
 <p>Use <code>start_ms = canonical_cursor_deciseconds * 100</code>; 4096 is the recommended
 bounded batch size. Extended <code>0x43</code> envelopes use uint16-LE lengths and bundle

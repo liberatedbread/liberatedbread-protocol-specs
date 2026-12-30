@@ -26,7 +26,7 @@
             "port": 7125,
             "service_type": "_moonraker._tcp.local."
           },
-          "notes": "Moonraker instances are found on the LAN (Fluidd/Mainsail discover them); confirm with GET /printer/info or /server/info on port 7125.\n",
+          "notes": "Moonraker instances are found on the LAN (Fluidd/Mainsail discover them); confirm with GET /printer/info or /server/info on port 7125. Moonraker advertises itself only when the optional [zeroconf] section is present in moonraker.conf, so an empty scan does not prove there is no instance: offer manual address entry too. The same section sets mdns_hostname (default: the operating system's hostname) and enable_ssdp (UPnP/SSDP discovery, off by default).\n",
           "type": "mdns"
         }
       ],
@@ -39,7 +39,7 @@
     "manufacturer": "Klipper / Moonraker project (Arksine, Kevin O'Connor & community)",
     "manufacturer_status": "active",
     "name": "Moonraker API (Klipper web API server)",
-    "notes": "Moonraker is the API server that fronts Klipper 3D-printer firmware; Fluidd, Mainsail and KlipperScreen are its clients. Any Klipper-based printer running Moonraker exposes this, so a printer device spec can cite this file. GPLv3, fully local, no cloud.\nTRANSPORTS (one server): HTTP REST (\"REST-ish\", dynamically registered endpoints) and JSON-RPC 2.0 over a WebSocket at /websocket (ws://host:port/websocket). Default port 7125; default ssl_port 7130; default host 0.0.0.0. HTTP endpoints map to JSON-RPC method names (dotted namespaces). HTTP success returns {\"result\": <data>}; JSON-RPC returns the matching id + result/error.\nREPRESENTATIVE METHODS/ENDPOINTS: printer.info (klippy host info), server.info (server + klippy state), printer.objects.query (live object status), server.files.metadata (G-code metadata), printer.gcode.script (run a G-code line), printer.print.start / printer.print.pause / .resume / .cancel.\nAUTH: the [authorization] block — trusted_clients (IPs/CIDRs/domains given full API access) plus cors_domains; both empty by default (so a fresh install trusts only localhost until configured).\n",
+    "notes": "Moonraker is the API server that fronts Klipper 3D-printer firmware; Fluidd, Mainsail and KlipperScreen are its clients. Any Klipper-based printer running Moonraker exposes this, so a printer device spec can cite this file. GPLv3, fully local, no cloud.\nTRANSPORTS (one server): HTTP REST (\"REST-ish\", dynamically registered endpoints) and JSON-RPC 2.0 over a WebSocket at /websocket (ws://host:port/websocket). Default port 7125; default ssl_port 7130; default host 0.0.0.0. HTTP endpoints map to JSON-RPC method names (dotted namespaces). HTTP success returns {\"result\": <data>}; JSON-RPC returns the matching id + result/error.\nOTHER TRANSPORTS (reported, upstream documentation): ws://host:port/klippysocket is a near-direct passthrough to Klipper's own API server; it speaks Klipper's RPC protocol, not Moonraker's methods, is only available while Klippy is running, and takes only a oneshot token when authentication is required. The Unix socket <datapath>/comms/moonraker.sock, on the host itself, carries the same JSON-RPC methods with no authentication; end each request with an ETX byte (0x03). POST /server/jsonrpc carries one JSON-RPC request per HTTP request; a failed call still returns HTTP success with the JSON-RPC error in the body, so check the body. MQTT works only when [mqtt] is configured: publish JSON-RPC requests to {instance_name}/moonraker/api/request and read replies from {instance_name}/moonraker/api/response (instance_name defaults to the machine's hostname).\nREPRESENTATIVE METHODS/ENDPOINTS: printer.info (klippy host info), server.info (server + klippy state), printer.objects.query (live object status), server.files.metadata (G-code metadata), printer.gcode.script (run a G-code line), printer.print.start / printer.print.pause / .resume / .cancel.\nAUTH: the [authorization] block — trusted_clients (IPs/CIDRs/domains given full API access) plus cors_domains; both empty by default, and the documented default is that no IPs or domains are trusted. An untrusted client must send one of two credentials with every HTTP request (reported, upstream documentation): the API key in an X-Api-Key header (enable_api_key, on by default), or a JSON Web Token as \"Authorization: Bearer <token>\". The token comes from POST /access/login, expires after 1 hour, and is renewed with POST /access/refresh_jwt. The owner reads the API key from a trusted client (GET /access/api_key) or on the host over SSH. force_logins (off by default) requires a user login once at least one user has been created, overriding trusted_clients. WebSocket authentication is under protocol_details.websocket.authentication.\n",
     "openness": {
       "license": "GPL-3.0",
       "notes": "Open-source and documented for third parties; upstream is authoritative. This file normalises the published API into the registry shape.\n",
@@ -53,7 +53,7 @@
           "url": "https://moonraker.readthedocs.io/en/latest/external_api/introduction/"
         },
         {
-          "covers": "The default ports (7125 / ssl 7130) and the [authorization] trusted_clients model.",
+          "covers": "The default ports (7125 / ssl 7130), the [authorization] options, and the optional [zeroconf] and [mqtt] sections.",
           "title": "Moonraker — configuration",
           "url": "https://moonraker.readthedocs.io/en/latest/configuration/"
         }
@@ -117,11 +117,255 @@
       "method": "POST",
       "name": "Resume print",
       "path": "/printer/print/resume"
+    },
+    {
+      "description": "Files under one root, with paths relative to it — maps to server.files.list. Optional query parameter root (default gcodes, which returns only files with a G-code extension).",
+      "method": "GET",
+      "name": "List files",
+      "path": "/server/files/list"
+    },
+    {
+      "description": "Slicer metadata and thumbnails for one G-code file — maps to server.files.metadata. filename is required and relative to the gcodes root.",
+      "method": "GET",
+      "name": "G-code metadata",
+      "path": "/server/files/metadata?filename={filename}"
+    },
+    {
+      "description": "Upload a file; HTTP only, with no JSON-RPC equivalent. Success is HTTP 201 with a Location header. With print=true the print starts once the upload completes.",
+      "method": "POST",
+      "name": "Upload file",
+      "path": "/server/files/upload",
+      "request_body": {
+        "content_type": "multipart/form-data",
+        "fields": [
+          {
+            "description": "The file data, as a form part with a filename.",
+            "name": "file",
+            "required": true,
+            "type": "binary"
+          },
+          {
+            "description": "Destination root; default gcodes.",
+            "enum": [
+              "gcodes",
+              "config"
+            ],
+            "name": "root",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "description": "Subfolder relative to the root; created if it does not exist.",
+            "name": "path",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "description": "SHA-256 hex digest of the file, checked by the server after the upload.",
+            "name": "checksum",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "description": "true starts the print after the upload; gcodes root only. Default false.",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "name": "print",
+            "required": false,
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "description": "Whether this client is trusted and whether a login is required — maps to access.info. Works without authorization, so call it first to decide whether to ask for credentials.",
+      "method": "GET",
+      "name": "Authorization info",
+      "path": "/access/info",
+      "response_body": {
+        "content_type": "application/json",
+        "fields": [
+          {
+            "description": "Default authentication source.",
+            "name": "default_source",
+            "type": "string"
+          },
+          {
+            "description": "Available authentication sources (moonraker, ldap).",
+            "name": "available_sources",
+            "type": "array"
+          },
+          {
+            "description": "true when force_logins is enabled and at least one user exists.",
+            "name": "login_required",
+            "type": "boolean"
+          },
+          {
+            "description": "true when this request came from a trusted connection.",
+            "name": "trusted",
+            "type": "boolean"
+          }
+        ]
+      }
+    },
+    {
+      "description": "Exchange a username and password for tokens — maps to access.login. Works without prior authorization; 401 means the login failed.",
+      "method": "POST",
+      "name": "Log in",
+      "path": "/access/login",
+      "request_body": {
+        "content_type": "application/json",
+        "fields": [
+          {
+            "name": "username",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "password",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "description": "Authentication source; the default is set in the server's configuration.",
+            "enum": [
+              "moonraker",
+              "ldap"
+            ],
+            "name": "source",
+            "required": false,
+            "type": "string"
+          }
+        ]
+      },
+      "response_body": {
+        "content_type": "application/json",
+        "fields": [
+          {
+            "description": "Access token (JWT) for the Authorization: Bearer header; expires after 1 hour.",
+            "name": "token",
+            "type": "string"
+          },
+          {
+            "description": "JWT to send to /access/refresh_jwt when the access token expires.",
+            "name": "refresh_token",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "description": "Get a new access token — maps to access.refresh_jwt. Works without authorization; 401 means the refresh token is no longer valid and the user must log in again.",
+      "method": "POST",
+      "name": "Refresh access token",
+      "path": "/access/refresh_jwt",
+      "request_body": {
+        "content_type": "application/json",
+        "fields": [
+          {
+            "description": "The refresh_token returned by /access/login.",
+            "name": "refresh_token",
+            "required": true,
+            "type": "string"
+          }
+        ]
+      },
+      "response_body": {
+        "content_type": "application/json",
+        "fields": [
+          {
+            "description": "New access token (JWT); expires after 1 hour.",
+            "name": "token",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "description": "A token string to append to another request as ?token=<token>, for requests whose headers cannot be set (a browser WebSocket) — maps to access.oneshot_token. Expires in 5 seconds and works once.",
+      "method": "GET",
+      "name": "Oneshot token",
+      "path": "/access/oneshot_token"
+    },
+    {
+      "description": "The current API key as a string — maps to access.get_api_key. A client that is not yet authorized cannot use this to obtain the key; the owner reads it from a trusted client. A POST to the same path is not another way to read it: that replaces the key at once, and untrusted HTTP clients must then use the new one.",
+      "method": "GET",
+      "name": "Read API key",
+      "path": "/access/api_key"
     }
   ],
   "protocol_details": {
     "websocket": {
-      "description": "JSON-RPC 2.0 over WebSocket (ws://host:7125/websocket). The same methods as the HTTP endpoints, plus server-pushed notifications (notify_status_update, notify_gcode_response) for live state.\n",
+      "authentication": {
+        "notes": "Needed only when the client is not trusted. Use one of these; the connection then stays authenticated until it closes or the user logs out.\n",
+        "options": [
+          {
+            "how": "Send X-Api-Key or Authorization: Bearer with the WebSocket upgrade request.",
+            "when": "on the upgrade request"
+          },
+          {
+            "how": "GET /access/oneshot_token, then open /websocket?token=<token> within 5 seconds. Each token works once.",
+            "when": "on the upgrade request, from browser code that cannot set headers"
+          },
+          {
+            "how": "Pass access_token or api_key to server.connection.identify, or log in with access.login (username, password, optional source).",
+            "when": "after connecting"
+          }
+        ]
+      },
+      "description": "JSON-RPC 2.0 over WebSocket (ws://host:7125/websocket). The same methods as the HTTP endpoints, plus server-pushed notifications (notify_status_update, notify_gcode_response) for live state. Notification params, when present, are a positional array.\nKlippy state arrives as notify_klippy_ready, notify_klippy_shutdown and notify_klippy_disconnected, all without params. On notify_klippy_disconnected, poll server.info until klippy_state is \"ready\" again before querying or subscribing to printer objects. Changes to files, job history and the job queue arrive as notify_filelist_changed, notify_history_changed and notify_job_queue_changed.\n",
+      "identify": {
+        "method": "server.connection.identify",
+        "notes": "Tells Moonraker which application is connected, and can carry its credentials. WebSocket and Unix socket only. Succeeds once per connection; calling it again is an error. Returns {\"connection_id\": <int>}.\n",
+        "params": [
+          {
+            "description": "Application name.",
+            "name": "client_name",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "description": "Application version.",
+            "name": "version",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "enum": [
+              "web",
+              "mobile",
+              "desktop",
+              "display",
+              "bot",
+              "agent",
+              "other"
+            ],
+            "name": "type",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "description": "Project URL or homepage.",
+            "name": "url",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "description": "JWT from access.login.",
+            "name": "access_token",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "description": "The API key.",
+            "name": "api_key",
+            "required": false,
+            "type": "string"
+          }
+        ]
+      },
       "message_format": "json",
       "path": "/websocket",
       "verification": "reported"

@@ -1,5 +1,11 @@
 {
   "commands": {
+    "device_info": {
+      "body": "{\"id\":1,\"method\":\"miIO.info\",\"params\":\"\"}",
+      "description": "Generic identify query, not tied to one product. Sent as an encrypted payload, so it needs the token.",
+      "transport": "udp",
+      "verification": "reported"
+    },
     "get_properties": {
       "body": "{\"id\":1,\"method\":\"get_prop\",\"params\":[\"power\"]}",
       "description": "Read device properties (per-device JSON-RPC method, e.g. get_prop / get_properties).",
@@ -50,17 +56,43 @@
           },
           "notes": "Some miIO devices advertise mDNS with device-type info; all answer the UDP 54321 Hello handshake (which may reveal the token). See protocol_details.miio_protocol.\n",
           "type": "mdns"
+        },
+        {
+          "notes": "Reported, not run against hardware. Every miIO device on the segment may answer, so keep reading until a timeout (a vendor client library stops after 700 ms without a reply). Each reply is the 32-byte header of protocol_details.miio_protocol: device ID at offset 8 (32-bit big-endian), stamp at offset 12 (32-bit big-endian), and at offset 16 the 16-byte token, or all 0s or all fs where the device withholds it. The reply carries no model; with the token, the `device_info` command is the generic identify query.\n",
+          "type": "udp_broadcast",
+          "udp_broadcast": {
+            "broadcast_address": "255.255.255.255",
+            "identity_mapping": {
+              "display": {
+                "source": "binary:device_id"
+              },
+              "stable_keys": [
+                {
+                  "key": "device_id",
+                  "source": "binary:device_id"
+                }
+              ]
+            },
+            "passive_ok": false,
+            "platform_fallback": true,
+            "port": 54321,
+            "probe_hex": "21310020ffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "response_format": "binary"
+          }
         }
       ],
       "static_ip_required": false
     },
     "identification": {
-      "default_port": 54321
+      "default_port": 54321,
+      "lan_protocols": [
+        "miio"
+      ]
     },
     "manufacturer": "Xiaomi (and ecosystem OEMs — Roborock, Dreame, Viomi, etc.)",
     "manufacturer_status": "active",
     "name": "Xiaomi miIO / MiHome Devices (transport)",
-    "notes": "miIO is the local UDP transport spoken by a huge range of Xiaomi/Mijia ecosystem devices — robot vacuums, air purifiers, plugs, lights, gateways. Documenting the TRANSPORT lets every miIO device be reached locally; the per-device commands are JSON-RPC payloads carried inside it. No cloud is needed once the per-device token is known — but obtaining that token usually requires a one-time cloud step.\nTRANSPORT: encrypted binary over UDP port 54321. 32-byte header: magic 0x2131 (16b); packet length incl. header (16b); Unknown1 (32b, 0x00000000 normal / 0xFFFFFFFF in Hello); Device ID (32b, 0xFFFFFFFF in Hello); Stamp (32b, incrementing); then a 128-bit field = MD5 checksum OR the device token; then optional encrypted payload.\nHANDSHAKE (\"Hello\"): client sends a fixed 32-byte packet (magic 0x2131, length 0x0020, all remaining fields 0xFF); the device replies with a 32-byte packet carrying its 128-bit token in the checksum field.\nENCRYPTION: AES-128-CBC + PKCS#7. Key = MD5(Token); IV = MD5(Key + Token). The MD5 checksum field covers the whole packet with the checksum field zeroed; Stamp is a transaction counter. Payloads are JSON-RPC commands.\nDISCOVERY: two ways — by handshake (works on all miIO devices, may expose the token, but gives no device-type info) and by mDNS (returns device-type info but not on all devices). `miiocli discover` auto-detects on the LAN.\n",
+    "notes": "miIO is the local UDP transport spoken by a huge range of Xiaomi/Mijia ecosystem devices — robot vacuums, air purifiers, plugs, lights, gateways. Documenting the TRANSPORT lets every miIO device be reached locally; the per-device commands are JSON-RPC payloads carried inside it. No cloud is needed once the per-device token is known — but obtaining that token usually requires a one-time cloud step.\nTRANSPORT: encrypted binary over UDP port 54321. 32-byte header: magic 0x2131 (16b); packet length incl. header (16b); Unknown1 (32b, 0x00000000 normal / 0xFFFFFFFF in Hello); Device ID (32b, 0xFFFFFFFF in Hello); Stamp (32b, incrementing); then a 128-bit field = MD5 checksum OR the device token; then optional encrypted payload.\nHANDSHAKE (\"Hello\"): client sends a fixed 32-byte packet (magic 0x2131, length 0x0020, all remaining fields 0xFF); the device replies with a 32-byte packet carrying its 128-bit token in the checksum field.\nENCRYPTION: AES-128-CBC + PKCS#7. Key = MD5(Token); IV = MD5(Key + Token). The checksum is an MD5 over the whole packet (header plus encrypted payload) with the 16-byte token placed in the checksum field; the digest then replaces the token there. (An earlier version of this spec said the field is zeroed for the hash; the vendor's own decoder rejects that.) Stamp is a transaction counter. Payloads are JSON-RPC commands.\nDISCOVERY: two ways — by handshake (works on all miIO devices, may expose the token, but gives no device-type info) and by mDNS (returns device-type info but not on all devices). `miiocli discover` auto-detects on the LAN.\n",
     "openness": {
       "license": "GPL-3.0",
       "notes": "Not officially published; the transport was reverse-engineered and is fully documented by the community. python-miio is the reference client. Modern devices layer MIoT (miot-spec) over the same transport.\n",
@@ -118,32 +150,116 @@
       "factory_reset": {
         "applicable": true,
         "confidence": "low",
-        "description": "This spec covers a platform rather than one product, so the gesture is per-device and the two shapes below are the ones the Mi Home documentation describes. Confidence stays low deliberately: the vendor material recovered here names the methods without giving hold times or indicators for any specific product, and those are exactly the details that decide whether an attempt works.\n",
+        "description": "This spec covers a platform rather than one product, so the gesture is per-device. The procedures below come from three Xiaomi manuals and hold only for the products they name; for any other miIO device the gesture, hold time and indicator are not known here, so check its own manual. On both hubs the long hold resets only the network, and the factory reset is a run of ten or so presses.\n",
         "effect": "Returns the device to onboarding. Expect the miIO token to rotate, so any client holding one must extract it again — that is the practical consequence for anything built on this spec, and it is the reason not to reset a working device casually.\n",
         "procedures": [
           {
-            "basis": "The Mi Home smart kit manual, which directs the user to reset factory settings with a needle before siting a sensor. No hold time or indicator is given.\n",
+            "applies_to": [
+              "Mi Smart Home Kit motion sensor",
+              "Mi Smart Home Kit door/window sensor",
+              "Mi Smart Home Kit wireless switch"
+            ],
+            "basis": "The 2015 Mi Smart Home Kit manual. It covers the kit's Zigbee sensors and its wireless switch (which the English text calls \"the main hub\"), not the Wi-Fi gateway or any other miIO device on Wi-Fi.\n",
             "glyph": "generic/pinhole-reset.svg",
-            "name": "Reset pinhole pressed with a needle (sensors and small devices)",
+            "hold_seconds": 3,
+            "indicator": "The status indicator blinks three times.",
+            "name": "Reset pinhole pressed with a needle (2015 Mi Smart Home Kit sensors and wireless switch)",
             "power_state": "on",
             "steps": [
               {
-                "action": "Press the reset pinhole on the device with the supplied needle or a similar thin tool.",
+                "action": "Push the supplied needle or a similar thin tool into the reset pinhole and hold it for 3 seconds.",
                 "actor": "user",
-                "expect": "The device returns to onboarding and can be added again."
+                "expect": "The status indicator blinks three times. The device can then be added again."
               }
             ],
             "verified": false
           },
           {
-            "basis": "The Mi Home smart kit manual, given as the alternative to the physical reset.",
+            "basis": "The 2015 Mi Smart Home Kit manual, which gives the app and the gateway button as two ways to start adding a child device. Neither resets the gateway itself.\n",
             "glyph": "generic/on-screen-menu.svg",
-            "name": "Add-device flow from the Mi Home app",
+            "name": "Add-device flow for a child device (2015 Mi Smart Home Kit)",
             "power_state": "on",
             "steps": [
               {
-                "action": "Open the hub in Mi Home, choose add device, and follow the prompts, which include performing the device's factory reset.",
+                "action": "Open the gateway in Mi Home and choose add device, or instead press the kit gateway's button three times in a row.",
                 "actor": "user"
+              },
+              {
+                "action": "Factory-reset the child device being added: hold its reset pinhole for 3 seconds, or follow its own manual if it has no pinhole.",
+                "actor": "user"
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "ZNDMWG02LM"
+            ],
+            "basis": "The ZNDMWG02LM user manual, which labels this gesture as restoring factory settings. It gives no success indicator for it.\n",
+            "name": "Function button pressed 10 times (Mi Smart Home Hub, ZNDMWG02LM)",
+            "power_state": "on",
+            "press_count": 10,
+            "steps": [
+              {
+                "action": "Press the hub's function button 10 times.",
+                "actor": "user"
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "ZNDMWG04LM"
+            ],
+            "basis": "The ZNDMWG04LM user manual, under restoring factory settings.",
+            "description": "Deletes all settings on the hub, network settings included, and the data of its child devices.\n",
+            "indicator": "The indicator blinks orange.",
+            "name": "RESET pressed more than 10 times (Xiaomi Smart Home Hub 2, ZNDMWG04LM)",
+            "power_state": "on",
+            "press_count": 11,
+            "steps": [
+              {
+                "action": "Press the RESET button more than 10 times in a row, then wait.",
+                "actor": "user",
+                "expect": "The indicator blinks orange. The hub has to be added in the app again."
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "ZNDMWG02LM"
+            ],
+            "basis": "The ZNDMWG02LM user manual, which labels this gesture as resetting the network.",
+            "glyph": "generic/hold-button.svg",
+            "hold_seconds": 10,
+            "indicator": "The indicator turns orange.",
+            "name": "Network reset only, not a factory reset: hold the function button (Mi Smart Home Hub, ZNDMWG02LM)",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Hold the hub's function button for 10 seconds, until the indicator turns orange.",
+                "actor": "user",
+                "expect": "The indicator turns orange. Try adding the hub in the app again."
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "ZNDMWG04LM"
+            ],
+            "basis": "The ZNDMWG04LM user manual, under resetting the hub's network.",
+            "glyph": "generic/hold-button.svg",
+            "hold_seconds": 11,
+            "indicator": "The indicator blinks orange after the button is released.",
+            "name": "Network reset only, not a factory reset: hold RESET (Xiaomi Smart Home Hub 2, ZNDMWG04LM)",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Hold the RESET button for more than 10 seconds, then release it and wait.",
+                "actor": "user",
+                "expect": "The indicator blinks orange. Add the hub in the app again."
               }
             ],
             "verified": false
@@ -183,7 +299,7 @@
       "required": true
     },
     "testing": {
-      "notes": "Not driven against hardware by this project. The 32-byte header, the handshake, AES-128-CBC key/IV derivation and the UDP port are from OpenMiHome/mihome-binary-protocol; discovery and token extraction from python-miio.\n",
+      "notes": "Not driven against hardware by this project. The 32-byte header, the handshake, AES-128-CBC key/IV derivation and the UDP port are from OpenMiHome/mihome-binary-protocol; discovery and token extraction from python-miio. The checksum input, the broadcast Hello and the miIO.info body are from static analysis of a vendor client library for this transport.\n",
       "status": "untested"
     },
     "transport": "udp"
@@ -217,6 +333,7 @@
   ],
   "protocol_details": {
     "miio_protocol": {
+      "checksum": "MD5 over the whole packet, header plus encrypted payload. To send: write the 16-byte token at offset 16, hash the packet, then overwrite offset 16 with the 16-byte digest. To check a received packet: save the digest from offset 16, write the token there, hash, compare. Do not zero the field. The Hello is exempt: its field is all 0xFF. Reported, from static analysis of a vendor client library's encoder and decoder.\n",
       "handshake": "Client Hello = fixed 32 bytes (magic 0x2131, length 0x0020, rest 0xFF); device replies with its token in the checksum field.",
       "header": "32 bytes: magic 0x2131 (16b), length incl. header (16b), Unknown1 (32b), Device ID (32b), Stamp (32b), then 128-bit MD5-checksum-or-token.\n",
       "key_derivation": "Key = MD5(Token); IV = MD5(Key + Token).",

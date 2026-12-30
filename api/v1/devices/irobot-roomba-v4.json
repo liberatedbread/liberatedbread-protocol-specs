@@ -471,9 +471,10 @@
         "issued_to_client": [
           "Gigya session token/secret",
           "Short-lived IoT token, signature and authorizer name",
-          "Temporary Cognito AccessKeyId, SecretKey, SessionToken, CognitoId and Expiration"
+          "Temporary Cognito AccessKeyId, SecretKey, SessionToken, CognitoId and Expiration",
+          "The robot's local MQTT password (reported to work on W155040)"
         ],
-        "notes": "All are secrets. Do not log or commit them. The account password and local legacy password are not the V4 MQTT password.",
+        "notes": "All are secrets. Do not log or commit them. Neither the account password nor the robot's local password is the V4 cloud MQTT password.",
         "stored_on_device": [
           "Wi-Fi credentials",
           "Cloud registration"
@@ -538,6 +539,11 @@
             "iot_token": {
               "notes": "Base64 JSON claims include cognito_id, clientid, expires_ts and devices. This is the x-irobot-auth value, not a client-derived token.",
               "reply_path": "iot_token (or connection_tokens[].iot_token)",
+              "request": "irobot_login"
+            },
+            "local_password": {
+              "notes": "The robot's own local MQTT password, never the cloud one. A secret shaped :1:<epoch>:<value>; keep the whole string, first colon included. The account returns one for other models too, but local control with it is reported only on W155040. See protocol_details.w155040_local_mqtt.\n",
+              "reply_path": "robots.<blid>.password",
               "request": "irobot_login"
             }
           },
@@ -617,6 +623,11 @@
                   {
                     "name": "http_base",
                     "reply_path": "deployments[{current_deployment}].httpBase"
+                  },
+                  {
+                    "name": "http_base_auth",
+                    "notes": "Base URL of the SigV4-signed map and schedule APIs.",
+                    "reply_path": "deployments[{current_deployment}].httpBaseAuth"
                   },
                   {
                     "name": "mqtt_ats",
@@ -761,14 +772,15 @@
               "container": "map",
               "from": "irobot_login",
               "key_path": "robots",
-              "notes": "Read top-level fields when present and connection_tokens entries otherwise. The selected token's devices must include the BLID. Robot password in the metadata belongs to the legacy local protocol and is not the V4 MQTT password.\n",
+              "notes": "Read top-level fields when present and connection_tokens entries otherwise. The selected token's devices must include the BLID. Robot password in the metadata is the local MQTT password. It is never the V4 cloud MQTT password.\n",
               "per_device": [
                 "blid",
                 "iot_token",
                 "iot_signature",
                 "iot_authorizer_name",
                 "client_id",
-                "cognito"
+                "cognito",
+                "local_password"
               ]
             }
           },
@@ -779,13 +791,12 @@
       "notes": "Account and cloud are mandatory for the V4 cloud protocol and for every currently documented credential bootstrap. Discovery returns the regional identity/API endpoints. Gigya login yields an assertion, /v2/login yields the robot map and short-lived authorizer material. Refresh the short-lived session before it expires rather than treating it as a durable bond. W155040 can subsequently send local commands without a cloud round trip, but rich state and the public client's password retrieval still use this flow.\n",
       "rejoin": {
         "in_place_supported": true,
-        "notes": "Wi-Fi provisioning remains a vendor-app task. Reauthenticate and obtain a fresh deployment/token after a network or account change; no durable local V4 credential exists.",
+        "notes": "Wi-Fi provisioning remains a vendor-app task. Reauthenticate and obtain a fresh deployment/token after a network or account change; no durable cloud credential exists. W155040 also has a local password, reported to change when the robot is re-provisioned, so fetch it again.",
         "requires_factory_reset": false
       },
       "required": true
     },
     "testing": {
-      "detail": "capture-verified",
       "notes": "This project did not authenticate or control a robot. Static app analysis establishes backend-issued IoT fields, while independent public implementations report live V4 login, custom-authorizer MQTT, mission commands and shadow reads. Native service-discovery analysis contains no client-side IoT signature derivation; server-side RSA padding and rotation policy remain open. W155040 local MQTT is reported by a public hardware-tested client and corroborated by offline 8.6.2 firmware structure, not replayed here.\n",
       "status": "untested"
     },
@@ -1123,11 +1134,50 @@
         ]
       },
       "status": "unverified"
+    },
+    {
+      "description": "SigV4-signed with the Cognito credentials. Returns the map's metadata, active_p2mapv_id included. The base is the deployment's httpBaseAuth.",
+      "method": "GET",
+      "name": "Map metadata",
+      "path": "{http_base_auth}/v1/p2maps/{p2map_id}",
+      "status": "unverified"
+    },
+    {
+      "description": "SigV4-signed. geojson_details.regions[] has each room's id, name and region_type.",
+      "method": "GET",
+      "name": "Map geometry and rooms",
+      "path": "{http_base_auth}/v1/p2maps/{p2map_id}/versions/{p2mapv_id}",
+      "status": "unverified"
+    },
+    {
+      "description": "SigV4-signed. Returns household_schedules[]; household_id comes from GET {http_base_auth}/v1/user/households.",
+      "method": "GET",
+      "name": "Read schedules",
+      "path": "{http_base_auth}/v1/households/{household_id}/settings/schedule",
+      "status": "unverified"
+    },
+    {
+      "description": "SigV4-signed. Resend the schedules that you read, with the change; enabled false pauses one.",
+      "method": "PUT",
+      "name": "Update a schedule",
+      "path": "{http_base_auth}/v1/households/{household_id}/settings/schedule/{household_schedule_id}",
+      "request_body": {
+        "content_type": "application/json",
+        "fields": [
+          {
+            "description": "Objects of schedule_id and options.",
+            "name": "schedules",
+            "required": true,
+            "type": "array"
+          }
+        ]
+      },
+      "status": "unverified"
     }
   ],
   "local_access": {
     "covers": [
-      "W155040 local start/clean/pause/resume/dock/stop/find/reset commands, reported by the public hardware-tested client.",
+      "W155040 local find, start, dock, pause and resume, each with an effect reported by the public hardware-tested client. It saw stop recorded only, spot and quick recorded with no motion, and publishes no result for clean or reset.",
       "W155040 local identity/capability reads through wifictl/wifistat.",
       "BLE provisioning and Wi-Fi re-provisioning on W155040, with a physical-button gate."
     ],
@@ -1163,14 +1213,14 @@
   },
   "mqtt_topics": [
     {
-      "description": "Command envelope {command,time,initiator}; separate from device shadows.",
+      "description": "Command envelope {command,time,initiator}; separate from device shadows. The robot acknowledges a command by updating lastCommand in the rw-software shadow. To clean chosen rooms, add p2map_id and regions to a start command: see protocol_details.room_cleaning.\n",
       "direction": "publish",
       "name": "V4 mission commands",
       "payload_format": {
         "encoding": "json",
         "fields": [
           {
-            "description": "start, pause, stop, resume, dock, find, evac, reset or StartOnDemandOta.",
+            "description": "start, clean, pause, stop, resume, dock, find, spot, quick, evac, reset or StartOnDemandOta. No motion was observed from spot or quick. Use start, not clean, with regions.",
             "name": "command",
             "type": "string"
           },
@@ -1181,9 +1231,19 @@
             "unit": "s"
           },
           {
-            "description": "Initiator label, not a transport selector. Public third-party cloud clients use localApp; the vendor app and room/region examples also document rmtApp.",
+            "description": "Initiator label, not a transport selector. Public third-party cloud clients use localApp; the vendor app and room/region examples also document rmtApp. Mandatory with regions.",
             "name": "initiator",
             "type": "string"
+          },
+          {
+            "description": "Only with regions: ID of the map they belong to. Always send it with them, or the robot may clean the whole house.",
+            "name": "p2map_id",
+            "type": "string"
+          },
+          {
+            "description": "Optional, with start: objects of region_id, type (rid room, zid zone, tid temporary zone or target) and optional params.",
+            "name": "regions",
+            "type": "array"
           }
         ]
       },
@@ -1201,7 +1261,7 @@
       "topic": "$aws/things/{blid}/shadow/get"
     },
     {
-      "description": "Partial state documents for battery, mission, bin, pose and other shadow data; merge rather than replace.",
+      "description": "Partial documents of the unnamed shadow; merge rather than replace. Battery and mission state are in the named shadow ro-currentstate.",
       "direction": "subscribe",
       "name": "Shadow state",
       "payload_format": {
@@ -1219,6 +1279,40 @@
       },
       "qos": 0,
       "topic": "$aws/things/{blid}/shadow/get/accepted"
+    },
+    {
+      "description": "Publish {} to request one named shadow, such as ro-currentstate for battery and mission state.",
+      "direction": "publish",
+      "name": "Named shadow read request",
+      "payload_format": {
+        "encoding": "json"
+      },
+      "topic": "$aws/things/{blid}/shadow/name/{shadow}/get"
+    },
+    {
+      "description": "The shadow, with the robot's values under state.reported. A refusal arrives on get/rejected.",
+      "direction": "subscribe",
+      "name": "Named shadow read response",
+      "payload_format": {
+        "encoding": "json"
+      },
+      "topic": "$aws/things/{blid}/shadow/name/{shadow}/get/accepted"
+    },
+    {
+      "description": "Change a setting. The answer arrives on update/accepted or update/rejected. Only childLock has a reported physical effect: see protocol_details.settings.",
+      "direction": "publish",
+      "name": "Settings write",
+      "payload_format": {
+        "encoding": "json",
+        "fields": [
+          {
+            "description": "One setting and its value, e.g. childLock: true.",
+            "name": "state.desired",
+            "type": "object"
+          }
+        ]
+      },
+      "topic": "$aws/things/{blid}/shadow/name/rw-settings/update"
     }
   ],
   "protocol_details": {
@@ -1290,8 +1384,81 @@
         "port": 443
       }
     },
+    "maps": {
+      "base_url": "httpBaseAuth of the deployment, signed as in aws_sigv4.",
+      "map_ids": "p2maps in ro-currentstate lists {p2map_id, p2mapv_id}.",
+      "metadata": "GET /v1/p2maps/{p2map_id} returns the metadata with active_p2mapv_id.",
+      "rooms": "GET /v1/p2maps/{p2map_id}/versions/{p2mapv_id} returns the geometry. geojson_details.regions[] has id, name and region_type for each room.",
+      "verification": "reported"
+    },
+    "named_shadows": {
+      "replies": "Subscribe to the same topic plus /accepted and /rejected. Publish {} to get; the answer has state.reported.",
+      "topic": "$aws/things/{blid}/shadow/name/{shadow}/{get|update}",
+      "verification": "reported",
+      "where_state_is": "Battery (batPct), cleanMissionStatus, bin, dock and p2maps are in ro-currentstate. lastCommand is in rw-software."
+    },
+    "room_cleaning": {
+      "basis": "roombapy-prime users saw robots clean only the named room; irobot-explore documents the same fields. Cloud cmd topic only: neither shows it over local MQTT.",
+      "example": "{\"command\":\"start\",\"time\":1700000000,\"initiator\":\"rmtApp\",\"p2map_id\":\"<p2map_id>\",\"regions\":[{\"region_id\":\"10\",\"type\":\"rid\"}]}",
+      "fields": {
+        "command": "Must be start. A command built with clean, and with id for region_id, did not clean the room.",
+        "initiator": "Mandatory. Without it the broker acknowledges the message and the robot does nothing.",
+        "p2map_id": "ID of the map the regions belong to, from p2maps in ro-currentstate. Always send it: a clean command without one cleaned the whole house.",
+        "regions": "Non-empty array of {region_id, type, params}. Without regions, start cleans everything.",
+        "regions[].params": "Optional overrides for the region, such as suctionLevel, twoPass and operatingMode.",
+        "regions[].region_id": "Region ID as a string, from the map API (geojson_details.regions[].id).",
+        "regions[].type": "rid for a room, zid for a saved zone, tid for a temporary zone or a target such as furniture. Only rid has a reported result."
+      },
+      "map_version": "Not needed. The optional key's name is open: irobot-explore has user_pmapv_id and roombapy-prime user_p2mapv_id.",
+      "verification": "reported"
+    },
+    "schedules": {
+      "base_url": "httpBaseAuth of the deployment, signed as in aws_sigv4.",
+      "household_id": "From GET /v1/user/households.",
+      "read": "GET /v1/households/{household_id}/settings/schedule returns household_schedules[], each with household_schedule_id and schedules[].",
+      "update": "PUT /v1/households/{household_id}/settings/schedule/{household_schedule_id} with {\"schedules\":[{\"schedule_id\":...,\"options\":{...}}]}. Resend the options you read with the one change. Setting enabled to false was run live and took effect.",
+      "verification": "reported"
+    },
+    "settings": {
+      "keys": {
+        "accepted_without_effect": [
+          "schedHold"
+        ],
+        "effect_observed": [
+          "childLock"
+        ],
+        "listed_effect_not_established": [
+          "name",
+          "suctionLevel",
+          "carpetBoost",
+          "audio.volume",
+          "country",
+          "timezone",
+          "twoPass",
+          "padWetness.padPlate",
+          "autoevacFreq",
+          "odoaMode",
+          "mapUploadAllowed",
+          "langs2"
+        ],
+        "read_back_only": [
+          "ecoCharge",
+          "noAutoPasses",
+          "vacHigh"
+        ],
+        "readable_not_writable": [
+          "evacAllowed"
+        ]
+      },
+      "notes": "A value that reads back does not prove an effect: schedHold reads back changed while the schedule keeps running. Pause a schedule through its enabled field instead (see schedules).",
+      "payload": "{\"state\":{\"desired\":{\"childLock\":true}}}",
+      "topic": "$aws/things/{blid}/shadow/name/rw-settings/update",
+      "verification": "reported"
+    },
     "topics": {
       "commands": "{irbtTopics}/things/{blid}/cmd",
+      "named_shadow_get": "$aws/things/{blid}/shadow/name/{shadow}/get",
+      "named_shadow_update": "$aws/things/{blid}/shadow/name/{shadow}/update",
       "prefix_source": "Deployment's irbtTopics; v011-irbthbu is one observed production value, not a universal constant.",
       "rule": "Commands and reads are separate: publish mission commands to cmd, read state from AWS shadows. Do not publish V4 commands to shadow/update.",
       "shadow_get": "$aws/things/{blid}/shadow/get",
@@ -1308,16 +1475,152 @@
         "rw-constatus"
       ]
     },
+    "w155040_ble": {
+      "advertisement": {
+        "address": "The Wi-Fi MAC plus 1. Seen on one robot.",
+        "company_id": "0x0600 (1536, iRobot)",
+        "manufacturer_data": "The first 16 bytes are the BLID; write them as uppercase hex.",
+        "name": "The SKU, e.g. W155040. Seen on one robot."
+      },
+      "button_gate": "The button gates the config writes and the password exchange. MQTT commands on cmd need no press.",
+      "change_wifi": {
+        "basis": "irobot-explore's protocol notes and BLE client; not replayed by this project.",
+        "steps": [
+          {
+            "action": "Connect, negotiate the MTU and read 0014 to 001a. The robot answers with 0x68.",
+            "actor": "client"
+          },
+          {
+            "action": "Enable indications on 000c by writing 0x0002 to its CCCD.",
+            "actor": "client"
+          },
+          {
+            "action": "When the robot beeps, press its button. This must come before any write: otherwise the change is stored but not applied until a reboot.",
+            "actor": "user"
+          },
+          {
+            "action": "Wait for 0x64 on 000c.",
+            "actor": "client"
+          },
+          {
+            "action": "Write each field to its own characteristic: SSID to 0001, PSK to 0004, a static address to 0005 to 0009 if wanted, and the config fields.",
+            "actor": "client"
+          },
+          {
+            "action": "Write ASCII e (0x65) to 000b. Expect 0x08, then 0x01. 0x09 or 0x67 means that it failed.",
+            "actor": "client"
+          },
+          {
+            "action": "Read the new IP address from 000d.",
+            "actor": "client"
+          },
+          {
+            "action": "Write ASCII f (0x66) to 000b and wait for 0x63. The robot then registers with the cloud again.",
+            "actor": "client"
+          }
+        ]
+      },
+      "characteristic_uuid_template": "c74e{code}-763c-4e54-85a8-43bb75035d75",
+      "characteristics": {
+        "0001": "Wi-Fi SSID, ASCII hex (read, write)",
+        "0002": "Wi-Fi BSSID, hex (read, write)",
+        "0003": "Wi-Fi channel, one byte (read, write)",
+        "0004": "Wi-Fi PSK, ASCII hex (write only)",
+        "0005": "IP address (read, write)",
+        "0006": "IP mask (read, write)",
+        "0007": "Gateway (read, write)",
+        "0008": "DNS 1 (read, write)",
+        "0009": "DNS 2 (read, write)",
+        "000a": "Local MQTT password, :1:<epoch>:<value> (read, write)",
+        "000b": "Trigger: ASCII e applies, f finalizes (read, write)",
+        "000c": "Status byte, see status_bytes (indicate, read)",
+        "000d": "Robot's current IP address (read)",
+        "000e": "Time: timezone, utctime and localtimeoffset (read, write)",
+        "000f": "Country (read, write)",
+        "0010": "Cloud environment, cloudEnv (read, write)",
+        "0011": "NTP hosts (read, write)",
+        "0012": "Service discovery URL, sdiscUrl (read, write)",
+        "0013": "Robot name (read, write)",
+        "0014": "Local protocol version, ver (read)",
+        "0015": "Hostname, iRobot-<blid> (read)",
+        "0016": "Firmware version, sw (read)",
+        "0017": "Capability flags, cap, part 1 (read)",
+        "0018": "Capability flags, cap, part 2 (read)",
+        "0019": "Wi-Fi MAC (read)",
+        "001a": "Local transport, proto (read)",
+        "001b": "Error description after a failed Wi-Fi change (read)",
+        "001c": "Log file size; the sources disagree on read or indicate",
+        "001d": "Log file data; the sources disagree on read or indicate",
+        "001e": "Present in the firmware; purpose unknown (read, indicate)",
+        "001f": "Wi-Fi frequency band (read)",
+        "0020": "SSID scan list data (read)",
+        "0021": "SSID scan list size (read)",
+        "0022": "Matter commissioning payload size (read)",
+        "0023": "Matter commissioning payload data (read)"
+      },
+      "encoding": "SSID and PSK are written as the ASCII hex digits of the string, not as its raw bytes: \"wifi\" is the eight characters 77696669. IP fields are plain dotted-quad text. The config and identity fields are fragments of JSON text such as \"country\": \"US\". The writable fields read back empty.\n",
+      "mtu": 158,
+      "opening_port_8883": "Two accounts. irobot-explore says that the port opens after the button press. roombapy-prime, citing the same author, says that starting the BLE flow and stopping before any value is sent is enough, with no press, and that the port stays open until a reboot.",
+      "scope": "From one public client's work on one provisioned W155040; the characteristic UUIDs are also in the 8.6.2 firmware image. The service UUID does not identify the model: the iRobot Home 7.18.0 app carries it too, so don't match on it for V4 or for W155040.\n",
+      "service_uuid": "c74edd21-763c-4e54-85a8-43bb75035d75",
+      "status_bytes": {
+        "0x00": "Idle.",
+        "0x01": "Associated and has an IP address.",
+        "0x08": "Applying the config.",
+        "0x09": "Failed: wrong password or bad config.",
+        "0x63": "Complete.",
+        "0x64": "Button press confirmed; config writes are unlocked.",
+        "0x67": "Provisioning failed: the button was not pressed within 60 seconds, or the network was not found.",
+        "0x68": "Hello: the client has read the identity characteristics."
+      },
+      "verification": "reported",
+      "warning": "Never read the identity characteristics (0014 to 001b) as part of a scan. Reading them starts the provisioning handshake and can drop the robot's cloud connection.\n",
+      "write_type": "Write with response"
+    },
     "w155040_local_mqtt": {
       "availability": "Don't expect the port to be open. roombapy-prime reports for firmware p25-705+9.3.6, seen on a W155020 too, that Bluetooth setup opens it and a reboot closes it again.",
-      "ble_setup": "The c74edd21-763c-4e54-85a8-43bb75035d75 GATT service carries provisioning and Wi-Fi re-provisioning fields. A physical-button gate applies to those flows. Public firmware analysis finds no dedicated provisioned-robot BLE motion channel; local motion uses MQTT.",
+      "ble_setup": "The c74edd21-763c-4e54-85a8-43bb75035d75 GATT service carries provisioning and Wi-Fi re-provisioning fields. A physical-button gate applies to those flows. Public firmware analysis finds no dedicated provisioned-robot BLE motion channel; local motion uses MQTT. See w155040_ble.",
       "broker": "Standard MQTT 3.1.1 over TLS on the robot LAN address, TCP 8883; BLID client ID/username and the per-robot password from account metadata.",
-      "commands": "Publish {command,time,initiator:localApp} to cmd. Public reports cover start/clean/pause/resume/dock/stop/find/reset; commands are fire-and-forget.",
-      "credential_scope": "The public client logs in once to retrieve the local password. Long-term offline behavior and password rotation after re-provisioning are not established by this project.",
+      "command_results": {
+        "effect_observed": [
+          "find",
+          "start",
+          "dock",
+          "pause",
+          "resume"
+        ],
+        "notes": "Recorded means that the robot put the command in lastCommand of the rw-software cloud shadow, with initiator localApp and the time that was sent.",
+        "offered_without_published_result": [
+          "clean",
+          "reset"
+        ],
+        "recorded_only": [
+          "stop"
+        ],
+        "recorded_without_motion": [
+          "spot",
+          "quick"
+        ]
+      },
+      "commands": "Publish {command,time,initiator:localApp} to cmd. Commands are fire-and-forget. The public client's results differ per command, so see command_results.",
+      "credential_scope": "The public client logs in once to retrieve the local password. The password is reported to change on re-provisioning; fetch it again from /v2/login. Not tested here. Long-term offline behavior is unknown.",
       "discovery": "UDP 5678 irobotmcs identity discovery; discovery alone is not proof of control.",
       "local_read": "Publish {\"get\":\"discovery\"} to wifictl and read the identity/capability response on wifistat. Battery and rich mission state still require cloud shadows.",
       "scope": "Roomba Max 705 Vac, SKU W155040; public hardware-tested client plus offline 8.6.2 / host 3.8.126 firmware evidence. No local robot was used by this project.",
-      "tls_interoperability": "The public client reports a CertificateVerify key/certificate mismatch and uses a helper that skips that check. A stock-TLS connection recipe, safe trust policy and other-model behavior remain unresolved.",
+      "session": {
+        "certificate_name": "iRobot-<blid>",
+        "connack_codes": {
+          "0x00": "Accepted.",
+          "0x02": "Bad or missing user ID.",
+          "0x04": "Bad password format (its prefix)."
+        },
+        "connect": "MQTT 3.1.1 CONNECT with flags 0xC2 (clean session, username, password). Client ID and username are both the BLID; the password is robots.<blid>.password from /v2/login, whole.",
+        "connections": "One connection slot. Wait a few seconds between connects: rapid reconnects can fail the TLS handshake.",
+        "sleep": "The robot sleeps after about 10 idle minutes on the dock and then ignores local and cloud commands, find included, until a start or clean wakes it.",
+        "subscriptions": "Replies arrive without a subscription. SUBSCRIBE is answered with a SUBACK but is not needed.",
+        "wrong_password": "A well-formed but wrong password gets a TCP reset instead of a CONNACK."
+      },
+      "tls_interoperability": "The robot is reported to sign the handshake with a key that does not match its certificate. The public client's documents describe a patched TLS library that skips this check, but its published helper source uses stock OpenSSL with TLS 1.2 pinned, certificate verification off and the signature algorithms limited to RSA+SHA256, RSA+SHA384 and RSA+SHA512. Turning certificate verification off does not skip the handshake signature. Another project's client failed with BAD_SIGNATURE on a W155020 even when capped at TLS 1.2. Treat those settings as what one helper uses; no recipe is established, and safe trust policy and other-model behavior remain unresolved.\n",
       "verification": "reported"
     }
   },
@@ -1326,7 +1629,7 @@
     "Server-side IoT signature algorithm/padding, canonical input and rotation policy.",
     "Exact V4 model/firmware and local-transport coverage beyond 104/105/205/Combo 405 and W155040.",
     "A fresh test-account capture of Gigya signing, SigV4 and the custom-authorizer WebSocket upgrade with secrets redacted.",
-    "Map/room-cleaning payload schema, schedules and advanced settings.",
+    "Temporary cleaning zones, the name of the optional map-version key, and the real effect of most settings.",
     "Factory-reset procedures for other V4 models and the W155040 reset's effects on registration, local passwords, tokens and robot metadata.",
     "A stock-TLS W155040 local client, long-term offline credential behavior and nested block-trailer verification; rollback and power-loss recovery.",
     "An independently anchored public-chain proof for the recovered OTA production key; outer signature mathematics and integrity vectors are verified offline."

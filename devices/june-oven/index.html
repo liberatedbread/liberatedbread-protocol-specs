@@ -3501,7 +3501,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4131,7 +4131,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12155,10 +12155,11 @@
 </blockquote>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
 <p>The June is a countertop convection oven with a 5-inch touchscreen, an interior
-camera, a probe thermometer, and (on Gen 3) a cavity weight sensor. On <strong>stock
+camera and a probe thermometer. On <strong>stock
 firmware</strong>, every connected function — remote control, camera, guided cooks,
-recipes — is relayed through June's cloud. No stock local API, mDNS/SSDP
-advertisement, AP-mode provisioning, or BLE control surface is known.</p>
+recipes — is relayed through June's cloud. No usable stock local API, AP-mode
+provisioning or BLE control surface is known, and no mDNS/SSDP advertisement has
+been observed.</p>
 <div class="admonition info">
 <p class="admonition-title">Project July is separate replacement firmware</p>
 <p>A second-generation Tegra/APX oven converted with <strong>Project July installer
@@ -12175,20 +12176,22 @@ After that date: remote control, live camera, recipes, push notifications,
 pairing of new companions, and all software updates stop working. The oven
 keeps cooking from its own touchscreen, and on-device food recognition
 survives frozen at its last model.</p>
-<p><strong>Do not factory-reset the oven.</strong> A new or reset oven must download
-software from the cloud on first boot; after the shutdown it cannot, and
-the oven is effectively bricked.</p>
+<p><strong>Do not factory-reset the oven.</strong> June's documentation said first boot
+needs Wi-Fi and a software download. Firmware builds flagged OTA-only cannot
+pass setup without an applied update. The Gen 2 images we examined
+(1.24.1.36 and 1.20.0) lack that flag, but the rest of their setup is
+untraced, so what a reset does after the shutdown is unknown.</p>
 <p><strong>Pairing ended with the cloud.</strong> The PIN and the SRP exchange both ran
 through June's servers, so since 2026-09-22 no new companion can be
-paired. Pairing material exported before then (the Ed25519 seed the oven
-already trusts) still works against any endpoint that can reach the oven.
-It cannot be minted again. Keep it.</p>
+paired. The oven still trusts an Ed25519 seed paired before then, and it
+cannot be minted again, so keep it. It does not restore remote control by
+itself: the stock oven pins June's certificate keys and rejects any
+replacement server.</p>
 </div>
 <p>The full stock wire protocol has nonetheless been recovered (see References),
-so this page documents both the dependency and the protocol. A replacement
-cloud is one possible stock-firmware rescue path; for a supported second-gen
-oven, Project July is instead a native replacement-firmware local path. Keep
-those cases distinct.</p>
+so this page documents both the dependency and the protocol. Certificate pinning
+in the oven rules out a replacement cloud reached by DNS redirect alone. For a
+supported second-gen oven, Project July is a replacement-firmware local path.</p>
 <h2 id="hardware">Hardware<a class="headerlink" href="#hardware" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -12200,7 +12203,7 @@ those cases distinct.</p>
 <tbody>
 <tr>
 <td>Models</td>
-<td>Gen 1 (JCP01, 2016), Gen 2, Gen 3 (JCH03 "meerkat", 2020)</td>
+<td>Gen 1 (JCP01, 2016), Gen 2 (codename "meerkat"), Gen 3 (JCH03, 2020)</td>
 </tr>
 <tr>
 <td>Chipset</td>
@@ -12212,7 +12215,7 @@ those cases distinct.</p>
 </tr>
 <tr>
 <td>Firmware</td>
-<td>"juneOS", AOSP-derived; final release 1.24.1.34 (never published; preserved privately by a former June engineer)</td>
+<td>"juneOS", AOSP-derived; latest build known to us 1.24.1.36 (built 2022-09-15); a former June engineer said he preserved 1.24.1.34</td>
 </tr>
 <tr>
 <td>FCC ID</td>
@@ -12263,11 +12266,15 @@ firmware.</p>
 <li>The client registers itself: <code>POST /2/devices/register</code> with a random
    <code>device_id</code>, a random 32-hex password, and the app's published protocol
    constants → 7-day Bearer token.</li>
-<li>The client requests an 8-digit PIN (final digit is a Damm check digit) and
-   the user types it on the oven.</li>
+<li>The client requests a pairing code. The cloud returns <strong>five</strong> digits; the
+   client appends two random digits and a Damm check digit, displays all eight,
+   and the user types them on the oven. The five-digit code is the <code>{code}</code> in
+   the route below.</li>
 <li>The client acts as the <strong>SRP-6a server</strong> (roles are inverted; the oven is
    the client): RFC 5054 8192-bit group, g=19, SHA-1, identity <code>"user"</code>,
-   password = the displayed PIN. It POSTs <code>{salt, B, companion_info}</code> to
+   password = all eight displayed digits. It waits for the first <code>10026</code> frame,
+   which carries the oven's public value <code>A</code>, then POSTs
+   <code>{key_info: {salt, B, companion_info}}</code> to
    <code>/2/devices/pairing/{code}/companion</code>, where <code>companion_info</code> is sealed with
    a NaCl secretbox under <code>K = BLAKE2b-256(S)</code>.</li>
 <li><strong>Do not DELETE the pairing session early</strong> — the oven has not finished SRP
@@ -12277,10 +12284,15 @@ firmware.</p>
 </ol>
 <p>Persist — and export — <code>oven_id</code>, <code>device_id</code>, the device password and the
 Ed25519 seed. All of it becomes un-mintable on 2026-09-22.</p>
-<p><strong>Factory reset</strong>: the on-screen procedure is not documented in our sources,
-but the <em>consequence</em> is: a reset oven must complete a cloud software download
-on first boot, which is impossible after the shutdown. Treat factory reset as
-un-brickable only if a captured firmware image or replacement cloud exists.</p>
+<p><strong>Factory reset</strong>: Settings &gt; Maintenance &gt; Factory Reset &gt; Erase Oven. Per
+June's own article it erases network connections, paired devices, cook history,
+adjusted cook programs and log files, and cannot be undone. Do not use it on a
+stock oven: nobody has reported whether setup can be finished without June's
+servers.</p>
+<p><strong>Unpairing</strong>: remove the companion on the oven's Connect screen. In the
+protocol, message <code>11012</code> with <code>companion_id</code> makes the oven delete that
+companion, and the oven accepts it unsigned. On each socket connect the oven also
+fetches its associated-companion list and deletes any companion missing from it.</p>
 <p><strong>Rebinding to a new network</strong>: in place, from the touchscreen — no reset and
 no cloud involvement needed for the network join itself.</p>
 <h2 id="protocol-summary">Protocol Summary<a class="headerlink" href="#protocol-summary" title="Permanent link">&para;</a></h2>
@@ -12310,7 +12322,7 @@ are documented separately, not added to this stock surface.</p>
 </tr>
 <tr>
 <td>OTA</td>
-<td><code>https://devices-ota.walker-cloud.com</code>, legacy <code>dev-devices-ota.junelife.com</code></td>
+<td><code>https://june-us-prod-devices-ota.junelife.com</code> (named in the oven firmware). The Weber app's SDK names <code>devices-ota.walker-cloud.com</code> and <code>dev-devices-ota.junelife.com</code>; no oven is known to use them</td>
 </tr>
 </tbody>
 </table>
@@ -12322,7 +12334,8 @@ cliff is the announced shutdown.</p>
 signature, device_name, device_id, data, target</code>. The signature is 72 bytes —
 <code>base64(BLAKE2b(pubkey, 8) ‖ Ed25519_sign(canonical_json))</code>, computed with the
 signature field empty. <strong>A wrong signature is silently dropped</strong>: no ack, no
-error, so clients must bound the wait with a timeout. Temperatures are integer
+error, so clients must bound the wait with a timeout. Five codes are exempt from
+the check: <code>11012</code>, <code>11025</code>, <code>11027</code>, <code>11030</code> and <code>12001</code>. Temperatures are integer
 milli-degrees Celsius (350 °F = <code>176667</code>); durations are milliseconds.</p>
 <h3 id="message-codes-selected">Message codes (selected)<a class="headerlink" href="#message-codes-selected" title="Permanent link">&para;</a></h3>
 <table>
@@ -12382,7 +12395,7 @@ milli-degrees Celsius (350 °F = <code>176667</code>); durations are millisecond
 <tr>
 <td>←</td>
 <td>10013</td>
-<td>Telemetry ~1 Hz — cavity temp, probe array, Gen 3 weight, progress</td>
+<td>Telemetry ~1 Hz — cavity temp, probe array, optional weight, progress</td>
 </tr>
 <tr>
 <td>←</td>
@@ -12421,34 +12434,32 @@ author's own words are that it "is toast" then.</p>
 <ul>
 <li><strong>Before 2026-09-22</strong>: pair while pairing still works and <strong>export your
   pairing material</strong> (<code>oven_id</code>, <code>device_id</code>, device password, Ed25519 seed).
-  Do not factory-reset the oven. If you can put the oven behind a gateway you
-  control, capture 24 hours of its traffic (DNS, SNI, NTP) — the DNS query log
-  is the only known way to name the oven's real update host, and this is the
-  one experiment that dies with the cloud.</li>
+  Do not factory-reset the oven.</li>
 <li><strong>After 2026-09-22</strong>: the stock oven remains a perfectly good touchscreen
-  oven. Stock-firmware Home Assistant control would require a <strong>replacement
-  cloud</strong> reached by DNS-redirecting the junelife hosts (a bench gateway
-  answers DNS itself, so this does not race the shutdown). Two gates are
-  unmeasured: whether the oven pins TLS, and where it gets its clock — Weber's
-  FAQ says the clock is cloud-dependent, so a replacement cloud may need to
-  answer NTP too. For a supported second-gen Tegra/APX unit, the separate
+  oven. DNS-redirecting the junelife hosts to a <strong>replacement cloud</strong> does not
+  work on stock firmware: the oven (read from the Gen 2 1.24.1.36 image) accepts
+  only a trusted chain containing June's own certificate key or the GoDaddy
+  intermediate or root key, on both REST and WebSocket. Its clock also starts at the
+  firmware build date (2022-09-15) until corrected, apparently from public time
+  servers, so a server certificate would have to be valid then too. For a
+  supported second-gen Tegra/APX unit, the separate
   <a href="../june-oven-project-july/">Project July</a> installer and maintained local
-  clients are the alternative; they do not depend on that replacement-cloud
-  experiment.</li>
-<li>One unverified community report claims an open TCP <strong>8156</strong> on the oven's LAN
-  interface. If you own an oven, <code>nmap -sV</code> settles it; publish the result
-  either way.</li>
+  clients are the alternative.</li>
+<li>TCP <strong>8156</strong> is not a control path. One owner saw it open for under a second
+  at boot, and static analysis ties it to a key-check service with no control
+  function.</li>
 </ul>
 <h2 id="tools-used">Tools Used<a class="headerlink" href="#tools-used" title="Permanent link">&para;</a></h2>
 <ul>
 <li>[x] jadx — decompile of <code>com.junelife.companion</code> 1.24.1.11 (final) and <code>com.weber.connect</code></li>
 <li>[x] Live host probes (DNS/TLS/HTTP) of all junelife and OTA hosts, 2026-08-18</li>
-<li>[ ] Passive capture of oven traffic behind a controlled gateway (deadline-bound)</li>
-<li>[ ] BLE scan of a powered oven; <code>nmap -sV</code> for the port-8156 question</li>
+<li>[x] Static analysis of a Gen 2 (<code>meerkat</code>) firmware dump, 1.24.1.36 and 1.20.0</li>
+<li>[ ] BLE scan of a powered oven; mDNS browse for <code>_june-oven._tcp</code> (the firmware
+      contains code that registers it, never seen on air)</li>
 </ul>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
-<li><a href="https://github.com/keithah/homebridge-june-oven">keithah/homebridge-june-oven</a> — clean-room protocol spec + working clients, verified against a real Gen 3 oven</li>
+<li><a href="https://github.com/keithah/homebridge-june-oven">keithah/homebridge-june-oven</a> — clean-room protocol spec + working clients, verified against a real <code>meerkat</code> oven</li>
 <li><a href="https://github.com/mvanhorn/printing-press-library">mvanhorn/printing-press-library</a> — byte-exact conformance vectors (the test oracle)</li>
 <li><a href="https://consumer-care.weber.com/s/article/What-is-happening-to-the-June-App">Weber FAQ — June app shutdown</a></li>
 <li><a href="https://fccid.io/2AJGA">FCC grantee 2AJGA</a></li>

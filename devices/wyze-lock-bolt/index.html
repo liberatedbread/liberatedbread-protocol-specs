@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12326,18 +12326,24 @@ unlock is an advanced, attended operation — never an automatic action or repla
 <li>Select the <strong>v1</strong> Lock Bolt in the Wyze app.</li>
 <li>Press and hold the round <strong>P</strong> button beneath the batteries. Release after
    three beeps and a white flashing keypad, then complete app setup.</li>
-<li>Through an owner-authorized export, store these four values privately:</li>
+<li>Through an owner-authorized export, store these three values privately:</li>
 <li>cloud <strong>device UUID</strong> — its last 16 ASCII characters are the status key;</li>
-<li>32-character <strong>BLE token</strong> — its last 16 ASCII characters are the legacy
-     operate key;</li>
-<li>numeric <strong>BLE key id</strong> — sent as uint16 big-endian;</li>
-<li>provisioned lock <strong>BLE address</strong>.</li>
+<li>16-character <strong>operate key</strong> — the last half of the 32-character BLE token;
+     the public helper prints only this half;</li>
+<li>numeric <strong>BLE key id</strong> — sent as uint16 big-endian.</li>
+<li>Find the lock's <strong>BLE address</strong> separately: scan while standing at the lock
+   and confirm which device it is. The export helper does not print it. The
+   value its library calls <code>mac</code> is the cloud UUID, not a Bluetooth address.</li>
 </ol>
 <p>These are account-bound per-lock secrets or secret-associated locators. Do not
 put them in tickets, examples, shell history, diagnostics or shared captures.
 The public export helper needs the owner's login and developer API credentials;
 its endpoints and real output are intentionally not reproduced here. A MAC
 address alone does not provision a client.</p>
+<p>Token reissue is a cloud operation; the app can then deliver the new key to the
+lock over BLE. Whether the lock rejects the old key afterward is unverified.
+Binding a lock that answers with L2 header nibble 7 also needs the phone to
+relay cloud data to the lock and poll the cloud until the key is issued.</p>
 <h3 id="factory-reset">Factory reset<a class="headerlink" href="#factory-reset" title="Permanent link">&para;</a></h3>
 <p>Official v1 reset is <strong>Settings → Delete Device</strong> in the Wyze app while within
 Bluetooth range. A short beep series confirms it. Set up as a new device and
@@ -12359,7 +12365,7 @@ long-term offline credential acceptance remain unverified.</p>
 <li>company ID <code>0xFFFF</code> is not a Wyze assignment;</li>
 <li>no dependable advertised model name was established.</li>
 </ul>
-<p>Manually choose WLCKB1 and use the owner-supplied address. Subscribe to UART and
+<p>Manually choose WLCKB1 and use the owner-confirmed address. Subscribe to UART and
 state notifications, read the standard Device Information service, and decrypt a
 status block. Do not write until the block's zero padding and <code>loock</code> marker
 validate. Stop on another model or an ID2-only dialect.</p>
@@ -12407,8 +12413,11 @@ validate. Stop on another model or an ID2-only dialect.</p>
 </tr>
 </tbody>
 </table>
-<p>The parent service of the custom lock/door characteristics is not asserted;
-address them by UUID rather than inventing one.</p>
+<p>The vendor app looks up the custom lock/door characteristics under service
+<code>00002500-0000-6b63-6f6c-2e6b636f6f6c</code>. That code is shared by several lock
+models and the service was not observed on a WLCKB1, so address characteristics
+by UUID and do not require it. The spec also lists the lock log, connection-type
+and history characteristics the app knows; their payloads are not analysed.</p>
 <h3 id="encrypted-state-door-and-battery-blocks">Encrypted state, door and battery blocks<a class="headerlink" href="#encrypted-state-door-and-battery-blocks" title="Permanent link">&para;</a></h3>
 <p>Each value is exactly one AES-128-ECB block, with no padding. The key is the
 ASCII bytes of <code>device_uuid[-16:].lower()</code> (the last 16 characters of the
@@ -12536,11 +12545,50 @@ token, BLE id <code>0x1234</code> and challenge <code>00..0F</code>. Its tests i
 the AES/XOR response, every TLV and the complete L1 frame without contacting a
 lock.</p>
 <h3 id="id2-is-unresolved-not-a-fallback">ID2 is unresolved, not a fallback<a class="headerlink" href="#id2-is-unresolved-not-a-fallback" title="Permanent link">&para;</a></h3>
-<p>The app also carries an ID2 path (<code>version_flags 0x70</code>, two-byte TLV keys). The
-reported construction folds the challenge into an eight-byte AES-CCM nonce and
-uses key <code>0x0111</code>, but accepted firmware, complete field ordering and CCM
-parameters are not capture-confirmed. <strong>Do not construct or send ID2 actuation
-from that outline.</strong> Implement the legacy path only after validation; otherwise
+<p>The app also carries an ID2 path (<code>version_flags 0x70</code>, two-byte TLV keys). It
+sends legacy when the lock's protocol version is below <code>0.0.0.7</code> and ID2 at or
+above it. That is the app's choice, not proof of what a lock accepts.</p>
+<p>Static analysis gives AES-128-CCM with the same operate key, an eight-byte nonce
+folded from the challenge and a four-byte tag. After header <code>04 70</code> the frame
+carries, in order:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x0102</code></td>
+<td>8-byte nonce</td>
+</tr>
+<tr>
+<td><code>0x0104</code></td>
+<td><code>03 02</code></td>
+</tr>
+<tr>
+<td><code>0x0023</code></td>
+<td>Lock serial, ASCII</td>
+</tr>
+<tr>
+<td><code>0x0005</code></td>
+<td>BLE key id, uint16 big-endian</td>
+</tr>
+<tr>
+<td><code>0x0008</code></td>
+<td>Ciphertext</td>
+</tr>
+<tr>
+<td><code>0x0105</code></td>
+<td>4-byte tag</td>
+</tr>
+</tbody>
+</table>
+<p>The export helper does not print the lock serial, so its output is not enough
+for ID2. The Device Information serial may supply it; that is untested. Nothing
+here is capture-confirmed. <strong>Do not construct or send ID2 actuation from this
+outline.</strong> Implement the legacy path only after validation; otherwise
 stop and obtain a sanitized owner-authorized capture.</p>
 <h2 id="firmware-updates">Firmware updates<a class="headerlink" href="#firmware-updates" title="Permanent link">&para;</a></h2>
 <p>The app includes a Nordic secure DFU client, but no public v1 Bolt image was
@@ -12554,8 +12602,8 @@ fragmentation/noise/bad CRC/truncation, legacy and ID2 TLV syntax, malformed
 input, AES marker/padding/range checks, timestamp/sentinel decoding, and both
 legacy operation vectors.</p>
 <p>Still needed: current-firmware legacy-versus-ID2 evidence, safe advertised model
-identity, complete ID2 parameters, door-state mapping, credential rotation and
-central/bond behavior, and public OTA/recovery evidence.</p>
+identity, lock acceptance of the ID2 frame, door-state mapping, whether reissue
+revokes an old key, central/bond behavior, and public OTA/recovery evidence.</p>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="https://github.com/willdatrill2007/Wyze-Lock-Bolt-Local/tree/1f128cbea748c17a17a52e76457314ac366aaf1b">Wyze Lock Bolt Local integration (pinned)</a> — final CRC, L1/L2, marker and legacy-session cross-check.</li>

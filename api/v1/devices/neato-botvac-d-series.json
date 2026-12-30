@@ -34,8 +34,8 @@
           "verification": "reported"
         },
         {
-          "connector": "USB port under the dust bin",
-          "notes": "Opened at 115200 by neato-connected's version check; on a CDC device the baud setting is nominal.",
+          "connector": "micro-USB port in the dirt-bin well (D3-D7); USB port under the dust bin, connector type not established (Botvac Connected)",
+          "notes": "Neato's Important Information manuals for D3/D5 and D4/D6/D7 document connecting a PC here with Neato's serial driver to run a console command. Opened at 115200 by neato-connected's version check; on a CDC device the baud setting is nominal.",
           "signal": "USB CDC serial (same console)",
           "verification": "reported"
         }
@@ -185,7 +185,7 @@
       },
       {
         "advanced": true,
-        "advanced_reason": "Takes the robot out of its normal UI state machine (it reports UIMGR_STATE_TESTMODE) so that individual motors can be driven directly. While in TestMode the robot does not clean, dock or react to its buttons as usual. Leave it with `TestMode Off`; a power cycle (15 s Start hold, then Start) also returns it to normal.\n",
+        "advanced_reason": "Takes the robot out of its normal UI state machine (it reports UIMGR_STATE_TESTMODE) so that individual motors can be driven directly. While in TestMode the robot does not clean, dock or react to its buttons as usual. Leave it with `TestMode Off`; a power cycle (hold Start alone, 10 s on D3/D5 or 15 s on D4, D7 and the Botvac Connected, then Start if it does not restart by itself) also returns it to normal.\n",
         "description": "Enter TestMode, which motor, LDS and system-mode commands require.",
         "direction": "to_device",
         "name": "test_mode_on",
@@ -289,15 +289,15 @@
       },
       {
         "advanced": true,
-        "advanced_reason": "Grouped because each changes calibration, battery accounting or stored settings rather than doing a job: SetFuelGauge and NewBattery rewrite the battery gauge's state, SetDistanceCal changes drop/wall sensor calibration, RestoreDefaults resets user settings, and DiagTest runs drive tests that move the robot. Read and note the current values (GetCalInfo, GetCharger, GetUserSettings) first so they can be restored; run DiagTest only with the robot on the floor in view.\n",
-        "description": "Further writes from the classic set: SetTime, SetSchedule, SetLED, SetLCD (XV only), SetFuelGauge, SetDistanceCal, SetWallFollower, RestoreDefaults, NewBattery, DiagTest.",
+        "advanced_reason": "Grouped because each changes calibration, battery accounting or stored settings rather than doing a job: SetFuelGauge and NewBattery rewrite the battery gauge's state, SetDistanceCal changes drop/wall sensor calibration, RestoreDefaults resets user settings, and DiagTest runs drive tests that move the robot. Upload can overwrite the robot's flash and leave it unable to boot; never send it as a probe. No recovery is documented here, nor are its arguments. `SetBatteryTest on` enters a charging test mode whose effect on normal operation, and the way to leave it, are undocumented. Read and note the current values (GetCalInfo, GetCharger, GetUserSettings) first so they can be restored; run DiagTest only with the robot on the floor in view.\n",
+        "description": "Further writes. From the classic set: SetTime, SetSchedule, SetLED, SetLCD (XV only), SetFuelGauge, SetDistanceCal, SetWallFollower, RestoreDefaults, NewBattery, DiagTest, and Upload (writes a firmware, sound or LIDAR module, optionally over xmodem; XV-era manual, unverified on D3-D7). Not in the classic manual: `SetBatteryTest on` (battery charging efficiency test mode; Neato's Important Information manuals for D3-D7).",
         "direction": "to_device",
         "name": "maintenance_writes",
         "verification": "reported",
         "writes": true
       }
     ],
-    "notes": "Text protocol. Request: the command and its space-separated arguments in ASCII, terminated by LF (0x0a); a trailing space before the LF is tolerated (fang sends one). Command words are matched case-insensitively (the two bridges send `SoundId` and `SoundID` for the same argument and both work, as reported). Response: the first line echoes the command (sometimes only its first word — `Clean` for `Clean House`), then CRLF-separated lines, then one 0x1a byte. Most Get* responses are a header row (`Label,Value` or similar) followed by `Key,Value` rows. An unsupported command answers with a line containing `Unknown Cmd`. Keep one command in flight; OpenNeato waits 3 s for the terminator and leaves 50 ms between commands. GetLDSScan returns about 5 KB, so size the receive buffer accordingly (OpenNeato uses 4096 bytes; the default 256 overflows). Each message's `request` below is the exact byte string for a fixed command; parameterised commands carry their template in protocol_details.neato_serial.templates.\n",
+    "notes": "Text protocol. Request: the command and its space-separated arguments in ASCII, terminated by LF (0x0a); a trailing space before the LF is tolerated (fang sends one). Command words are matched case-insensitively (the two bridges send `SoundId` and `SoundID` for the same argument and both work, as reported). Response: the first line echoes the command (sometimes only its first word — `Clean` for `Clean House`), then CRLF-separated lines, then one 0x1a byte. Most Get* responses are a header row (`Label,Value` or similar) followed by `Key,Value` rows. An unsupported command answers with a line containing `Unknown Cmd`. Keep one command in flight; OpenNeato waits 3 s for the terminator and leaves 50 ms between commands. Accumulate input across reads until the 0x1a arrives; a read call or an idle gap does not mark the end. Bound the buffer at 8 KiB or more, and larger for GetLDSScan: that reply is about 5 KB, so a single 4096-byte read is not a whole response. (OpenNeato's 4096-byte receive buffer can only suffice if it is drained while data arrives.) Look values up by row and column label, never by position: Neato's manual says labels stay fixed but rows and columns may be added or reordered between releases. Client advice, not a protocol rule: confirm a `Model` (or `Product Model`) row and a `Software` row in GetVersion before offering generation-specific actions. Each message's `request` below is the exact byte string for a fixed command; parameterised commands carry their template in protocol_details.neato_serial.templates.\n",
     "style": "request_response"
   },
   "cloud": {
@@ -337,7 +337,7 @@
     "manufacturer": "Neato Robotics (Vorwerk) — company closed 2023, cloud shut down Q4 2025",
     "manufacturer_status": "shutdown",
     "name": "Neato Botvac Connected, D3 / D3 Pro, D4, D5, D6, D7",
-    "notes": "Neato Robotics stopped operating in 2023. Vorwerk first promised cloud service until 2028 and then announced on 2025-10-06 that all Neato cloud services would be phased out in Q4 2025; by December 2025 the app showed a shutdown notice and the robots fell back to button-only operation — house and spot cleaning from the Start button, with no schedules, maps or no-go lines.\nTHE CONTROL SURFACE IS THE SERIAL CONSOLE, AND IT NEEDS A WIRE. Every Botvac in this family carries Neato's text command interface: a line-oriented ASCII console at 115200 baud, 8N1, reachable on the USB port under the dust bin and on a 4-pin JST-XH debug header on the main board (behind the bumper). A client writes one command line terminated by LF; the robot echoes the command on the first line, answers in CRLF-separated lines (most of them `Label,Value` CSV) and ends every response with a single Ctrl-Z (0x1a). There is no checksum and no session. To make it network-reachable, wire an ESP32 to the debug header (OpenNeato for a local web UI, vacuula/fang for ESPHome / Home Assistant) — the robot itself does not expose this console over Wi-Fi.\nTWO GENERATIONS, TWO WAYS TO CLEAN. The 2015 Botvac Connected (fang's \"gen2\", firmware 2.2.x) starts and stops cleaning with the classic `Clean House` / `Clean Spot` and button-emulation `SetButton` commands. D3-D7 (fang's \"gen3\", firmware 4.x, last release 4.5.3 build 189 and a 4.6.0) are driven through `SetEvent event <UIMGR_EVENT_...> SKey <skey>`, the same event path the vendor app used; the classic `Clean` command is still listed but the bridges avoid it because SetEvent moves the robot's UI state machine correctly and preserves the map across pause/resume. The SKey is not a secret anyone issues: it is computed from the robot's own MAC address (read from GetVersion) with a fixed RC4 key — see protocol_details.neato_serial.skey and its test vector.\nTHE STOCK HTTPS PORT. On Wi-Fi, and on its own setup access point, the stock firmware serves HTTPS on TCP 4443 with a legacy TLS configuration (a modern OpenSSL client needs `--ciphers ALL:@SECLEVEL=0`). Only `GET /info` is publicly mapped. Nothing here claims the port offers control; whether it accepts the cloud's robot-message format locally is an open question (remaining_unknowns).\nOUT OF SCOPE. The D8, D9, D10 and D800 (\"gen4\") run different hardware and firmware with a password-locked debug console; neither bridge works on them. The vacuula replacement server (github.com/vacuula/vacuula, AGPL-3.0) is a community re-implementation of the Neato cloud for D3-D10 that this spec links to but does not document.\n",
+    "notes": "Neato Robotics stopped operating in 2023. Vorwerk first promised cloud service until 2028 and then announced on 2025-10-06 that all Neato cloud services would be phased out in Q4 2025; by December 2025 the app showed a shutdown notice and the robots fell back to button-only operation — house and spot cleaning from the Start button, with no schedules, maps or no-go lines.\nTHE CONTROL SURFACE IS THE SERIAL CONSOLE, AND IT NEEDS A WIRE. Every Botvac in this family carries Neato's text command interface: a line-oriented ASCII console at 115200 baud, 8N1, reachable on the USB port under the dust bin (micro-USB on D3-D7) and on a 4-pin JST-XH debug header on the main board (behind the bumper). A client writes one command line terminated by LF; the robot echoes the command on the first line, answers in CRLF-separated lines (most of them `Label,Value` CSV) and ends every response with a single Ctrl-Z (0x1a). There is no checksum and no session. To make it network-reachable, wire an ESP32 to the debug header (OpenNeato for a local web UI, vacuula/fang for ESPHome / Home Assistant) — the robot itself does not expose this console over Wi-Fi.\nTWO GENERATIONS, TWO WAYS TO CLEAN. The 2015 Botvac Connected (fang's \"gen2\", firmware 2.2.x) starts and stops cleaning with the classic `Clean House` / `Clean Spot` and button-emulation `SetButton` commands. D3-D7 (fang's \"gen3\", firmware 4.x, last release 4.5.3 build 189 and a 4.6.0) are driven through `SetEvent event <UIMGR_EVENT_...> SKey <skey>`, the same event path the vendor app used; the classic `Clean` command is still listed but the bridges avoid it because SetEvent moves the robot's UI state machine correctly and preserves the map across pause/resume. The SKey is not a secret anyone issues: it is computed from the robot's own MAC address (read from GetVersion) with a fixed RC4 key — see protocol_details.neato_serial.skey and its test vector.\nTHE STOCK HTTPS PORT. On Wi-Fi, and on its own setup access point, the stock firmware serves HTTPS on TCP 4443 with a legacy TLS configuration (a modern OpenSSL client needs `--ciphers ALL:@SECLEVEL=0`). Only `GET /info` is publicly mapped. Nothing here claims the port offers control; whether it accepts the cloud's robot-message format locally is an open question (remaining_unknowns).\nOUT OF SCOPE. The D8, D9, D10 and D800 (\"gen4\") run different hardware and firmware with a password-locked debug console; neither bridge works on them. The vacuula replacement server (github.com/vacuula/vacuula, AGPL-3.0) is a community re-implementation of the Neato cloud for D3-D10 that this spec links to but does not document.\n",
     "openness": {
       "license": "MIT",
       "notes": "Neato published a programmer's manual for the USB/serial text command interface, so the classic command set (Get*/Set*/TestMode/Clean) is a documented API. Two parts are NOT in it and were recovered by the community: the SetEvent command that the D3-D7 firmware uses for its own app-driven cleaning state machine, and the per-robot SKey that SetEvent requires. OpenNeato and vacuula/fang implement both identically. The stock HTTPS surface on TCP 4443 is undocumented beyond its info endpoint.\n",
@@ -387,14 +387,65 @@
       "factory_reset": {
         "applicable": "unknown",
         "confidence": "low",
-        "description": "Treat the 15-second hold as a power cycle, which it is. The console route is listed as a candidate only: RestoreDefaults returns user settings to defaults on the XV/Botvac generation the manual describes, and nothing confirms what else it clears on 4.x firmware.\n",
-        "effect": "Not established. The user guide's \"Reset\" is a power-off: holding Start for 15 seconds turns the robot off, and pressing Start again boots it; that clears a hung state but not settings or Wi-Fi. A settings-level reset over the console is listed in Neato's programmer's manual (RestoreDefaults) but its scope on D3-D7 firmware is not documented. No button sequence that wipes the stored Wi-Fi network and account link is confirmed by a source this project could still read (the vendor support site now requires a login).\n",
+        "description": "`applicable` stays \"unknown\" because this block covers the whole family and a factory reset is documented for D3/D5 alone. On those models do not confuse the two holds: Start alone is a power cycle, Start + right bumper is the reset. Think before using the reset: the Neato app needed to put the robot back on Wi-Fi no longer works, and the firmware may go back to an older release than the one installed now. The Start-only hold time also differs by model: 10 seconds on D3/D5, 15 seconds on D4, D7 and the Botvac Connected; it was not checked for D6. The console route is listed as a candidate only: RestoreDefaults returns user settings to defaults on the XV/Botvac generation the manual describes, and nothing confirms what else it clears on 4.x firmware.\n",
+        "effect": "D3/D5 only: holding Start and the right side of the bumper for 10 seconds reverts the robot to factory settings and the originally installed software, per Neato's user guide, and puts it in pairing mode. The guide does not itemise what is cleared (Wi-Fi network, account link, schedule). No equivalent is established for D4, D6, D7 or the Botvac Connected. Holding Start alone, which the guides call a \"Reset\", is only a power cycle (D6 not checked). A settings-level reset over the console is listed in Neato's programmer's manual (RestoreDefaults) but its scope on D3-D7 firmware is not documented.\n",
         "procedures": [
           {
-            "basis": "Neato Botvac D4 Connected user guide, 'Important Items and Tips' (retailer-hosted PDF linked in helpful_urls); not performed by this project.",
+            "applies_to": [
+              "Botvac D3 Connected / D3 Pro",
+              "Botvac D5 Connected"
+            ],
+            "basis": "Neato Botvac D3/D5 Connected user guide, page 8, and Neato's connected product setup guide (archived copies, see evidence.artifacts); not performed by this project. The guides name D3 and D5; D3 Pro is not mentioned separately.",
+            "description": "Reverts the robot to factory settings and the originally installed software, which may be older than the current firmware. Setting its Wi-Fi up again needed the Neato app, which no longer works.\n",
+            "hold_seconds": 10,
+            "indicator": "The robot turns off; after Start is pressed again the INFO LED blinks slowly blue (pairing mode).",
+            "name": "Start + right bumper held 10 seconds — factory reset (D3/D5)",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Press and hold the Start button and the right side of the bumper together for 10 seconds, until the robot turns off.",
+                "actor": "user"
+              },
+              {
+                "action": "Press Start once to turn the robot back on.",
+                "actor": "user",
+                "expect": "The INFO LED blinks slowly blue: the robot is in pairing mode."
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "Botvac D3 Connected / D3 Pro",
+              "Botvac D5 Connected"
+            ],
+            "basis": "Neato Botvac D3/D5 Connected user guide, usage tips and troubleshooting pages (archived copy, see evidence.artifacts); not performed by this project.",
+            "hold_seconds": 10,
+            "indicator": "All lights go out.",
+            "name": "Start button held 10 seconds — power off and on (D3/D5, not a wipe)",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Take the robot off the charge base, then press and hold the Start button alone, without touching the bumper, for 10 seconds until every light goes out.",
+                "actor": "user"
+              },
+              {
+                "action": "Press Start once to turn the robot back on.",
+                "actor": "user",
+                "expect": "The robot boots with its settings and Wi-Fi network unchanged."
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "Botvac D4 Connected",
+              "Botvac D7 Connected"
+            ],
+            "basis": "Neato Botvac D4 Connected user guide, 'Important Items and Tips' (retailer-hosted PDF linked in helpful_urls), and the D7 Connected user guide (archived copy, see evidence.artifacts); not performed by this project. No D6 guide was available to check.",
             "hold_seconds": 15,
             "indicator": "All lights go out.",
-            "name": "Start button held 15 seconds — power off and on (not a wipe)",
+            "name": "Start button held 15 seconds — power off and on (D4/D7, not a wipe)",
             "power_state": "on",
             "steps": [
               {
@@ -405,6 +456,27 @@
                 "action": "Press Start once to turn the robot back on.",
                 "actor": "user",
                 "expect": "The robot boots with its settings and Wi-Fi network unchanged."
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "Botvac Connected (2015; 905-0249, 905-0317; firmware 2.2.x)"
+            ],
+            "basis": "Neato Botvac Connected quick start guide, usage tips (archived copy, see evidence.artifacts); not performed by this project.",
+            "hold_seconds": 15,
+            "indicator": "All lights and the screen go out, then the robot turns back on by itself.",
+            "name": "Start button held 15 seconds — restart (Botvac Connected, not a wipe)",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Press and hold the Start button for 15 seconds until the lights and the screen turn off.",
+                "actor": "user"
+              },
+              {
+                "action": "Wait; the robot turns itself back on without another press.",
+                "actor": "device"
               }
             ],
             "verified": false
@@ -450,7 +522,7 @@
           ],
           "troubleshooting": [
             {
-              "fix": "Swap TX and RX, confirm a common ground, and confirm the robot is powered on (a robot switched off with a 15 s Start hold does not answer). The robot may need several seconds after power-on before it answers; OpenNeato retries with backoff from 2 s to 30 s.",
+              "fix": "Swap TX and RX, confirm a common ground, and confirm the robot is powered on (a robot switched off by a long Start hold does not answer). The robot may need several seconds after power-on before it answers; OpenNeato retries with backoff from 2 s to 30 s.",
               "symptom": "No response to GetVersion over the header."
             },
             {
@@ -462,12 +534,12 @@
           "verified": false
         },
         {
-          "description": "The same console appears as a USB serial device on the port under the dust bin. Useful for checking the firmware version, reading diagnostics and one-off commands from a laptop (`screen /dev/ttyUSB0 115200`, then `GetVersion`); it is not a standing control path, because the robot cannot clean tethered to a computer.\n",
+          "description": "The same console appears as a USB serial device on the port under the dust bin: a micro-USB port in the dirt-bin well on D3-D7, where Neato's own Important Information manuals document connecting a PC to run a console command. The connector type on the 2015 Botvac Connected is not established. Useful for checking the firmware version, reading diagnostics and one-off commands from a laptop (`screen /dev/ttyUSB0 115200`, then `GetVersion`); it is not a standing control path, because the robot cannot clean tethered to a computer.\n",
           "name": "USB cable to a computer",
           "role": "alternative",
           "steps": [
             {
-              "action": "Lift out the dust bin and connect a USB cable from the robot's USB port to a computer.",
+              "action": "Lift out the dust bin and connect a USB cable from the robot's USB port (micro-USB on D3-D7) to a computer.",
               "actor": "user"
             },
             {
@@ -483,7 +555,7 @@
           "cloud": {
             "local_alternative": "Yes — the serial console (wired ESP32 bridge or USB) needs no account and no cloud. A community replacement server (vacuula) also exists for robots that should keep using a Neato-style cloud API.\n"
           },
-          "description": "The original onboarding: the Neato app joined the robot's setup access point, handed it the home Wi-Fi credentials and linked it to a MyNeato account; all control after that went through the Neato cloud. The cloud was shut down in Q4 2025, so this route no longer works and a robot onboarded through it keeps only its Wi-Fi association and button operation.\n",
+          "description": "The original onboarding: the Neato app joined the robot's setup access point, handed it the home Wi-Fi credentials and linked it to a MyNeato account; all control after that went through the Neato cloud. The cloud was shut down in Q4 2025, so this route no longer works and a robot onboarded through it keeps only its Wi-Fi association and button operation. Pairing mode, as Neato's guides describe it, differs by model. D3/D5: 2.4 GHz Wi-Fi only; the robot is in pairing mode for roughly the first 60 minutes after it is first turned on or charged, and the INFO LED shows slow blinking blue = pairing mode, fast blinking blue = pairing to the app, solid blue for 5 s = success, solid red for 5 s = failure. To re-enter it, see the Start + right bumper procedure under factory_reset, which also resets the robot. D7: 2.4 GHz (channels 1-11) and 5 GHz (channels 36, 40, 44, 48); the Wi-Fi LED shows slow glowing blue = pairing mode (setup access point up), fast blinking blue = connecting (or, once paired, connection lost), solid blue = connected, fast blinking red = error connecting, off = offline. Not established for D4 and D6.\n",
           "name": "Neato app and MyNeato account (shut down)",
           "role": "historical",
           "steps": [
@@ -548,6 +620,48 @@
         "url": "https://github.com/brannonvann/neato-driver-python"
       },
       {
+        "artifact": "Neato XV Series Programmer's Manual v3.1 (PDF)",
+        "description": "Classic command set, the Ctrl-Z terminator, the rule that values are looked up by row and column label, and the Upload command. Written for the XV, so not proof of D3-D7 support.",
+        "obtained_via": "Wayback Machine capture 20210225132250 of https://neatorobotics.com/wp-content/uploads/2020/07/XV-ProgrammersManual-3_1.pdf; the vendor's PDF host no longer resolves",
+        "type": "vendor_documentation"
+      },
+      {
+        "artifact": "Botvac D3 / D5 Connected user guide, NA Rev 2 (PDF)",
+        "description": "Start + right bumper factory reset, 10-second Start power cycle, pairing LED states and 2.4 GHz-only Wi-Fi.",
+        "obtained_via": "Wayback Machine capture 20220220075547 of https://help.neatorobotics.com/docs/Neato_GSG-User_Guide_D3_D5_3-Lang_NA_-_EnFrSp_HR-_Rev_2.pdf; the vendor's PDF host no longer resolves",
+        "type": "vendor_documentation"
+      },
+      {
+        "artifact": "Neato connected product setup guide, NA (PDF)",
+        "description": "60-minute pairing window, pairing-mode re-entry and INFO LED states. Neato's document index lists it for D3 / D5.",
+        "obtained_via": "Wayback Machine capture 20220220075515 of https://help.neatorobotics.com/docs/neato_productsetupguide_na_enfrsp_lr.pdf; the vendor's PDF host no longer resolves",
+        "type": "vendor_documentation"
+      },
+      {
+        "artifact": "Botvac D7 Connected user guide, Rev 3 (PDF)",
+        "description": "15-second Start power cycle, Wi-Fi LED states and 2.4 / 5 GHz channels. Gives no pairing re-entry or factory-reset sequence.",
+        "obtained_via": "Wayback Machine capture 20220220075542 of https://help.neatorobotics.com/docs/Neato%20GSG-User%20Guide%20D7_5%20Language_06.22.2020_Rev.3.pdf; the vendor's PDF host no longer resolves",
+        "type": "vendor_documentation"
+      },
+      {
+        "artifact": "Botvac Connected quick start guide (PDF)",
+        "description": "15-second Start hold after which the robot turns itself back on.",
+        "obtained_via": "Wayback Machine capture 20220220075528 of https://help.neatorobotics.com/docs/botvac-connected-qsg-3-lang.pdf; the vendor's PDF host no longer resolves",
+        "type": "vendor_documentation"
+      },
+      {
+        "artifact": "Botvac D3 / D5 Connected Important Information manual, 500-0035 rev 3 (PDF)",
+        "description": "Micro-USB port in the dirt-bin well and the SetBatteryTest on command.",
+        "obtained_via": "Wayback Machine capture 20201027200915 of https://neatorobotics.com/docs/Botvac_Important_Information_Connected_ImpInfo_3-Lang_500-0035rev3.pdf; the vendor's PDF host no longer resolves",
+        "type": "vendor_documentation"
+      },
+      {
+        "artifact": "Botvac D4 / D6 / D7 Connected Important Information manual, 500-0057 Rev 5 (PDF)",
+        "description": "The same micro-USB and SetBatteryTest on text for D4 / D6 / D7.",
+        "obtained_via": "Wayback Machine capture 20201027215355 of https://neatorobotics.com/docs/Connected_ImpInfo_500-0057%20Rev%205_10langs.pdf; the vendor's PDF host no longer resolves",
+        "type": "vendor_documentation"
+      },
+      {
         "artifact": "Neato D3-D7 firmware 4.5.3_189 (.bin, community archive)",
         "description": "Hash recorded from the research note; the image was not unpacked or analysed for this spec.",
         "obtained_via": "RobertSundling/neato-botvac archive",
@@ -556,7 +670,7 @@
       },
       {
         "artifact": "com.neatorobotics.android (41.7 MB)",
-        "description": "Fetched and hashed, not decompiled. Nothing in this spec derives from it.",
+        "description": "Fetched and hashed; a decompiled copy exists in the research. Nothing in this spec derives from it.",
         "obtained_via": "apkeep (Google Play mirror), 2026-08-07",
         "sha256": "9edcc603f84074beed105b8b4019099e65ef6749f3a2800d145994c4a6472b02",
         "type": "apk"
@@ -565,7 +679,7 @@
   },
   "helpful_urls": [
     {
-      "description": "Retailer-hosted copy of the D4 Connected user guide; the D3-D7 guides share its layout. Source of the 15-second Start-button power cycle and the Start-button house/spot cleaning used once the app is gone.\n",
+      "description": "Retailer-hosted copy of the D4 Connected user guide. Source of the 15-second Start-button power cycle on the D4 (D3/D5 use 10 seconds) and the Start-button house/spot cleaning used once the app is gone.\n",
       "kind": "manual",
       "title": "Neato Botvac D4 Connected user guide (PDF)",
       "url": "https://images.homedepot-static.com/catalog/pdfImages/22/22cfc06d-a332-45a6-b1e1-a3e417dacaa5.pdf"
@@ -704,7 +818,7 @@
     "neato_serial": {
       "firmware": {
         "last_stock_release": "4.5.3 build 189 (D3-D7)",
-        "notes": "Images with still-valid certificates are archived by the community (RobertSundling/neato-botvac; vacuula/neato-firmware), so a reflash does not need the dead vendor CDN. This spec does not document an update procedure.\n"
+        "notes": "Images with still-valid certificates are archived by the community (RobertSundling/neato-botvac; vacuula/neato-firmware), so a reflash does not need the dead vendor CDN. This spec does not document an update procedure. The XV-era programmer's manual lists a console `Upload` command that writes firmware, sound or LIDAR modules; whether D3-D7 firmware accepts it is unverified.\n"
       },
       "fixed_requests": {
         "clean_house": "Clean House",
@@ -875,7 +989,7 @@
     "The full API of the stock HTTPS port 4443 beyond GET /info, and the shape of /info's reply. Since the dead cloud's robot-message API also ran on port 4443, whether the robot accepts NEATOAPP-signed /vendors/neato/robots/{serial}/messages requests locally is worth a probe; it is a hypothesis, nothing more.",
     "The debug header's pin order, and whether the TX line idles at 3.3 V (inferred from the 3.3 V supply pin, not measured). The research note behind this spec mentions 500000 baud on some units; no implementation uses it and it is unconfirmed.",
     "Whether the D3-D7 firmware enforces its own timeout after a manual-drive key-down event if no key-up arrives.",
-    "What RestoreDefaults clears on firmware 4.x, and whether any console command or button sequence wipes the stored Wi-Fi network without the vendor app.",
+    "What RestoreDefaults clears on firmware 4.x; exactly which items (Wi-Fi network, account link, schedule) the D3/D5 Start + right bumper reset clears; and whether D4, D6, D7 and the Botvac Connected have an equivalent button reset.",
     "Whether the SKey's trailing duplicated character is required by the robot or merely tolerated; both public implementations send 25 characters and no one has reported trying 24.",
     "How the stock app protected the Wi-Fi passphrase when provisioning over the setup access point."
   ]

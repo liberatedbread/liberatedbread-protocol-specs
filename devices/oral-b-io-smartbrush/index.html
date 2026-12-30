@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -5141,6 +5141,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#identity-and-live-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      Identity and live state
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#battery-record-ff05" class="md-nav__link">
     <span class="md-ellipsis">
       Battery record FF05
@@ -5197,6 +5206,15 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#firmware-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      Firmware update
+    </span>
+  </a>
   
 </li>
       
@@ -12063,6 +12081,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#identity-and-live-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      Identity and live state
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#battery-record-ff05" class="md-nav__link">
     <span class="md-ellipsis">
       Battery record FF05
@@ -12119,6 +12146,15 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#firmware-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      Firmware update
+    </span>
+  </a>
   
 </li>
       
@@ -12181,7 +12217,9 @@ under P&amp;G company ID <code>0x00DC</code> (wire bytes <code>dc 00</code>), no
 The brush filter needs only five bytes but the complete brush advertisement is
 15 bytes. The charger filter accepts a shorter packet, but decode its complete
 layout only with all 18 full-packet bytes.</p>
-<p>The brush accepts one BLE client. The charger forwards brush reads only while
+<p>The brush accepts one BLE client and stops advertising while it is connected.
+It drops an idle client after about 30 seconds, and a link made while docked
+survives pick-up (observed upstream on one iO Series 10). The charger forwards brush reads only while
 it owns that connection. The charger is an outbound network client, not an
 inbound HTTP/HTTPS/SSH/MQTT management API. Wi-Fi provisioning credential
 sequencing and the durable upload queue remain undocumented.</p>
@@ -12210,7 +12248,15 @@ client normally needs only a disconnect/reconnect, not a factory reset.</p>
 <tbody>
 <tr>
 <td><code>a0f0ff00-5047-4d53-8208-4f72616c2d42</code></td>
-<td>Brush characteristics and OTA path</td>
+<td>Brush identity, state, session and motion</td>
+</tr>
+<tr>
+<td><code>a0f0ff20-5047-4d53-8208-4f72616c2d42</code></td>
+<td>Brush configuration, FF21–FF2E except FF29</td>
+</tr>
+<tr>
+<td><code>a0f0ff80-5047-4d53-8208-4f72616c2d42</code></td>
+<td>Firmware update, FF81–FF85; do not write from a general client</td>
 </tr>
 <tr>
 <td><code>a0f03e00-5047-4d53-8208-4f72616c2d42</code></td>
@@ -12218,6 +12264,9 @@ client normally needs only a disconnect/reconnect, not a factory reset.</p>
 </tr>
 </tbody>
 </table>
+<p>The split of the three brush services rests on one reference
+(thomasgregg/oralb-ha), and the characteristics it does not list are placed by
+number range. Look characteristics up by UUID across all of them.</p>
 <p>The charger characteristics were previously grouped under the brush service;
 that was incorrect. Their actual roles are:</p>
 <table>
@@ -12259,7 +12308,51 @@ data is <code>37 c1 uuid_lsb uuid_msb operation success length data…</code>. S
 complete transaction at a time—the tested charger rejects batched records.
 Native read-only command IDs include device info, Wi-Fi/IoT state, firmware,
 uptime, clock, brush/passthrough state, ring and night-light state. The YAML
-lists all 24 IDs without granting POST/EXECUTE permission.</p>
+lists all 25 IDs without granting POST/EXECUTE permission.</p>
+<p>Use brush status (<code>0x33</code>) rather than session status (<code>0x3a</code>) to detect a live
+session: on charger firmware 0.3.4 the latter could stay inactive throughout.
+The YAML also gives the brush-data (<code>0x39</code>) version offsets.</p>
+<h2 id="identity-and-live-state">Identity and live state<a class="headerlink" href="#identity-and-live-state" title="Permanent link">&para;</a></h2>
+<p>FF02 is three bytes: model, protocol version, firmware revision (captured as
+<code>36 08 52</code> on an iO Series 10). Read it before decoding anything else. Model
+bytes are <code>0x30</code>–<code>0x32</code> generic iO, <code>0x34</code> iO4, <code>0x35</code> iO5 and <code>0x36</code> the
+iO6–iO10 platform.</p>
+<table>
+<thead>
+<tr>
+<th>Characteristic</th>
+<th>Layout</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FF06 buttons</td>
+<td>Byte 0 power, byte 1 mode; <code>01</code> is pressed</td>
+</tr>
+<tr>
+<td>FF09 pacer</td>
+<td>Zero-based sector (<code>ff</code> last, <code>f0</code> none), elapsed seconds, sector-count hint</td>
+</tr>
+<tr>
+<td>FF0A display face</td>
+<td>0 off, 1 standard, 2–11 special</td>
+</tr>
+<tr>
+<td>FF0B pressure</td>
+<td>From protocol 6, 10 bytes: state (0 low, 1 normal, 2 high), uint16 timestamp, int16 force, uint16 angle (0.01° on protocol 8+), uint16 drive target, identifier</td>
+</tr>
+<tr>
+<td>FF2B ring</td>
+<td>Red, green and blue LED drive levels, not sRGB, then one unknown byte</td>
+</tr>
+<tr>
+<td>FF2D brush head</td>
+<td>State, uint16 days, uint16 brushing seconds; <code>0xffff</code> unavailable</td>
+</tr>
+</tbody>
+</table>
+<p>Multi-byte fields are little-endian. Motion data (FF0D and FF0E) is described
+in the YAML.</p>
 <h2 id="battery-record-ff05">Battery record FF05<a class="headerlink" href="#battery-record-ff05" title="Permanent link">&para;</a></h2>
 <p>The older one-byte percentage remains valid. Later records are little-endian
 and length-gated:</p>
@@ -12374,8 +12467,9 @@ client's notification list excludes FF29; no GATT enumeration or capture
 establishes a notify property for it.</p>
 <h2 id="advertisements-and-diagnostics">Advertisements and diagnostics<a class="headerlink" href="#advertisements-and-diagnostics" title="Permanent link">&para;</a></h2>
 <p>The complete brush advertisement has 15 bytes: protocol/model/software, state,
-button/pressure flags, timer, mode, progress and quadrant data. It has <strong>no
-battery byte</strong>; battery comes from FF05.</p>
+button/pressure flags, timer, mode, progress and quadrant data. In byte 12,
+bits 0–2 are the one-based sector (0 none, 7 last) and bits 3–5 the display
+face. It has <strong>no battery byte</strong>; battery comes from FF05.</p>
 <p>The iO Sense manufacturer value is 14 bytes starting at full-packet offset 4.
 It carries protocol, charger type <code>0xa2</code>, software version, server mode, an
 advertised MAC, body color and a final status byte. Redact the MAC in fixtures.
@@ -12401,9 +12495,18 @@ language, eight mode values, position-resolution byte and GumGuard
 (0 off, 1 on, 2 HD, 255 unavailable). V008 adds a 16-byte statistics block with
 <code>0xfe</code> separating default/available screens and <code>0xff</code> as end marker. The YAML
 declares all ten screen IDs.</p>
+<h2 id="firmware-update">Firmware update<a class="headerlink" href="#firmware-update" title="Permanent link">&para;</a></h2>
+<p>Vendor manifests are at <code>https://fw.iot-dev.alchemy.codes/oralb/0xNNNN/0xNNNN.json</code>,
+or the same path on <code>https://pg-fw.it-pg.com.cn</code> for China, Hong Kong and Macau.
+The iO4, iO5 and iO6–iO10 images are unencrypted Silicon Labs GBL files with an
+ECDSA-P256 signature; whether the bootloader enforces it is not established.
+FF85 counts bytes received (or carries an error code), and FF83 is a second
+payload channel for protocol 4/5, not a verification read. The YAML lists the
+command and state bytes from static analysis. The app alone checks that an
+image matches the handle, so skipping those checks risks a mismatched flash.</p>
 <h2 id="remaining-gaps-and-validation">Remaining gaps and validation<a class="headerlink" href="#remaining-gaps-and-validation" title="Permanent link">&para;</a></h2>
-<p>Wi-Fi provisioning writes, charger upload-queue enumeration, firmware-container
-decryption, protocol-6 FF29, current/capacity units and the second drive-target
+<p>Wi-Fi provisioning writes, charger upload-queue enumeration, charger
+firmware-container decryption, protocol-6 FF29, current/capacity units and the second drive-target
 word remain unresolved. No provisioning or speculative POST/EXECUTE operation
 is declared.</p>
 <p><code>tests/test_oral_b_io_smartbrush_spec.py</code> verifies the corrected service map,

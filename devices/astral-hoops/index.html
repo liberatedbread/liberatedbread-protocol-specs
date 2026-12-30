@@ -3657,7 +3657,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4287,7 +4287,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12154,9 +12154,9 @@
 <strong>Manufacturer Status</strong>: Active</p>
 </blockquote>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
-<p>The <a href="https://astralhoops.com/">Astral Hoops</a> Atomic V line — LED hula hoops, wands and fans —
+<p>The <a href="https://astralhoops.com/">Astral Hoops</a> Atomic V line — LED hula hoops and wands —
 are programmable flow props driven by the vendor's <strong>Astral</strong> app (<code>com.astral.astral</code>). The
-props speak a clean ASCII protocol over a standard transparent-UART BLE module, need no
+props speak a simple <code>#</code>-command protocol over a standard transparent-UART BLE module, need no
 account and no cloud, and even their firmware updates are public downloads — an unusually
 friendly target for local control. The full machine-readable protocol is in
 <a href="https://github.com/liberatedbread/liberatedbread-protocol-specs/blob/main/device-specs/devices/astral-hoops.yaml"><code>device-specs/devices/astral-hoops.yaml</code></a>.</p>
@@ -12174,7 +12174,7 @@ use is fetching firmware images and pattern packs from public HTTPS URLs.</p>
 <tbody>
 <tr>
 <td>Models</td>
-<td>Atomic V Hoop / Wand / Fan (AF series)</td>
+<td>Atomic V Hoop / Wand (AF series)</td>
 </tr>
 <tr>
 <td>MCU</td>
@@ -12190,7 +12190,7 @@ use is fetching firmware images and pattern packs from public HTTPS URLs.</p>
 </tr>
 <tr>
 <td>FCC ID</td>
-<td>Unknown</td>
+<td>Contains A8TBM71S2 (Microchip BM71-series Bluetooth module), as printed in the AF hoop manual</td>
 </tr>
 </tbody>
 </table>
@@ -12264,10 +12264,11 @@ the old phone first; a phone that keeps auto-reconnecting will hold the link.</p
 </tr>
 </tbody>
 </table>
-<p>Transparent UART: plain ASCII bytes both ways, no framing. The app never negotiates an MTU —
+<p>Transparent UART: plain bytes both ways, no framing. The app never negotiates an MTU —
 split long writes into 16-byte GATT writes with ~10 ms spacing.</p>
 <h3 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h3>
-<p>App → device commands are <code>#</code>-prefixed ASCII strings. The most useful:</p>
+<p>App → device commands start with a <code>#</code>-prefixed ASCII opcode. Operands are <strong>raw bytes</strong>, not
+ASCII digits, except in <code>#SM2</code>, <code>#SM3</code> and <code>#SN</code>. The most useful:</p>
 <table>
 <thead>
 <tr>
@@ -12289,32 +12290,32 @@ split long writes into 16-byte GATT writes with ~10 ms spacing.</p>
 <td>Settings query chain: sleep seconds, POV stabilization, LED count, battery type, prop type, LED type, battery level, product ID</td>
 </tr>
 <tr>
-<td><code>#SM2=&lt;mode&gt;;1=&lt;item&gt;;</code></td>
-<td>Set display mode and menu item</td>
+<td><code>#SM2=&lt;group&gt;;1=&lt;item&gt;;</code></td>
+<td>Select a pattern: menu group 0–12, item 1–19 (ASCII decimal)</td>
 </tr>
 <tr>
 <td><code>#SM3=&lt;speed&gt;;4=&lt;hue&gt;;</code></td>
-<td>Set custom speed and hue</td>
+<td>Set custom speed 0–9 and hue 0–33 (32 = white, 33 = rainbow; ASCII decimal)</td>
 </tr>
 <tr>
-<td><code>#SO&lt;i&gt;</code> / <code>#SE&lt;i&gt;</code> / <code>#SA&lt;i&gt;</code></td>
-<td>Set prop type / LED type / battery type index</td>
+<td><code>#SO</code> / <code>#SE</code> / <code>#SA</code> + byte</td>
+<td>Set prop type / LED type / battery type index (tables in the spec)</td>
 </tr>
 <tr>
 <td><code>#SD&lt;hi&gt;&lt;lo&gt;</code></td>
-<td>Set LED count (2 raw big-endian bytes on fw ≥ 5.2; 1 byte older)</td>
+<td>Set LED count, 1–499 (2 raw big-endian bytes on fw ≥ 5.2; 1 byte older)</td>
 </tr>
 <tr>
-<td><code>#SS&lt;n&gt;</code></td>
-<td>Set auto-sleep seconds (0 = off)</td>
+<td><code>#SS</code> + byte</td>
+<td>Set auto-sleep seconds, 5–120 (<code>0x00</code> = off)</td>
 </tr>
 <tr>
-<td><code>#ST0</code> / <code>#ST1</code></td>
+<td><code>#ST</code> + <code>0x00</code> / <code>0x01</code></td>
 <td>POV stabilization off / on</td>
 </tr>
 <tr>
-<td><code>#V</code> + byte(46+slot)</td>
-<td>Preview stored pattern slot</td>
+<td><code>#V</code> + slot byte</td>
+<td>Save the image just uploaded into a pattern slot</td>
 </tr>
 <tr>
 <td><code>#D</code></td>
@@ -12332,16 +12333,23 @@ split long writes into 16-byte GATT writes with ~10 ms spacing.</p>
 </table>
 <p>Device → phone messages on RX are <code>&amp;</code>-prefixed status records (<code>&amp;M</code> mode, <code>&amp;L</code> battery 0-7,
 <code>&amp;S</code> sleep, <code>&amp;B</code> brightness, <code>&amp;T</code> POV stabilization, <code>&amp;D</code> LED count, <code>&amp;A</code>/<code>&amp;O</code>/<code>&amp;E</code> type
-indices, <code>&amp;N</code> product ID, <code>&amp;V</code> version), pushed spontaneously on state change and in reply to
+indices, <code>&amp;N</code> product ID, <code>&amp;V</code> version; the value is one raw byte except for the text in <code>&amp;N</code>
+and <code>&amp;V</code>), pushed spontaneously on state change and in reply to
 the <code>#G*</code> queries, plus simple ACKs: <code>OK</code>, <code>BL</code>, and single-byte <code>0x06</code> ACK / <code>0x18</code> CAN on
 the XMODEM path.</p>
+<p><code>&amp;M</code> is followed by four raw bytes: item (1–19), group (0–12), hue (0–32), speed (0–9). Note
+that <code>#SM2</code> sends group first.</p>
 <h3 id="pattern-upload">Pattern upload<a class="headerlink" href="#pattern-upload" title="Permanent link">&para;</a></h3>
 <p>Custom POV patterns persist on the prop in numbered slots:</p>
 <ol>
 <li>Send <code>#D</code>, wait for <code>OK</code>.</li>
-<li>Send a 10-byte header: <code>[width, height, 3, 0,0,0,0,0,0,0]</code> (3 = RGB888).</li>
+<li>Send a 10-byte header: <code>[height + pad, width + pad, 3, 0,0,0,0,0,0,0]</code> (3 = RGB888), wait
+   for <code>OK</code>. The app's pad is 5 by default, sent as zero pixels; its wand orientation swaps the
+   two dimensions.</li>
 <li>Send gamma-corrected RGB888 pixel data in <strong>20-byte chunks</strong>, waiting for <code>OK</code> after each.</li>
-<li>Send one final byte = the pattern slot to save into, expecting <code>OK</code>.</li>
+<li>Send <code>#V</code>, then one raw byte = the pattern slot to save into. Slots 46–60 are Designer 1
+   positions 1–15 and 61–75 are Designer 2 positions 1–15; the factory restore uses slots
+   counting up from 1.</li>
 </ol>
 <p><code>#FORMAT</code> erases pattern storage; the factory art is then restored by re-uploading images the
 same way. Free pattern packs are hosted at
@@ -12358,7 +12366,8 @@ been replayed against a live unit by this project.</p>
 <h2 id="open-questions">Open Questions<a class="headerlink" href="#open-questions" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Exact <code>#GV</code>/<code>&amp;V</code> reply layout (string vs <code>0x05</code>-led binary triplet) — needs a live capture.</li>
-<li><code>&amp;M</code> payload semantics and the mode/item index tables (they live in app UI resources).</li>
+<li>Byte order of a two-byte <code>&amp;D</code> (LED count) reply.</li>
+<li>How pattern slots 1–45 map to the POV menu groups.</li>
 <li>Whether the XMODEM block path in the bootloader is still used, or legacy.</li>
 <li>Exact gamma-correction table used for pattern upload (a standard LED gamma ramp is a close
   approximation; capture for bit-exact colours).</li>

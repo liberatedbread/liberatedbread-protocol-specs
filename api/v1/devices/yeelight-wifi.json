@@ -1,11 +1,40 @@
 {
   "commands": {
+    "adjust": {
+      "body": "{\"id\":1,\"method\":\"set_adjust\",\"params\":[\"{action}\",\"{prop}\"]}",
+      "description": "Step brightness, colour temperature or colour without knowing the current value.",
+      "example_body": "{\"id\":1,\"method\":\"set_adjust\",\"params\":[\"increase\",\"ct\"]}",
+      "parameters": {
+        "action": {
+          "description": "circle increases and wraps to the minimum after the maximum.",
+          "enum": [
+            "increase",
+            "decrease",
+            "circle"
+          ],
+          "required": true,
+          "type": "string"
+        },
+        "prop": {
+          "description": "Property to step. color accepts only the circle action; anything else is an invalid request.",
+          "enum": [
+            "bright",
+            "ct",
+            "color"
+          ],
+          "required": true,
+          "type": "string"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
     "get_state": {
-      "body": "{\"id\":1,\"method\":\"get_prop\",\"params\":[\"power\",\"bright\",\"ct\",\"rgb\",\"hue\",\"sat\",\"color_mode\"]}",
-      "description": "Read properties (power, bright, ct, rgb, hue, sat, color_mode).",
+      "body": "{\"id\":1,\"method\":\"get_prop\",\"params\":[\"power\",\"bright\",\"ct\",\"rgb\",\"hue\",\"sat\",\"color_mode\",\"flowing\",\"delayoff\",\"flow_params\",\"music_on\",\"name\"]}",
+      "description": "Read properties: power, brightness, colour, colour flow, sleep timer, music mode and name.",
       "returns": [
         {
-          "description": "\"on\" or \"off\"; empty when unavailable, as every entry here is.",
+          "description": "\"on\" or \"off\"; any entry here is empty if the light does not recognise that property.",
           "name": "power",
           "type": "string"
         },
@@ -16,24 +45,24 @@
           "unit": "%"
         },
         {
-          "description": "Decimal-string colour temperature.",
+          "description": "Decimal-string colour temperature; valid only when color_mode is 2.",
           "name": "ct",
           "type": "string",
           "unit": "K"
         },
         {
-          "description": "Decimal string of R*65536 + G*256 + B.",
+          "description": "Decimal string of R*65536 + G*256 + B; valid only when color_mode is 1.",
           "name": "rgb",
           "type": "string"
         },
         {
-          "description": "Decimal-string hue 0-359.",
+          "description": "Decimal-string hue 0-359; valid only when color_mode is 3.",
           "name": "hue",
           "type": "string",
           "unit": "°"
         },
         {
-          "description": "Decimal-string saturation 0-100.",
+          "description": "Decimal-string saturation 0-100; valid only when color_mode is 3.",
           "name": "sat",
           "type": "string",
           "unit": "%"
@@ -42,15 +71,180 @@
           "description": "1 = RGB, 2 = colour temperature, 3 = HSV.",
           "name": "color_mode",
           "type": "string"
+        },
+        {
+          "description": "1 while a colour flow is running, else 0.",
+          "name": "flowing",
+          "type": "string"
+        },
+        {
+          "description": "Decimal-string minutes left on the sleep timer, 1-60.",
+          "name": "delayoff",
+          "type": "string",
+          "unit": "min"
+        },
+        {
+          "description": "Current flow parameters; meaningful only when flowing is 1.",
+          "name": "flow_params",
+          "type": "string"
+        },
+        {
+          "description": "1 while music mode is on, else 0.",
+          "name": "music_on",
+          "type": "string"
+        },
+        {
+          "description": "Name stored on the light by set_name.",
+          "name": "name",
+          "type": "string"
         }
       ],
       "returns_from": "result",
       "transport": "tcp-json",
       "verification": "reported"
     },
+    "scene_auto_off": {
+      "body": "{\"id\":1,\"method\":\"set_scene\",\"params\":[\"auto_delay_off\",{level},{minutes}]}",
+      "description": "Turn on at a brightness, then turn off after a number of minutes.",
+      "example_body": "{\"id\":1,\"method\":\"set_scene\",\"params\":[\"auto_delay_off\",50,5]}",
+      "notes": "The vendor document misspells this class once as auto_dealy_off; its worked example uses auto_delay_off.",
+      "parameters": {
+        "level": {
+          "description": "Brightness percent.",
+          "max": 100,
+          "min": 1,
+          "required": true,
+          "type": "integer",
+          "unit": "%"
+        },
+        "minutes": {
+          "description": "Minutes until the light turns off.",
+          "min": 1,
+          "required": true,
+          "type": "integer",
+          "unit": "min"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "scene_color": {
+      "body": "{\"id\":1,\"method\":\"set_scene\",\"params\":[\"color\",{rgb},{level}]}",
+      "description": "Go straight to an RGB colour and brightness, turning the light on first if it is off.",
+      "example_body": "{\"id\":1,\"method\":\"set_scene\",\"params\":[\"color\",65280,70]}",
+      "parameters": {
+        "level": {
+          "description": "Brightness percent.",
+          "max": 100,
+          "min": 1,
+          "required": true,
+          "type": "integer",
+          "unit": "%"
+        },
+        "rgb": {
+          "description": "Packed RGB integer R*65536+G*256+B.",
+          "max": 16777215,
+          "min": 0,
+          "required": true,
+          "type": "integer"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "scene_color_flow": {
+      "body": "{\"id\":1,\"method\":\"set_scene\",\"params\":[\"cf\",{count},{action},\"{flow}\"]}",
+      "description": "Start a colour flow, turning the light on first if it is off.",
+      "example_body": "{\"id\":1,\"method\":\"set_scene\",\"params\":[\"cf\",0,0,\"500,1,255,100,1000,1,16776960,70\"]}",
+      "notes": "The flow is ONE comma-joined string, not a JSON array.",
+      "parameters": {
+        "action": {
+          "description": "What happens when the flow stops: 0 = restore the earlier state, 1 = stay as it is, 2 = turn off.",
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "required": true,
+          "type": "integer"
+        },
+        "count": {
+          "description": "Number of state changes before the flow stops; 0 = endless.",
+          "min": 0,
+          "required": true,
+          "type": "integer"
+        },
+        "flow": {
+          "description": "Comma-joined groups of duration (ms), mode, value, brightness (1-100 %). Mode 1 = colour, value is packed RGB; mode 2 = colour temperature, value in K.",
+          "required": true,
+          "type": "string"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "scene_color_temp": {
+      "body": "{\"id\":1,\"method\":\"set_scene\",\"params\":[\"ct\",{kelvin},{level}]}",
+      "description": "Go straight to a colour temperature and brightness, turning the light on first if it is off.",
+      "example_body": "{\"id\":1,\"method\":\"set_scene\",\"params\":[\"ct\",5400,100]}",
+      "parameters": {
+        "kelvin": {
+          "description": "Colour temperature in Kelvin.",
+          "max": 6500,
+          "min": 1700,
+          "required": true,
+          "type": "integer",
+          "unit": "K"
+        },
+        "level": {
+          "description": "Brightness percent.",
+          "max": 100,
+          "min": 1,
+          "required": true,
+          "type": "integer",
+          "unit": "%"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "scene_hsv": {
+      "body": "{\"id\":1,\"method\":\"set_scene\",\"params\":[\"hsv\",{hue},{sat},{level}]}",
+      "description": "Go straight to a hue, saturation and brightness, turning the light on first if it is off.",
+      "example_body": "{\"id\":1,\"method\":\"set_scene\",\"params\":[\"hsv\",300,70,100]}",
+      "parameters": {
+        "hue": {
+          "description": "Hue in degrees.",
+          "max": 359,
+          "min": 0,
+          "required": true,
+          "type": "integer",
+          "unit": "°"
+        },
+        "level": {
+          "description": "Brightness percent.",
+          "max": 100,
+          "min": 1,
+          "required": true,
+          "type": "integer",
+          "unit": "%"
+        },
+        "sat": {
+          "description": "Saturation.",
+          "max": 100,
+          "min": 0,
+          "required": true,
+          "type": "integer",
+          "unit": "%"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
     "set_brightness": {
       "body": "{\"id\":1,\"method\":\"set_bright\",\"params\":[{level},\"smooth\",500]}",
       "description": "Set brightness 1-100.",
+      "notes": "Accepted only while the light is on.",
       "parameters": {
         "level": {
           "description": "Brightness percent.",
@@ -65,6 +259,7 @@
     "set_color_temp": {
       "body": "{\"id\":1,\"method\":\"set_ct_abx\",\"params\":[{kelvin},\"smooth\",500]}",
       "description": "Set correlated colour temperature 1700-6500 K.",
+      "notes": "Accepted only while the light is on.",
       "parameters": {
         "kelvin": {
           "description": "Colour temperature in Kelvin.",
@@ -76,9 +271,86 @@
       "transport": "tcp-json",
       "verification": "reported"
     },
+    "set_default": {
+      "body": "{\"id\":1,\"method\":\"set_default\",\"params\":[]}",
+      "description": "Save the current state as the state shown after mains power returns.",
+      "notes": "Accepted only while the light is on.",
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "set_hsv": {
+      "body": "{\"id\":1,\"method\":\"set_hsv\",\"params\":[{hue},{sat},\"smooth\",500]}",
+      "description": "Set colour by hue and saturation.",
+      "example_body": "{\"id\":1,\"method\":\"set_hsv\",\"params\":[255,45,\"smooth\",500]}",
+      "notes": "Accepted only while the light is on.",
+      "parameters": {
+        "hue": {
+          "description": "Hue in degrees.",
+          "max": 359,
+          "min": 0,
+          "required": true,
+          "type": "integer",
+          "unit": "°"
+        },
+        "sat": {
+          "description": "Saturation.",
+          "max": 100,
+          "min": 0,
+          "required": true,
+          "type": "integer",
+          "unit": "%"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "set_music_off": {
+      "body": "{\"id\":1,\"method\":\"set_music\",\"params\":[0]}",
+      "description": "Leave music mode. Closing the connect-back socket does the same.",
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "set_music_on": {
+      "body": "{\"id\":1,\"method\":\"set_music\",\"params\":[1,\"{host}\",{port}]}",
+      "description": "Enter music mode. Open a TCP listener on the client first, then send its address and port; the light connects back, and commands sent over that connection are not rate-limited. No property changes are reported while it is active.\n",
+      "example_body": "{\"id\":1,\"method\":\"set_music\",\"params\":[1,\"192.168.1.50\",54321]}",
+      "parameters": {
+        "host": {
+          "description": "IP address of the client's TCP listener.",
+          "required": true,
+          "type": "string"
+        },
+        "port": {
+          "description": "TCP port of the client's listener.",
+          "max": 65535,
+          "min": 1,
+          "required": true,
+          "type": "integer"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "set_name": {
+      "body": "{\"id\":1,\"method\":\"set_name\",\"params\":[\"{name}\"]}",
+      "description": "Store a name on the light itself.",
+      "example_body": "{\"id\":1,\"method\":\"set_name\",\"params\":[\"my_bulb\"]}",
+      "notes": "Reported in discovery and by get_prop. The Yeelight app keeps its own name in the cloud, so the two can differ.",
+      "parameters": {
+        "name": {
+          "description": "At most 64 bytes; base64 is suggested for non-ASCII names.",
+          "max_length": 64,
+          "required": true,
+          "type": "string"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
     "set_rgb": {
       "body": "{\"id\":1,\"method\":\"set_rgb\",\"params\":[{rgb},\"smooth\",500]}",
       "description": "Set RGB colour (packed as R*65536 + G*256 + B).",
+      "notes": "Accepted only while the light is on.",
       "parameters": {
         "rgb": {
           "description": "Packed RGB integer R*65536+G*256+B.",
@@ -87,6 +359,79 @@
           "type": "integer"
         }
       },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "sleep_timer_cancel": {
+      "body": "{\"id\":1,\"method\":\"cron_del\",\"params\":[0]}",
+      "description": "Cancel the sleep timer.",
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "sleep_timer_get": {
+      "body": "{\"id\":1,\"method\":\"cron_get\",\"params\":[0]}",
+      "description": "Read the current sleep timer.",
+      "notes": "The result array holds one OBJECT, not strings: {\"id\":1,\"result\":[{\"type\":0,\"delay\":15,\"mix\":0}]}. `delay` is in minutes; the document does not explain `mix`.\n",
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "sleep_timer_set": {
+      "body": "{\"id\":1,\"method\":\"cron_add\",\"params\":[0,{minutes}]}",
+      "description": "Start a timer that turns the light off.",
+      "example_body": "{\"id\":1,\"method\":\"cron_add\",\"params\":[0,15]}",
+      "notes": "Accepted only while the light is on. The leading 0 is the timer type; 0 (power off) is the only one defined.",
+      "parameters": {
+        "minutes": {
+          "description": "Minutes until the light turns off. No maximum is stated here, but the delayoff property that reports the time left is documented as 1-60.",
+          "min": 1,
+          "required": true,
+          "type": "integer",
+          "unit": "min"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "start_color_flow": {
+      "body": "{\"id\":1,\"method\":\"start_cf\",\"params\":[{count},{action},\"{flow}\"]}",
+      "description": "Start a colour flow: a repeating series of colour, colour temperature and brightness changes.",
+      "example_body": "{\"id\":1,\"method\":\"start_cf\",\"params\":[4,2,\"1000,2,2700,100,500,1,255,10,500,2,5000,1\"]}",
+      "notes": "Accepted only while the light is on. The flow is ONE comma-joined string, not a JSON array.",
+      "parameters": {
+        "action": {
+          "description": "What happens when the flow stops: 0 = restore the earlier state, 1 = stay as it is, 2 = turn off.",
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "required": true,
+          "type": "integer"
+        },
+        "count": {
+          "description": "Number of state changes before the flow stops; 0 = endless.",
+          "min": 0,
+          "required": true,
+          "type": "integer"
+        },
+        "flow": {
+          "description": "Comma-joined groups of duration (ms), mode, value, brightness (1-100 %). Mode 1 = colour, value is packed RGB; mode 2 = colour temperature, value in K.",
+          "required": true,
+          "type": "string"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "stop_color_flow": {
+      "body": "{\"id\":1,\"method\":\"stop_cf\",\"params\":[]}",
+      "description": "Stop a running colour flow.",
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "toggle": {
+      "body": "{\"id\":1,\"method\":\"toggle\",\"params\":[]}",
+      "description": "Flip the power state.",
       "transport": "tcp-json",
       "verification": "reported"
     },
@@ -118,7 +463,7 @@
       },
       "methods": [
         {
-          "notes": "Yeelight's simplified SSDP runs on 239.255.255.250:1982 (not 1900). The response headers carry id (stable), model (mono/color/stripe/ ceiling/bslamp), fw_ver, the supported-method list and current state.\n",
+          "notes": "Yeelight's simplified SSDP runs on 239.255.255.250:1982 (not 1900). The response headers carry id (stable), model (mono/color/stripe/ ceiling/bslamp), fw_ver, the supported-method list and current state. `Cache-Control: max-age` is the re-advertise interval in seconds (3600 in the vendor's example). `name` is at most 64 bytes, and base64 is suggested for non-ASCII names. ct, rgb and hue/sat can all be present at once: color_mode says which one is valid.\n",
           "ssdp": {
             "match": {
               "description": "Yeelight uses port 1982, not the standard SSDP 1900; a reply carries Location: yeelight://<ip>:55443.",
@@ -199,16 +544,21 @@
     "manufacturer": "Qingdao Yeelink Information Technology (Xiaomi ecosystem)",
     "manufacturer_status": "active",
     "name": "Yeelight Wi-Fi Lights (bulbs, strips, ceiling, bedside)",
-    "notes": "Yeelight's Wi-Fi smart lights (bulbs, light strips, ceiling lights, bedside lamps) speak a vendor-documented local protocol on TCP port 55443: JSON messages terminated by CRLF, no authentication, up to 4 simultaneous TCP connections, quota ~60 commands/min per connection (144/min total). Local control is cloud-independent once enabled — but there is a one-time step: the \"LAN Control\" / developer-mode toggle must be switched on per device in the Yeelight app before port 55443 answers.\nDISCOVERY: a simplified SSDP on multicast 239.255.255.250 port 1982 (NOT 1900). Search with M-SEARCH, MAN \"ssdp:discover\", ST \"wifi_bulb\". The reply is HTTP/1.1 200 OK with Location: yeelight://<ip>:55443, an id, a model (mono/color/stripe/ceiling/bslamp), fw_ver, a space-separated `support` method list and current state. Devices also multicast NOTIFY ssdp:alive on join and periodically.\nCOMMAND: {\"id\":<int>,\"method\":<str>,\"params\":[...]}CRLF; the result echoes the id, e.g. {\"id\":1,\"result\":[\"ok\"]}. Methods include: get_prop, set_power (\"on\"/\"off\" + effect + mode), toggle, set_bright (1-100), set_ct_abx (1700-6500 K), set_rgb (RGB as one int R*65536+G*256+B), set_hsv (hue 0-359, sat 0-100), start_cf / stop_cf (colour flow), set_scene, set_default (persist across power cycles), set_name, set_music (a connect-back TCP that lifts the rate limits). Debuggable with plain `telnet <ip> 55443`.\n",
+    "notes": "Yeelight's Wi-Fi smart lights (bulbs, light strips, ceiling lights, bedside lamps) speak a vendor-documented local protocol on TCP port 55443: JSON messages terminated by CRLF, no authentication, up to 4 simultaneous TCP connections, quota ~60 commands/min per connection (144/min total). Local control is cloud-independent once enabled — but there is a one-time step: the \"LAN Control\" / developer-mode toggle must be switched on per device in the Yeelight app before port 55443 answers.\nDISCOVERY: a simplified SSDP on multicast 239.255.255.250 port 1982 (NOT 1900). Search with M-SEARCH, MAN \"ssdp:discover\", ST \"wifi_bulb\". The reply is HTTP/1.1 200 OK with Location: yeelight://<ip>:55443, an id, a model (mono/color/stripe/ceiling/bslamp), fw_ver, a space-separated `support` method list and current state. Devices also multicast NOTIFY ssdp:alive on join and periodically.\nCOMMAND: {\"id\":<int>,\"method\":<str>,\"params\":[...]}CRLF; the result echoes the id, e.g. {\"id\":1,\"result\":[\"ok\"]}. Methods include: get_prop, set_power (\"on\"/\"off\" + effect + mode), toggle, set_bright (1-100), set_ct_abx (1700-6500 K), set_rgb (RGB as one int R*65536+G*256+B), set_hsv (hue 0-359, sat 0-100), start_cf / stop_cf (colour flow), set_scene, set_default (persist across power cycles), set_name, set_music (a connect-back TCP that lifts the rate limits). Debuggable with plain `telnet <ip> 55443`.\nMODELS: vendor manuals describe these as Wi-Fi lights: YLDP01YL (white bulb), YLDP03YL (colour bulb, FCC ID 2ABEU-YLDP03YL), YLXD01YL (ceiling lamp), MJTD01YL (Mi LED desk lamp) and YLQPD-0011 (W4L colour bulb). The manuals do not say which of them offer LAN Control, so this is not a list of lights known to answer on port 55443.\n",
     "openness": {
       "notes": "Yeelight published this third-party specification; the facts here are paraphrased from it and from python-yeelight. The first-time Wi-Fi provisioning uses Xiaomi's closed SmartConfig and is deliberately not covered by the spec.\n",
       "reverse_engineered": false,
       "status": "documented_api",
       "upstream_docs": [
         {
-          "covers": "The port-55443 JSON protocol, SSDP on 239.255.255.250:1982, and the method set.",
+          "covers": "The port-55443 JSON protocol, SSDP on 239.255.255.250:1982, and the method set. This original link is recorded as offline; use the archived copy below.\n",
           "title": "Yeelight WiFi Light Inter-Operation Specification",
           "url": "https://www.yeelight.com/download/Yeelight_Inter-Operation_Spec.pdf"
+        },
+        {
+          "covers": "The same document, as archived in September 2016.",
+          "title": "Yeelight WiFi Light Inter-Operation Specification (archived copy, 2016)",
+          "url": "https://web.archive.org/web/20160909063912/http://www.yeelight.com/download/Yeelight_Inter-Operation_Spec.pdf"
         }
       ]
     },
@@ -235,8 +585,8 @@
         "required": true
       },
       "exclusivity": {
-        "notes": "Limits are from Yeelight's Inter-Operation Specification: four concurrent connections, about 60 commands per minute per connection and 144 per minute across all of them. What the light does with a fifth connection attempt is not stated there.\n",
-        "recovery": "The light takes up to four TCP connections on 55443 at once, so the Yeelight app, Home Assistant and a script can coexist — but beyond four, counting stale sockets left by a client that never closed them, a new client should expect to be refused. Close idle connections; power-cycling the light drops them all. A client that hits the ~60 commands/minute quota should move to music mode (set_music) rather than open more sockets.\n",
+        "notes": "Limits are from Yeelight's Inter-Operation Specification: four concurrent connections, about 60 commands per minute per connection and 144 per minute across all of them. The same document says any further connection attempt is rejected. That stale sockets count towards the four is this spec's inference, not the vendor's statement.\n",
+        "recovery": "The light takes up to four TCP connections on 55443 at once, so the Yeelight app, Home Assistant and a script can coexist — but beyond four, counting stale sockets left by a client that never closed them, a new client is refused. Close idle connections; power-cycling the light drops them all. A client that hits the ~60 commands/minute quota should move to music mode (set_music) rather than open more sockets.\n",
         "single_bond": false,
         "single_connection": false
       },
@@ -258,17 +608,25 @@
       },
       "factory_reset": {
         "applicable": true,
-        "confidence": "low",
-        "effect": "Clears Wi-Fi credentials and returns the light to onboarding. Done by a power-cycle sequence (typically toggle on/off ~5 times); the exact count is model-specific and not transcribed here.\n",
+        "confidence": "medium",
+        "description": "Five on/off cycles at the wall switch, not in the app. The colour bulb (YLDP03YL) runs through colours, resets itself and comes back white after about five seconds. The white bulb (YLDP01YL) and ceiling lamp (YLXD01YL) breathe, then reset after about five seconds. Other models can differ: the Mi LED desk lamp (MJTD01YL) has a pinhole button under the base, held for 5 seconds with the lamp powered until it breathes; the reset is done when the breathing stops.\n",
+        "effect": "Clears Wi-Fi credentials and returns the light to onboarding.",
         "procedures": [
           {
-            "basis": "Yeelight documents a repeated on/off power-cycle to reset; not replayed here.",
+            "basis": "Yeelight's user manuals for the YLDP01YL, YLDP03YL and YLXD01YL; not replayed here. The YLDP01YL manual gives the five cycles but not the two-second timing.\n",
+            "indicator": "Colour bulb cycles colours; white bulb and ceiling lamp breathe.",
             "name": "Power-cycle reset",
+            "press_count": 5,
             "steps": [
               {
-                "action": "Toggle the light on/off the documented number of times until it flashes to confirm reset.",
+                "action": "At the wall switch, turn the light on for about two seconds, then off for about two seconds. Do this five times.",
                 "actor": "user",
-                "expect": "The light re-enters Wi-Fi onboarding."
+                "expect": "The light cycles through colours (colour bulb) or breathes (white bulb, ceiling lamp)."
+              },
+              {
+                "action": "Wait about five seconds for the light to reset itself.",
+                "actor": "device",
+                "expect": "The light re-enters Wi-Fi onboarding; the colour bulb shows white."
               }
             ],
             "verified": false
@@ -293,7 +651,7 @@
           "verified": false
         }
       ],
-      "notes": "First-time Wi-Fi onboarding uses Xiaomi's closed SmartConfig via the Yeelight app (deliberately not in the vendor spec). Crucially, the \"LAN Control\" developer toggle must be enabled per device in the app before port 55443 answers — a one-time, cloud-adjacent step, after which control is fully local.\n",
+      "notes": "First-time Wi-Fi onboarding uses Xiaomi's closed SmartConfig via the Yeelight app (deliberately not in the vendor spec). Crucially, the \"LAN Control\" developer toggle must be enabled per device in the app before port 55443 answers — a one-time, cloud-adjacent step, after which control is fully local.\nThe W4L bulb's manual (YLQPD-0011) instead onboards with the Mi Home / Xiaomi Home app, and also documents adding it to Apple Home with the 8-digit HomeKit setup code printed on the lamp and in the manual. Keep that code: it is needed again after a factory reset. The manual does not mention LAN Control. None of this is claimed for other models.\n",
       "rejoin": {
         "in_place_supported": false,
         "notes": "No documented in-place Wi-Fi rewrite over the LAN protocol; a network change is a reprovision through the app (and re-enabling LAN Control).\n",
@@ -335,7 +693,7 @@
   ],
   "helpful_urls": [
     {
-      "description": "The vendor-published local protocol: port 55443 JSON, SSDP on 1982, method set.",
+      "description": "The vendor-published local protocol: port 55443 JSON, SSDP on 1982, method set. This original link is recorded as offline; the archived copy is under openness.upstream_docs.\n",
       "title": "Yeelight WiFi Light Inter-Operation Specification (vendor PDF)",
       "url": "https://www.yeelight.com/download/Yeelight_Inter-Operation_Spec.pdf"
     },
@@ -374,8 +732,12 @@
   "protocol_details": {
     "yeelight_lan_protocol": {
       "authentication": "none (LAN Control toggle must be enabled in the app)",
+      "errors": "A failed command answers with `error` in place of `result`, e.g. {\"id\":2,\"error\":{\"code\":-1,\"message\":\"unsupported method\"}}. A method missing from the `support` list in the discovery reply is rejected.\n",
       "limits": "up to 4 concurrent connections; ~60 commands/min per connection, 144/min total (music mode lifts this)",
       "message": "{\"id\":<int>,\"method\":<str>,\"params\":[...]}CRLF ; result echoes the id",
+      "notifications": "On any state change the light pushes {\"method\":\"props\",\"params\":{\"power\":\"on\",\"bright\":\"10\"}} + CRLF to every connected client. There is no `id`, `params` is an object, and every value is a string. \"props\" is the only defined method; treat any other as invalid. A client must accept these between command results. None are sent in music mode.\n",
+      "parameter_rules": "`effect` is \"sudden\" or \"smooth\". `duration` is the length of the change in milliseconds, minimum 30, and is ignored for \"sudden\"; the commands here fix them at \"smooth\", 500. set_ct_abx, set_rgb, set_hsv, set_bright, set_default, start_cf and cron_add are accepted only while the light is on. set_scene also works from off, and turns the light on first.\n",
+      "property_validity": "get_prop answers \"\" for a property name the light does not recognise. An inactive colour value is not necessarily empty, so check color_mode: rgb is valid only when it is 1, ct only when 2, hue and sat only when 3.\n",
       "transport": "TCP, port 55443, JSON messages terminated by CRLF"
     }
   },

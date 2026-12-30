@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -6390,6 +6390,15 @@
   <a href="#full-17-byte-status" class="md-nav__link">
     <span class="md-ellipsis">
       Full 17-byte status
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#non-status-frames" class="md-nav__link">
+    <span class="md-ellipsis">
+      Non-status frames
     </span>
   </a>
   
@@ -11997,6 +12006,15 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#non-status-frames" class="md-nav__link">
+    <span class="md-ellipsis">
+      Non-status frames
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -12086,12 +12104,17 @@ are excluded: their characteristics and payloads can differ materially.</p>
 <p>Select the treadmill manually; no automatic identity matcher is asserted.
 Connect, verify the endpoints and subscribe to FFF1. FFF0 is widely reused and
 is not an identification signal, so a selected candidate must also produce the
-documented delimited/checksummed frames. If a poll is needed, send only
-<code>02 51 51 03</code> on FFF2; do not send any initialization, authorization or belt
-command.</p>
-<p><strong>Factory reset</strong>: unknown. Removing the safety key is not a factory reset. No
-genuine F15/F31 manual was acquired, so no generic Sportstech procedure is
-substituted.</p>
+documented delimited/checksummed frames. Send <code>02 51 51 03</code> on FFF2 periodically:
+in the public F15 capture each poll gets exactly one status frame and nothing
+arrives unprompted. The vendor app polls about twice a second. Do not send any
+initialization, authorization or belt command.</p>
+<p>The captured F15 is named <code>FS-XXXXXX</code> (last three address bytes) and reports
+<code>FitSHOW</code> / <code>FS-BT-DUAL</code> in its Device Information Service. Both identify the
+FitShow Bluetooth module, not the treadmill model, and the name is not proven to
+be the advertised one, so they are hints for the owner only.</p>
+<p><strong>Factory reset</strong>: unknown. Removing the safety key is not a factory reset. The
+F15 owner manual documents no factory reset and no F31 manual was acquired, so no
+generic Sportstech procedure is substituted.</p>
 <p><strong>Rebinding</strong>: disconnect the previous central and revalidate the frame dialect.
 There is no treadmill Wi-Fi membership, client credential or vendor
 authorization exchange in this read-only path.</p>
@@ -12113,7 +12136,7 @@ authorization exchange in this read-only path.</p>
 <td><code>0000fff1-0000-1000-8000-00805f9b34fb</code></td>
 </tr>
 <tr>
-<td>Status-poll write</td>
+<td>Status-poll write (without response)</td>
 <td><code>0000fff2-0000-1000-8000-00805f9b34fb</code></td>
 </tr>
 </tbody>
@@ -12156,7 +12179,7 @@ terminator before expected length and checksum checks pass.</p>
 <tr>
 <td>4</td>
 <td>raw byte</td>
-<td>Incline unresolved; no unit/entity published</td>
+<td>Incline unresolved; no unit/entity published. 0 in every public F15 frame; its incline is a manual pin</td>
 </tr>
 <tr>
 <td>5–6</td>
@@ -12198,8 +12221,10 @@ terminator before expected length and checksum checks pass.</p>
 <p>Accept only the exact pairs <code>(stopped, 5)</code>, <code>(starting, 6)</code>, <code>(running, 17)</code> and
 <code>(stopping, 17)</code>; reject cross-combinations and truncation even with valid XOR.
 The five-byte stopped frame carries delimiter, marker, mode, XOR and end only.
-The six-byte starting frame additionally has unresolved raw byte <code>0x05</code> at
-offset 3; return it as <code>offset_3_raw</code> rather than decoding it as speed. Publish mode and the
+The six-byte starting frame additionally has the start countdown, in seconds
+remaining, at offset 3; return it as <code>countdown_s</code> rather than decoding it as
+speed. The capture counts 5 down to 1 after an app start, while the F15 manual
+describes 3-2-1 for a console start. Publish mode and the
 public decoder's compatibility zeroes for speed/heart rate on valid short
 frames; leave full-frame-only elapsed/distance unavailable and never read beyond
 the payload.</p>
@@ -12207,10 +12232,39 @@ the payload.</p>
 <code>02 51 03 0d 00 20 00 09 00 03 00 00 00 53 00 26 03</code>
 decodes to running, 1.3 km/h, 32 seconds, 0.009 km and 83 bpm. The stopping
 vector checks 1.0 km/h, 33 seconds and 84 bpm.</p>
+<h3 id="non-status-frames">Non-status frames<a class="headerlink" href="#non-status-frames" title="Permanent link">&para;</a></h3>
+<p>Two other markers use the same framing. They answer other writes, so a client
+that only polls status need not expect them, but must not decode them as status.</p>
+<table>
+<thead>
+<tr>
+<th>Marker</th>
+<th>Example</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x50</code>, sub-code 2</td>
+<td><code>02 50 02 78 08 00 22 03</code></td>
+<td>Speed range: maximum 12.0, minimum 0.8 km/h (bytes 3 and 4 × 0.1)</td>
+</tr>
+<tr>
+<td><code>0x50</code>, sub-code 3</td>
+<td><code>02 50 03 53 03</code></td>
+<td>No motorised incline</td>
+</tr>
+<tr>
+<td><code>0x53</code></td>
+<td><code>02 53 01 05 57 03</code></td>
+<td>Acknowledgement of a control write; ignore</td>
+</tr>
+</tbody>
+</table>
 <h2 id="validation-and-omissions">Validation and omissions<a class="headerlink" href="#validation-and-omissions" title="Permanent link">&para;</a></h2>
 <p><code>tests/test_sportstech_f15_f31_spec.py</code> checks all four public fixtures,
-short stopped/starting frames, fragmentation/coalescing, bad delimiters,
-unknown types, bad XOR and truncated fields. The only command encoding is the
+the start countdown, short stopped/starting frames, non-status frames,
+fragmentation/coalescing, bad delimiters, unknown types, bad XOR and truncated fields. The only command encoding is the
 inert status poll; nothing starts, stops or changes a belt.</p>
 <p>Incline and energy units are deliberately omitted pending console-labelled
 evidence. F31 capture, additional frame lengths, factory reset, authorization,

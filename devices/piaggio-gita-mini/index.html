@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12181,6 +12181,11 @@ is not evidence of such a command and is deliberately not offered as one.</p>
 manual, packet capture or distinct protocol profile was found. Pro is a reported variant
 of this BLE family, not a separately verified product. Model 2 is gitamini. Unknown model
 IDs need a new profile rather than the app's original-gita fallback.</p>
+<p><strong>Other models:</strong> the app drives gitaplus (model 4) and the licensed Minis (model 11,
+G1T4-M1N1 and Grogu) through the same service, framing and commands, so both are listed
+as reported variants. The app hides the smarts control on gitaplus. The original gita
+(model 1) uses the older OTA V1 and needs its own profile. Model 5 is only a name, <code>tag</code>,
+in the app.</p>
 <h2 id="safety">Safety<a class="headerlink" href="#safety" title="Permanent link">&para;</a></h2>
 <div class="admonition danger">
 <p class="admonition-title">Self-propelled robot</p>
@@ -12194,9 +12199,9 @@ motor behavior with an unregistered write.</p>
 manufacturer company <code>0x083B</code> (wire bytes <code>3b 08</code>). There is no useful name prefix.</p>
 <p>The manufacturer payload contains TLV records: serial, cloud object ID, color, three
 status bytes, battery, model, message code, connected user, checksum and odometry.
-Minimum length is 25 bytes. Model 2 is Mini; model 3 is the reported Pro. Battery is a
-percentage, with 255 meaning unknown. Primary states include ready, following, parked,
-charging and OTA states; secondary state reports latch; flags report mute, stealth,
+Minimum length is 25 bytes. Model 2 is Mini, 3 the reported Pro, 4 gitaplus
+and 11 a licensed Mini. Battery is a percentage, with 255 meaning unknown. Primary states include ready, following, parked,
+charging, unbox, inactive, error and OTA states (all listed in the YAML); secondary state reports latch; flags report mute, stealth,
 open access and smarts.</p>
 <p>The checksum selector and negative byte-sum rule are recovered, but the exact suffix
 layout still needs a valid capture before generating or validating advertisements.
@@ -12245,12 +12250,19 @@ redacted from research captures.</p>
 <li>Request verification of the stored session credential with command 63 on <code>...defb</code>;
    decrypt its type-109 response to recover <code>n2</code> as detailed below.</li>
 <li>Authenticate with command 9 on <code>...def1</code> using <code>n2</code>, encrypted with the stored
-   credential. The app selects existing-key verification when offline or within seven
-   days; with connectivity and an older key it requests a fresh one. Start with read-only
-   version, IP or OTA-status requests.</li>
+   credential. The app requests a fresh key only when the saved one is over seven days
+   old, the phone is online and the account session is valid; otherwise it verifies the
+   saved key and the robot decides. Start with read-only version, IP or OTA-status
+   requests.</li>
 </ol>
-<p>This path does not prove unlimited offline use. Revocation, reset, logout/reinstall and
-long-term policy need hardware tests.</p>
+<p>This path does not prove unlimited offline use. Seven days is a refresh threshold, not an
+expiry, and no fixed offline lifetime is known. Revocation, reset, logout/reinstall and
+long-term policy need hardware tests. A replacement service that issues credentials is
+not established, because the robot's rule for validating a new one is unknown.</p>
+<p>While relying on a saved credential, do not reset, unregister or re-register the robot,
+clear the app's data, reinstall it or switch phones. This is a precaution: the effects are
+unmeasured. The Android app discards the saved credential if the inner value of the
+robot's type-109 reply fails to decrypt.</p>
 <h3 id="first-enrollment-cloud-required">First enrollment (cloud required)<a class="headerlink" href="#first-enrollment-cloud-required" title="Permanent link">&para;</a></h3>
 <ol>
 <li>Create or sign in to a mygita account and scan the 10-character Code 128 serial and
@@ -12288,7 +12300,7 @@ exists.</p>
 </tr>
 <tr>
 <td><code>...def3</code></td>
-<td>Plaintext Wi-Fi notifications</td>
+<td>Plaintext access-point list and saved-profile notifications</td>
 </tr>
 <tr>
 <td><code>...def4</code></td>
@@ -12304,7 +12316,7 @@ exists.</p>
 </tr>
 <tr>
 <td><code>...def7</code></td>
-<td>General plaintext notifications</td>
+<td>General plaintext notifications, including IP and Wi-Fi connection state</td>
 </tr>
 <tr>
 <td><code>...def8</code></td>
@@ -12352,10 +12364,12 @@ including both public keys and the resulting AES key/IV.</p>
 <p>No-data plaintext is ten bytes: <code>[opcode][0x7f][00 × 8]</code>. Data-bearing plaintext is
 <code>[opcode][0x7f][data…]</code>. Encrypt the whole buffer with AES-128-CBC/PKCS#7 and send raw
 ciphertext, not Base64 text. Split ciphertext into 181-byte pieces and append <code>0</code> for
-more chunks or <code>1</code> for the final chunk.</p>
+more chunks or <code>1</code> for the final chunk. The Android app pauses 256 ms after each piece of
+a write that needs several.</p>
 <h2 id="saved-session-authentication">Saved-session authentication<a class="headerlink" href="#saved-session-authentication" title="Permanent link">&para;</a></h2>
 <p>Each nonce is 16 random bytes rendered as <strong>32 lowercase hexadecimal ASCII
-characters</strong>. <code>n1</code> is generated by the phone; <code>n2</code> comes from the robot/cloud.
+characters</strong>. <code>n1</code> is generated by the phone; <code>n2</code> always comes
+from the robot; the cloud never supplies it.
 The account <code>user_id</code> is not the robot UUID.</p>
 <ol>
 <li>With <code>...def9</code> already subscribed, write command 63 to <code>...defb</code> with plaintext
@@ -12366,7 +12380,9 @@ The account <code>user_id</code> is not the robot UUID.</p>
    command using ECDH. The first plaintext byte is <code>0x6d</code> (109). Decode the inner
    Base64 ciphertext and decrypt it using the <strong>saved session credential</strong>. Its
    plaintext is <code>n1_ascii.n2_ascii</code>; require <code>n1</code> to match exactly. Type 110 means
-   expired and type 111 means invalid; stop on either or on timeout.</li>
+   expired: its text already has the three-part form of a type-62 reply, so when online go
+   straight to the <code>/session-keys</code> exchange below. Type 111 means invalid; stop on it or
+   on timeout.</li>
 <li>Write command 9 to <code>...def1</code> with plaintext <code>[0x09][0x7f][n2_ascii]</code>, encrypted
    using the <strong>saved session credential</strong>. Send only <code>n2</code>, not the credential or
    <code>n1</code>. A newly issued credential uses command 8 with the same layout.</li>
@@ -12378,11 +12394,39 @@ The account <code>user_id</code> is not the robot UUID.</p>
 <p>For fresh issuance, command 62 uses the same outer request as 63 with opcode
 <code>0x3e</code>. Its successful type-62 payload is <code>key_part.n2_ascii.payload</code>; post
 <code>key_part</code>, <code>payload</code> and <code>n1</code> to authenticated <code>/session-keys</code>, then use the
-returned credential and <code>n2</code> with command 8. No authenticated request was made
+returned credential and the robot's <code>n2</code> with command 8. The cloud returns only the
+credential. No authenticated request was made
 during research.</p>
-<p>Normal notifications are a type byte followed by UTF-8/ASCII with trailing newlines
-trimmed. The separate notification fragment markers 251–255 must not be merged with the
-operational 0/1 continuation convention without a capture.</p>
+<p>Notifications on <code>...def7</code> are a type byte followed by UTF-8/ASCII with trailing newlines
+trimmed. On <code>...def3</code>, firmware 1.2.0 and later (and every licensed Mini) sends a type
+byte, a fragment flag, then text from byte 2. The app parses only type 116 (saved
+profiles) and 117 (access points) there:</p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>251</td>
+<td>End of the access-point list</td>
+</tr>
+<tr>
+<td>252</td>
+<td>Complete message</td>
+</tr>
+<tr>
+<td>253 / 254 / 255</td>
+<td>First / middle / last piece</td>
+</tr>
+</tbody>
+</table>
+<p>These flags are separate from the operational 0/1 continuation marker. No capture
+confirms them.</p>
+<p>Notification 112 is a decimal-text bitmask of reasons following is disabled: 1 locked,
+2 unauthenticated, 4 plugged in, 8 following, 16 fault, 32 battery, 64 motion.</p>
 <p>The reviewed Android package requests one native AES module name and registers another.
 This may be a compatibility defect or an unresolved bridge detail. The algorithm is
 recovered, but a normal app connection must confirm it before a third-party client is
@@ -12404,12 +12448,24 @@ bytes.</p>
 <td>50</td>
 </tr>
 <tr>
-<td>Join Wi-Fi</td>
-<td>51 + ASCII <code>&lt;SSID&gt; password &lt;password&gt;</code></td>
+<td>Join Wi-Fi, firmware 1.2.0 and later</td>
+<td>59 + <code>&lt;SSID&gt; password &lt;password&gt;</code>, unescaped</td>
 </tr>
 <tr>
-<td>Disconnect / forget Wi-Fi</td>
-<td>52 / 54</td>
+<td>Join hidden Wi-Fi</td>
+<td>58 + the same text</td>
+</tr>
+<tr>
+<td>Join Wi-Fi, older firmware</td>
+<td>51 + the same text, with a backslash before each backtick, <code>$</code>, <code>"</code> and <code>\</code></td>
+</tr>
+<tr>
+<td>Disconnect Wi-Fi</td>
+<td>52</td>
+</tr>
+<tr>
+<td>Forget saved network</td>
+<td>54 + SSID</td>
 </tr>
 <tr>
 <td>Get IP / current connection / profiles</td>
@@ -12417,7 +12473,11 @@ bytes.</p>
 </tr>
 <tr>
 <td>Connect remembered network</td>
-<td>57</td>
+<td>57 + SSID</td>
+</tr>
+<tr>
+<td>Set robot name</td>
+<td>75 + name</td>
 </tr>
 <tr>
 <td>Mute / stealth / open access</td>
@@ -12434,6 +12494,14 @@ bytes.</p>
 <tr>
 <td>Get version / uptime</td>
 <td>81 / 86</td>
+</tr>
+<tr>
+<td>Set volume</td>
+<td>83 + integer and <code>%</code>, e.g. <code>50%</code>; 0–100 with the new-volume flag, otherwise 60–90</td>
+</tr>
+<tr>
+<td>Get volume / push logs</td>
+<td>84 / 87</td>
 </tr>
 <tr>
 <td>Toggle Wi-Fi / remove device</td>
@@ -12461,7 +12529,7 @@ bytes.</p>
 SSH and update commands are advanced operations, not scan probes. No motor-control
 entity is declared.</p>
 <h2 id="ota-v2">OTA V2<a class="headerlink" href="#ota-v2" title="Permanent link">&para;</a></h2>
-<p>Mini, reported Pro and every other non-original model select OTA V2:</p>
+<p>Mini, reported Pro, gitaplus, the licensed Minis and every other non-original model select OTA V2:</p>
 <ol>
 <li>Read version/build capabilities on <code>...def8</code>.</li>
 <li>With the owner's bearer token, request <code>/ota-v2-check?gitaId=&lt;id&gt;&amp;buildId=&lt;build&gt;</code>.</li>

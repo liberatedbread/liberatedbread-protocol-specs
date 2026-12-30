@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12351,16 +12351,20 @@ page still works with the servers gone.</p>
 <p>The machine-readable spec is
 <a href="https://github.com/liberatedbread/liberatedbread-protocol-specs/blob/main/device-specs/devices/boosted-boards.yaml"><code>device-specs/devices/boosted-boards.yaml</code></a>.
 Every fact in it is <code>verification: reported</code>. The characteristics, value
-layouts and writes come from static analysis of the final Android release
-of the vendor app (1.4.5, December 2019). Two placements are backed by
-owners reading real hardware with a generic BLE explorer, as reported in the
+layouts (except the power characteristic's) and writes come from static
+analysis of the final Android release of the vendor app (1.4.5, December
+2019). Two placements are backed by owners reading real hardware with a
+generic BLE explorer, as reported in the
 <a href="https://foreverboosted.co/faq">Forever Boosted FAQ</a>: the Device Information
-service and the battery service UUID. Nobody on this project has connected
-to a board.</p>
+service and the battery service UUID. The community project
+<code>d0nt-car3/boosted-rev-ble</code> adds live findings from one Rev on firmware
+3.1.3. Nobody on this project has connected to a board.</p>
 <div class="admonition danger">
 <p class="admonition-title">A ride-mode write changes a moving vehicle</p>
 <p>These boards reach about 38 km/h. A ride-mode write changes acceleration
-and top speed the moment it lands. The spec documents only what the
+and top speed, so treat it as immediate. One community project reports
+that its Rev held the change until the motor had fully stopped. How
+the boards behave is not recorded. The spec documents only what the
 vendor app did, which is picking one of the firmware's own modes. Send it only with the board stopped and nobody on it.
 Speed-cap changes, battery limits and the firmware-flashing protocol are
 deliberately left out.</p>
@@ -12567,17 +12571,17 @@ a generic module service that unrelated products also carry.</p>
 <tr>
 <td><code>7dc55a86-c61f-11e5-9912-ba0be0483c18</code></td>
 <td>Vehicle service</td>
-<td>Advertised. The <code>7dc5…</code> characteristics share its base, so placement is probable</td>
+<td>Advertised. Speed, odometer, power, mode and units are reported here on a Rev. The rest, and all of them on boards, are assumed from the shared base</td>
 </tr>
 <tr>
 <td><code>65a8eaa8-c61f-11e5-9912-ba0be0483c18</code></td>
 <td>Battery service</td>
-<td>Owners' own reads with a BLE explorer (community FAQ)</td>
+<td>Owners' own reads with a BLE explorer (community FAQ). Battery percent and charging are also reported here on a Rev</td>
 </tr>
 <tr>
 <td><code>ea32b817-d410-42e2-848a-1218201468fc</code></td>
 <td>Lights service</td>
-<td>Inferred from the shared base</td>
+<td>Lights status is reported here on a Rev. The rest is inferred from the shared base</td>
 </tr>
 <tr>
 <td><code>0000180a-0000-1000-8000-00805f9b34fb</code></td>
@@ -12643,9 +12647,9 @@ across the whole table, so a client should do the same.</p>
 </tr>
 <tr>
 <td><code>7dc56bfc-…</code> vehicle_power</td>
-<td>unknown</td>
-<td>unknown</td>
-<td>Known to the app, never read</td>
+<td>read, notify (Rev)</td>
+<td>16-bit LE, signedness unresolved (Rev)</td>
+<td>Raw motor effort with no known unit, not watts or percent. Reported on a Rev by a community project. The app never reads it, and boards are unknown</td>
 </tr>
 <tr>
 <td><code>7dc5c19d-…</code> vehicle_units</td>
@@ -12709,6 +12713,11 @@ across the whole table, so a client should do the same.</p>
 <p>The Plus/Stealth odometer factor is 1.0625 times the others, the ratio of
 85 mm to 80 mm wheels. That points to a wheel-rotation count, but it is an
 inference.</p>
+<p>The community Rev project decodes the Rev odometer with 3.6128e-5 mi per
+count, 17.2 times smaller than the app's Rev factor. In the app that number
+is the board factor, and the project reports checking only that the count
+goes up. The spec keeps the app's Rev factor. Neither has been checked
+against a known distance.</p>
 <p>Worked examples, which the spec carries as test vectors:</p>
 <table>
 <thead>
@@ -12872,13 +12881,13 @@ no checksum.</p>
 <td><code>set_ride_mode</code></td>
 <td><code>7dc55f22-…</code></td>
 <td><code>[mode]</code>, 0–4</td>
-<td>Only indices below <code>modes_count</code>, only while stationary. Read first to be able to undo</td>
+<td>Only indices below <code>modes_count</code>, only while stationary. Read first to be able to undo. The Rev has three modes (0–2). On one Rev the change is reported to wait until the motor stops and to survive power cycles</td>
 </tr>
 <tr>
 <td><code>set_units</code></td>
 <td><code>7dc5c19d-…</code></td>
 <td><code>[0]</code> US / <code>[1]</code> metric</td>
-<td></td>
+<td>Reported to switch a Rev's display live</td>
 </tr>
 <tr>
 <td><code>rename_vehicle</code></td>
@@ -12999,7 +13008,10 @@ of text ending in CR, and replies arrive as notifications ending in CRLF.
 One of them is a version query, <code>ALLFW</code>. From ESC firmware v1.5.0 the app
 frames its writes. From v1.6.0 it must first read a challenge from
 <code>58856524-0065-11e6-8d22-5e5517507c66</code>, send it with the board ID to
-Boosted's servers, and write the answer back. Those servers are gone. The
+Boosted's servers, and write the answer back. Those servers are gone. On a
+Rev the challenge is reported as 16 random bytes that change on every read.
+The locked channel accepts writes but never replies. Mode, telemetry and
+lights do not need it. The
 framing and the bootloader frames are <strong>deliberately not documented</strong> here.
 A half-flashed ESC is a board nobody can ride.</p>
 <h3 id="1st-gen-boards-brsp">1st-gen boards (BRSP)<a class="headerlink" href="#1st-gen-boards-brsp" title="Permanent link">&para;</a></h3>
@@ -13052,17 +13064,20 @@ cycled with three presses of the remote's button.</p>
 </table>
 <h2 id="remaining-unknowns">Remaining unknowns<a class="headerlink" href="#remaining-unknowns" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Nothing has been checked on hardware. That includes the generation
-  mapping, the Rev's advertised services (the app's scan filters imply it
-  advertises <code>7dc55a86</code> too) and the parent services of the vehicle, lights
-  and serial characteristics.</li>
+<li>This project has checked nothing on hardware. Still open are the
+  generation mapping, the Rev's advertised services (the app's scan filters
+  imply it advertises <code>7dc55a86</code> too), the parent services of the vehicle
+  and lights characteristics on boards (and of those not yet placed on a
+  Rev), and the serial pair's service.</li>
+<li>The Rev's odometer scale, which has not been checked against a known
+  distance.</li>
 <li>The pairing association model, whether the board enforces the bond, how
   many bonds it keeps, and how long the pairing window lasts.</li>
 <li>The unit of the capacity count, the lengths of the serial and pack ID
   values, the maximum board-name length, and whether a rename changes the
   advertised name.</li>
-<li>The layout of <code>7dc56bfc</code> (power), whether boards expose <code>7dc5c19d</code>
-  (units), and which boards expose the lights characteristics.</li>
+<li>The signedness and unit of <code>7dc56bfc</code> (power), whether boards expose it
+  or <code>7dc5c19d</code> (units), and which boards expose the lights characteristics.</li>
 <li>The 1st-gen BRSP payload, the serial-pipe framing and the bootloader
   protocol are unmapped, the last two on purpose.</li>
 </ul>
@@ -13100,6 +13115,8 @@ cycled with three presses of the remote's button.</p>
 <ul>
 <li>Initial spec: static analysis of the vendor app, archived vendor support
   pages and the owner community's FAQ. No hardware was used.</li>
+<li>Rev findings: the <code>d0nt-car3/boosted-rev-ble</code> community project (one Rev,
+  firmware 3.1.3).</li>
 </ul>
 
 

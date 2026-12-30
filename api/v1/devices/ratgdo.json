@@ -147,7 +147,7 @@
       "mdns_service_type": "_esphomelib._tcp.local.",
       "mdns_txt_match": [
         {
-          "description": "ESPHome publishes the firmware's `esphome: project: name:` as the project_name TXT record. Every published ratgdo board config sets it to `ratgdo.<board>` — v25iboard_secplus2, v32board_secplus2, v2board_esp8266_d1_mini_lite — so the prefix matches the family and nothing else on the platform.\n",
+          "description": "ESPHome publishes the firmware's `esphome: project: name:` as the project_name TXT record. Every published ratgdo board config sets it to `ratgdo.<board>` — v25iboard_secplus2, v32board_secplus2, v2board_esp8266_d1_mini_lite, v25board_esp32_secplusv1, v32disco_drycontact, v32board_enc — so the prefix matches the family and nothing else on the platform. The rest of the value says which entities the build has; see BOARD FAMILIES in device.notes.\n",
           "key": "project_name",
           "match": "prefix",
           "value": "ratgdo."
@@ -158,7 +158,7 @@
     "manufacturer": "ratgdo (open hardware) / Konnected (blaQ)",
     "manufacturer_status": "active",
     "name": "ratgdo Garage-Door Controller (ESPHome)",
-    "notes": "ratgdo is a small ESP board wired to a Chamberlain/LiftMaster opener's wall-control terminals; it speaks the opener's Security+ 1.0/2.0 wire protocol (see chamberlain-garage-opener-secplus.yaml for that side) and exposes local, cloud-free control on the home network. This spec targets the mainstream ESPHome ratgdo firmware.\nNOT EVERY ESPHome NODE IS A ratgdo. ratgdo is one product built on ESPHome, and _esphomelib._tcp is the service type of the PLATFORM: a bedroom temperature sensor, a bluetooth proxy and a garage-door controller all publish it. Identify a ratgdo by the `project_name` TXT record, which the board configs set to `ratgdo.<board>` (observed values `ratgdo.v25iboard_secplus2`, `ratgdo.v32board_secplus2`, `ratgdo.v2board_esp8266_d1_mini_lite`) — hence the `ratgdo.` prefix matcher in `identification.mdns_txt_match`. An ESPHome node that does NOT match it is esphome-device.yaml's, and rendering it as a garage door is the exact failure that matcher exists to prevent. Konnected's blaQ is ratgdo-compatible hardware: flashed with mainstream ratgdo firmware it matches like any other board, but Konnected's own build sets its own project_name, which has not been observed here — so this matcher does not claim it, and a blaQ on stock firmware falls to the generic ESPHome spec until somebody dumps its TXT records.\nTwo interchangeable local transports, both no-cloud, no-broker: 1. WEB SERVER (HTTP :80) — enabled by default in ratgdo's config. A plain\n   REST API plus a Server-Sent-Events state stream, ideal for a phone app:\n     POST /cover/Door/open | /close | /stop | /toggle\n     POST /cover/Door/set?position=<0.0..1.0>  (Security+ 2.0 only)\n     GET  /cover/Door                          -> JSON state\n     POST /light/Light/turn_on | /turn_off | /toggle\n     POST /lock/Lock%20remotes/lock | /unlock\n     GET  /binary_sensor/{Obstruction,Motion,Motor,Button}\n     POST /button/Restart/press\n     GET  /events  (text/event-stream) -> \"state\" events with the same\n          per-entity JSON, the push channel for door/obstruction/motion.\n   JSON state shape per entity, e.g.\n     {\"id\":\"cover/Door\",\"state\":\"OPEN\",\"current_operation\":\"IDLE\",\"position\":1.0}\n     {\"id\":\"binary_sensor/Obstruction\",\"value\":true,\"state\":\"ON\"}\n   Default has NO auth; if the user adds web_server auth (basic/digest) the\n   app must send it. web_server \"version\" affects only the built-in UI, not\n   these endpoints.\n2. NATIVE API (TCP :6053, protobuf) — always present, what Home Assistant\n   uses. Length-delimited protobuf: Hello -> Connect -> ListEntities (match\n   the entity to its numeric key) -> SubscribeStates; commands reference the\n   entity key. Framing byte 0x00 = plaintext, 0x01 = Noise-encrypted\n   (Noise_NNpsk0_25519_ChaChaPoly_SHA256 with the 32-byte base64 PSK from\n   `api: encryption: key:`). Efficient and streaming, but heavier to\n   implement than the REST/SSE path; prefer the web server for a first cut.\n   The legacy `api: password:` was removed in ESPHome 2026.1.0 (deprecated\n   since 2022), so a current build is plaintext or Noise, never password.\n\nADDRESSING — WHICH NAME GOES IN THE URL. ESPHome changed this, and a client that hardcodes one form breaks on half the fleet:\n  * ESPHome <= 2025.12: the URL segment is the entity's slugified\n    object_id, and the JSON `id` field is `<domain>-<object_id>`\n    (`/cover/door`, `{\"id\":\"cover-door\"}`).\n  * ESPHome 2026.1.0 through 2026.6: URLs match the entity NAME first and\n    fall back to object_id with a deprecation warning — both forms work.\n    2026.1.3+ also publishes the new-form identifier in a `name_id` field\n    alongside the legacy `id`.\n  * ESPHome >= 2026.7: the object_id fallback is gone from URL matching.\n    URLs are the entity NAME, percent-encoded (`/cover/Door`,\n    `/lock/Lock%20remotes/lock`).\n  * ESPHome >= 2026.8: the JSON identifier catches up — `id` itself carries\n    `<domain>/<name>` and `name_id` is no longer sent. Note this is a\n    SECOND, later boundary: on 2026.7 the URL is already name-only while\n    `id` is still the legacy `<domain>-<object_id>`, so a client that\n    derives the URL from `id` breaks on exactly that release.\nThe `path` of every command below is the NAME form, which is what current ratgdo firmware needs (its base config requires ESPHome >= 2026.4), and each carries the legacy object_id form as `path_fallback` so a board that predates the change stays drivable from this file: send `path`, and on a 404 send `path_fallback`. Entities carry the same pair as `state_topic` / `state_topic_fallback`. A client that would rather not probe reads the identifier out of /events instead: an `id` containing `/` is the new form, anything else is the legacy one. Either way, a wrong form is a 404 and never a silent no-op — which is what makes the fallback safe, and why it must be gated on the 404 rather than on a timeout.\nENTITY NAMES (object_id in brackets, for the legacy form): cover `Door` [door] (JSON `state` is OPEN or CLOSED only — travel shows up in `current_operation` as OPENING/CLOSING/IDLE; actions open/close/stop/ toggle/set); light `Light` [light]; lock `Lock remotes` [lock_remotes] (lock/unlock); read-only binary_sensors `Obstruction`, `Motion`, `Motor`, `Button`; sensors `Openings`, `Paired Devices` [paired_devices]; text_sensor `Firmware Version` [firmware_version]; buttons `Restart`, `Toggle door`, `Sync`, `Query status`, `Query openings`; numbers `Opening duration`, `Closing duration`, `Rolling code counter`, `Client ID`; switch `Learn` (pairing mode). The phone app's core four: the cover, the light, the remote lock-out, and the read-only sensors.\nGENERATION CAVEAT: on Security+ 1.0 openers the door has no stop/position (the opener does not support it) — expose stop/position only for Sec+ 2.0.\nSAFETY: this opens/closes a heavy motorised door. Confirm door commands before sending; gate them on the reported door state and surface obstruction.\nCloud dependency: none. The native API is a direct device<->app socket; the web server is served from the board. No broker, no account.\n",
+    "notes": "ratgdo is a small ESP board wired to a Chamberlain/LiftMaster opener's wall-control terminals; it speaks the opener's Security+ 1.0/2.0 wire protocol (see chamberlain-garage-opener-secplus.yaml for that side) and exposes local, cloud-free control on the home network. This spec targets the mainstream ESPHome ratgdo firmware. The boards can also run the project's separate MQTT or HomeKit firmware; neither advertises _esphomelib._tcp, so this spec does not find or drive a board running one.\nNOT EVERY ESPHome NODE IS A ratgdo. ratgdo is one product built on ESPHome, and _esphomelib._tcp is the service type of the PLATFORM: a bedroom temperature sensor, a bluetooth proxy and a garage-door controller all publish it. Identify a ratgdo by the `project_name` TXT record, which the board configs set to `ratgdo.<board>` (observed values `ratgdo.v25iboard_secplus2`, `ratgdo.v32board_secplus2`, `ratgdo.v2board_esp8266_d1_mini_lite`) — hence the `ratgdo.` prefix matcher in `identification.mdns_txt_match`. An ESPHome node that does NOT match it is esphome-device.yaml's, and rendering it as a garage door is the exact failure that matcher exists to prevent. Konnected's blaQ is ratgdo-compatible hardware: flashed with mainstream ratgdo firmware it matches like any other board, but Konnected's own build sets its own project_name, which has not been observed here — so this matcher does not claim it, and a blaQ on stock firmware falls to the generic ESPHome spec until somebody dumps its TXT records.\nBOARD FAMILIES. ESPHome release v1691 publishes 27 project names, and the name tells a client which entities to expect (read from the release images, reported):\n  * v2board: 3 builds, Security+ 2.0 only, no protocol token in the name.\n  * v25board: 6 builds, Security+ 2.0 and 1.0.\n  * v25iboard, v32board, v32disco: 6 builds each — Security+ 2.0, 1.0 and\n    dry contact, each also as an `_enc` build.\n`secplusv1` marks Security+ 1.0 and `drycontact` marks dry contact. A name with neither is Security+ 2.0: do not require a `secplus2` token, because the v2board names and the 2.0 encoder builds (`ratgdo.v32board_enc`) carry none. `_enc` means a door-position ENCODER, not API encryption. The v32disco (parking-assist) builds add `Vehicle detected` / `Vehicle arriving` / `Vehicle leaving`, `Vehicle distance actual` / `Vehicle distance target` and a beeper.\nTwo interchangeable local transports, both no-cloud, no-broker: 1. WEB SERVER (HTTP :80) — enabled by default in ratgdo's config. A plain\n   REST API plus a Server-Sent-Events state stream, ideal for a phone app:\n     POST /cover/Door/open | /close | /stop | /toggle\n     POST /cover/Door/set?position=<0.0..1.0>  (Security+ 2.0 only)\n     GET  /cover/Door                          -> JSON state\n     POST /light/Light/turn_on | /turn_off | /toggle\n     POST /lock/Lock%20remotes/lock | /unlock\n     GET  /binary_sensor/{Obstruction,Motion,Motor,Button}\n     POST /button/Restart/press\n     GET  /events  (text/event-stream) -> \"state\" events with the same\n          per-entity JSON, the push channel for door/obstruction/motion.\n   JSON state shape per entity, e.g.\n     {\"id\":\"cover/Door\",\"state\":\"OPEN\",\"current_operation\":\"IDLE\",\"position\":1.0}\n     {\"id\":\"binary_sensor/Obstruction\",\"value\":true,\"state\":\"ON\"}\n   Default has NO auth; if the user adds web_server auth (basic/digest) the\n   app must send it. web_server \"version\" affects only the built-in UI, not\n   these endpoints.\n2. NATIVE API (TCP :6053, protobuf) — always present, what Home Assistant\n   uses. Length-delimited protobuf: Hello -> Connect -> ListEntities (match\n   the entity to its numeric key) -> SubscribeStates; commands reference the\n   entity key. Framing byte 0x00 = plaintext, 0x01 = Noise-encrypted\n   (Noise_NNpsk0_25519_ChaChaPoly_SHA256 with the 32-byte base64 PSK from\n   `api: encryption: key:`). Efficient and streaming, but heavier to\n   implement than the REST/SSE path; prefer the web server for a first cut.\n   The legacy `api: password:` was removed in ESPHome 2026.1.0 (deprecated\n   since 2022), so a current build is plaintext or Noise, never password.\n\nADDRESSING — WHICH NAME GOES IN THE URL. ESPHome changed this, and a client that hardcodes one form breaks on half the fleet:\n  * ESPHome <= 2025.12: the URL segment is the entity's slugified\n    object_id, and the JSON `id` field is `<domain>-<object_id>`\n    (`/cover/door`, `{\"id\":\"cover-door\"}`).\n  * ESPHome 2026.1.0 through 2026.6: URLs match the entity NAME first and\n    fall back to object_id with a deprecation warning — both forms work.\n    2026.1.3+ also publishes the new-form identifier in a `name_id` field\n    alongside the legacy `id`.\n  * ESPHome >= 2026.7: the object_id fallback is gone from URL matching.\n    URLs are the entity NAME, percent-encoded (`/cover/Door`,\n    `/lock/Lock%20remotes/lock`).\n  * ESPHome >= 2026.8: the JSON identifier catches up — `id` itself carries\n    `<domain>/<name>` and `name_id` is no longer sent. Note this is a\n    SECOND, later boundary: on 2026.7 the URL is already name-only while\n    `id` is still the legacy `<domain>-<object_id>`, so a client that\n    derives the URL from `id` breaks on exactly that release.\nThe `path` of every command below is the NAME form, which is what current ratgdo firmware needs (its base config requires ESPHome >= 2026.4), and each carries the legacy object_id form as `path_fallback` so a board that predates the change stays drivable from this file: send `path`, and on a 404 send `path_fallback`. Entities carry the same pair as `state_topic` / `state_topic_fallback`. A client that would rather not probe reads the identifier out of /events instead: an `id` containing `/` is the new form, anything else is the legacy one. Either way, a wrong form is a 404 and never a silent no-op — which is what makes the fallback safe, and why it must be gated on the 404 rather than on a timeout.\nENTITY NAMES (object_id in brackets, for the legacy form): cover `Door` [door] (JSON `state` is OPEN or CLOSED only — travel shows up in `current_operation` as OPENING/CLOSING/IDLE; actions open/close/stop/ toggle/set); light `Light` [light]; lock `Lock remotes` [lock_remotes] (lock/unlock); read-only binary_sensors `Obstruction`, `Motion`, `Motor`, `Button`; sensors `Openings`, `Paired Devices` [paired_devices]; text_sensor `Firmware Version` [firmware_version]; buttons `Restart`, `Toggle door`, `Sync`, `Query status`, `Query openings`; numbers `Opening duration`, `Closing duration`, `Rolling code counter`, `Client ID`; switch `Learn` (pairing mode). The phone app's core four: the cover, the light, the remote lock-out, and the read-only sensors. That is the Security+ 2.0 set; the two caveats below say what other builds lack. Every build also has a button `Safe mode boot`, which reboots into ESPHome's recovery mode, so do not offer it as a routine control. The non-encoder Security+ builds also name `Dry contact open`, `Dry contact close` and `Dry contact light` (trigger inputs); those names are in the release images, but whether the web server exposes them is unconfirmed.\nGENERATION CAVEAT: on Security+ 1.0 openers the door has no stop/position (the opener does not support it) — expose stop/position only for Sec+ 2.0. Security+ 1.0 builds (`secplusv1` in project_name) also have no `Openings`, `Paired Devices`, `Learn`, `Query openings` or `Motor`, and no `Rolling code counter` on recent releases (present through v1635, gone by v1660).\nDRY-CONTACT CAVEAT: a build with `drycontact` in project_name has only the door cover, `Obstruction`, `Opening duration`, `Closing duration`, `Restart`, `Safe mode boot`, `Toggle door` and `Firmware Version`. It has no `Light`, `Lock remotes`, `Motion`, `Motor`, `Button`, `Openings`, `Paired Devices`, `Learn`, `Sync`, `Query status`, `Query openings`, `Client ID` or `Rolling code counter`, so hide the light, lock, motion and openings controls there. The non-encoder dry-contact builds add `Open limit switch` and `Close limit switch`. Whether stop and position work on a dry-contact build is not established.\nSAFETY: this opens/closes a heavy motorised door. Confirm door commands before sending; gate them on the reported door state and surface obstruction.\nCloud dependency: none. The native API is a direct device<->app socket; the web server is served from the board. No broker, no account.\n",
     "pairing": {
       "bonding": "none",
       "confidence": "medium",
@@ -170,7 +170,7 @@
         "single_bond": false,
         "single_connection": false
       },
-      "notes": "Stock ratgdo firmware gates nothing. The published board configs declare `web_server:` with no auth and `api:` with no encryption key, so the REST and SSE endpoints and the plaintext native API answer any client on the LAN — and that surface includes the Learn switch (which opens the opener's radio-remote enrolment window from the network) and an API service that wipes paired remotes from the opener. An owner who builds their own firmware can add web_server auth (the app must then send it) or an `api: encryption: key:` (Noise; see the `api_encryption` TXT key). There is nothing to revoke short of changing those values and reflashing. The opener side has no pairing either — see chamberlain-garage-opener-secplus.yaml.\n",
+      "notes": "Stock ratgdo firmware gates nothing. The published board configs declare `web_server:` with no auth and `api:` with no encryption key, so the REST and SSE endpoints and the plaintext native API answer any client on the LAN — and that surface includes the Learn switch (which opens the opener's radio-remote enrolment window from the network) and an API service that wipes paired remotes from the opener, both on Security+ 2.0 builds only. On every stock build the web server also accepts firmware uploads at `/update`, so with no web_server auth any client on the LAN can replace the firmware. An owner who builds their own firmware can add web_server auth (the app must then send it) or an `api: encryption: key:` (Noise; see the `api_encryption` TXT key). There is nothing to revoke short of changing those values and reflashing. The opener side has no pairing either — see chamberlain-garage-opener-secplus.yaml.\n",
       "pin": {
         "notes": "Only where the owner added one: web_server basic/digest credentials, or a native-API Noise PSK. Both are written into the board's YAML by whoever builds the firmware — nothing on the board issues them — so a client gets them from the owner, and changing them means reflashing.\n",
         "source": "user_chosen"
@@ -196,14 +196,14 @@
       },
       "factory_reset": {
         "applicable": true,
-        "confidence": "medium",
-        "description": "The reset here belongs to ESPHome rather than to a vendor, which is the advantage of open firmware and also the catch: what exists on a given board is whatever its YAML declares. The stock ratgdo firmware exposes it as a button entity; a build can also wire up the factory_reset component's power-cycle trigger, which fires after a configured number of rapid power cycles.\nWorth being clear with a user before they press it: this is not a reboot. The door opener itself keeps its own rolling-code pairing — that lives in the opener, not in ratgdo — but every setting on the board is gone.\n",
-        "effect": "Clears everything held in non-volatile storage: WiFi credentials, globals, counters and saved state, with no way back. A board that was onboarded through the captive portal comes back offline and has to be re-provisioned from its own access point, in radio range.\n",
+        "confidence": "low",
+        "description": "The reset here belongs to ESPHome rather than to a vendor, which is the advantage of open firmware and also the catch: what exists on a given board is whatever its YAML declares. No published ratgdo ESPHome release image (v1129 to v1691) contains a factory-reset entity or the factory_reset component's power-cycle trigger, so either exists only if the owner's own build adds it. (An earlier version of this spec said stock firmware exposes a reset button; it does not.) Stock builds offer a `Safe mode boot` button, which is a recovery boot and not a reset.\nWorth being clear with a user before they press it: this is not a reboot. The door opener itself keeps its own rolling-code pairing — that lives in the opener, not in ratgdo — but every setting on the board is gone.\n",
+        "effect": "Clears everything held in non-volatile storage: WiFi credentials, globals, counters and saved state, with no way back. A board that was onboarded through the captive portal comes back offline and has to be re-provisioned on site by one of the setup methods above.\n",
         "procedures": [
           {
-            "basis": "ESPHome's factory_reset button and switch components, which the ratgdo firmware builds on. Depends on the board's configuration rather than on fixed hardware.\n",
+            "basis": "ESPHome's documented factory_reset button and switch components. Stock ratgdo builds declare neither; the entity is there only if the owner's own configuration adds it.\n",
             "glyph": "generic/on-screen-menu.svg",
-            "name": "Factory reset entity exposed by the firmware",
+            "name": "Factory reset entity, where the owner's build adds one",
             "power_state": "on",
             "steps": [
               {
@@ -215,7 +215,7 @@
             "verified": false
           },
           {
-            "basis": "ESPHome's factory_reset component, whose power-cycle trigger takes a configurable cycle count and maximum delay. Only present if the board's YAML declares it.\n",
+            "basis": "ESPHome's factory_reset component, whose power-cycle trigger takes a configurable cycle count and maximum delay. Only present if the board's YAML declares it, which stock ratgdo builds do not.\n",
             "glyph": "generic/power-cycle.svg",
             "name": "Rapid power cycles, where the build enables the trigger",
             "power_state": "on",
@@ -234,14 +234,16 @@
           "ble": {
             "pairing_required": false
           },
-          "description": "ESPHome captive-portal / improv provisioning to join Wi-Fi, then local HTTP/native-API control. (ratgdo images are flashed via the web installer at ratgdo.github.io or Konnected's installer.)\n",
+          "description": "Join the board to Wi-Fi, then use local HTTP/native-API control. Which provisioning path exists depends on the board (read from the v1691 release images). Improv over USB serial is in every build. The captive-portal Wi-Fi form on the board's own AP is in all v25iboard and v32board builds and in the Security+ 2.0 v32disco builds. The v2board and v25board builds, and the Security+ 1.0 and dry-contact v32disco builds, have no such form: their AP serves the normal web interface, so use Improv there. (ratgdo images are flashed via the web installer at ratgdo.github.io or Konnected's installer.)\n",
+          "name": "Setup AP or Improv over USB serial",
+          "role": "primary",
           "steps": [
             {
               "action": "Flash ratgdo ESPHome firmware and wire the board to the opener terminals. No learn-button press is needed; the board syncs its rolling code on boot.",
               "actor": "user"
             },
             {
-              "action": "Join the board to Wi-Fi (ESPHome AP/improv, or flashed credentials).",
+              "action": "Join the board to Wi-Fi: Improv over USB serial on any board, the setup AP's Wi-Fi form on the boards that have one, or credentials flashed with the firmware.",
               "actor": "user"
             },
             {
@@ -252,9 +254,19 @@
           ],
           "type": "softap_http",
           "verified": false
+        },
+        {
+          "ble": {
+            "pairing_required": false
+          },
+          "description": "The ESP32 builds also include Improv over BLE: the board advertises the Improv Wi-Fi service (00467768-6228-2272-4663-277478268000) and takes credentials over GATT. The ESP8266 builds, including every v25iboard, do not have it. Read from the v1691 release images, not run here.\n",
+          "name": "Improv over BLE (ESP32 boards only)",
+          "role": "alternative",
+          "type": "ble_provisioning",
+          "verified": false
         }
       ],
-      "notes": "Two-part setup. HARDWARE: wire the ratgdo board to the opener's wall-control terminals (see chamberlain-garage-opener-secplus.yaml); no learn-button press is needed for the wired link. NETWORK: the board is an ESPHome device — on first boot it hosts a Wi-Fi provisioning AP (or is flashed with credentials); once on the LAN it advertises _esphomelib._tcp and answers the web server on :80 and the native API on :6053. Confidence medium: standard ESPHome flows, not yet run here. Discriminate plaintext vs Noise-encrypted native API by the presence of the mDNS `api_encryption` TXT key; the web server has no such gate.\n",
+      "notes": "Two-part setup. HARDWARE: wire the ratgdo board to the opener's wall-control terminals (see chamberlain-garage-opener-secplus.yaml); no learn-button press is needed for the wired link. NETWORK: the board is an ESPHome device — it takes Wi-Fi credentials over Improv or, on some boards, from its own setup AP (or is flashed with them; which path a board has is under methods); once on the LAN it advertises _esphomelib._tcp and answers the web server on :80 and the native API on :6053. Confidence medium: standard ESPHome flows, not yet run here. Discriminate plaintext vs Noise-encrypted native API by the presence of the mDNS `api_encryption` TXT key; the web server has no such gate.\n",
       "rejoin": {
         "in_place_supported": true,
         "notes": "Standard ESPHome Wi-Fi rejoin; identity keys on the board MAC (mDNS TXT `mac`), not IP, so a DHCP move does not lose it.\n",
@@ -263,7 +275,7 @@
       "required": true
     },
     "testing": {
-      "notes": "Written from the authoritative ESPHome ratgdo config and ESPHome docs; no hardware driven yet (board on order). The control surface is standard ESPHome, so the endpoints are well-established, but the ratgdo entity names and the default-on web_server should be confirmed on the first real board — along with which addressing form that board's firmware accepts (see ADDRESSING below). Discovery (_esphomelib._tcp) will be exercised by the app's existing mDNS meta-query sweep; the project_name TXT matcher that separates a ratgdo from every other ESPHome node is read from the published board configs, not yet from a live TXT dump.\n",
+      "notes": "Written from the authoritative ESPHome ratgdo config and ESPHome docs; no hardware driven yet (board on order). The control surface is standard ESPHome, so the endpoints are well-established, but the ratgdo entity names and the default-on web_server should be confirmed on the first real board — along with which addressing form that board's firmware accepts (see ADDRESSING below). Discovery (_esphomelib._tcp) will be exercised by the app's existing mDNS meta-query sweep; the project_name TXT matcher that separates a ratgdo from every other ESPHome node is read from the published board configs and is present in every ESPHome release image checked (v1129 to v1691), but not yet from a live TXT dump.\n",
       "status": "untested"
     },
     "transport": "http",
@@ -295,7 +307,7 @@
         "turn_on": "light_turn_on"
       },
       "name": "Garage Light",
-      "notes": "The light reply's `state` field is the string \"ON\" or \"OFF\" (the same state-string convention the binary_sensor example in device.notes shows), per the ESPHome Web Server API doc — reported, not yet read from hardware.\n",
+      "notes": "The light reply's `state` field is the string \"ON\" or \"OFF\" (the same state-string convention the binary_sensor example in device.notes shows), per the ESPHome Web Server API doc — reported, not yet read from hardware. Not present on dry-contact builds (`drycontact` in project_name).\n",
       "platform": "light",
       "state_mapping": {
         "is_on": "state",
@@ -310,7 +322,7 @@
         "turn_on": "lock_remotes"
       },
       "name": "Lock Remotes",
-      "notes": "ESPHome exposes this in the `lock` domain (entity name 'Lock remotes', lock/unlock); modelled here as a switch (on = remotes locked out) because this schema's entity vocabulary has no lock platform. On = the opener ignores its RF remotes. The lock reply's `state` field carries the lock-domain state string, LOCKED or UNLOCKED, per the ESPHome Web Server API doc — reported, not yet read from hardware.\n",
+      "notes": "ESPHome exposes this in the `lock` domain (entity name 'Lock remotes', lock/unlock); modelled here as a switch (on = remotes locked out) because this schema's entity vocabulary has no lock platform. On = the opener ignores its RF remotes. The lock reply's `state` field carries the lock-domain state string, LOCKED or UNLOCKED, per the ESPHome Web Server API doc — reported, not yet read from hardware. Not present on dry-contact builds (`drycontact` in project_name).\n",
       "platform": "switch",
       "state_mapping": {
         "is_on": "state",
@@ -333,6 +345,7 @@
     {
       "device_class": "motion",
       "name": "Motion",
+      "notes": "Not present on dry-contact builds (`drycontact` in project_name).",
       "platform": "binary_sensor",
       "state_mapping": {
         "value": "value"
@@ -342,13 +355,36 @@
     },
     {
       "name": "Openings",
-      "notes": "Cumulative door-open counter (entity name 'Openings'); the reply's numeric `value` field carries the count.",
+      "notes": "Cumulative door-open counter (entity name 'Openings'); the reply's numeric `value` field carries the count. Security+ 2.0 builds only: not present on Security+ 1.0 (`secplusv1` in project_name) or dry-contact (`drycontact`) builds.",
       "platform": "sensor",
       "state_mapping": {
         "value": "value"
       },
       "state_topic": "/sensor/Openings",
       "state_topic_fallback": "/sensor/openings"
+    }
+  ],
+  "features": [
+    {
+      "dfu": {
+        "endpoint": "Web OTA Upload",
+        "enter": {
+          "how": "in_place",
+          "notes": "The running firmware's web server receives the image itself."
+        },
+        "image": {
+          "format": "The ESPHome `.ota.bin` for this exact board and opener protocol.",
+          "notes": "Published on the esphome-ratgdo releases page (https://github.com/ratgdo/esphome-ratgdo/releases). An owner can also build their own.\n",
+          "source": "public_url"
+        },
+        "mechanisms": [
+          "http_upload"
+        ],
+        "notes": "The web-server OTA platform and the `/update` path are in all 27 v1691 release images; the upload behaviour is from ESPHome's web_server documentation. Not exercised by this project.\n",
+        "transport": "http",
+        "verification": "reported"
+      },
+      "type": "firmware_update"
     }
   ],
   "helpful_urls": [
@@ -437,6 +473,15 @@
       "method": "GET",
       "name": "State Event Stream (SSE)",
       "path": "/events"
+    },
+    {
+      "advanced": true,
+      "advanced_reason": "Replaces the board's firmware. A build for the wrong board or opener protocol can leave the door uncontrollable or the board off the network until it is reflashed over USB. Match the image to the board's project_name first, and have USB access to the board as the way back.\n",
+      "description": "Firmware upload to ESPHome's web-server OTA platform, present in all 27 stock builds of release v1691. Unauthenticated unless the owner added web_server auth, so any client on the LAN can use it. Not exercised by this project.",
+      "method": "POST",
+      "name": "Web OTA Upload",
+      "path": "/update",
+      "status": "unverified"
     }
   ],
   "local_access": {

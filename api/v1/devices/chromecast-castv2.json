@@ -1,5 +1,11 @@
 {
   "commands": {
+    "get_media_status": {
+      "body": "{\"type\":\"GET_STATUS\",\"requestId\":8}",
+      "description": "GET_STATUS on the media namespace; answered with a MEDIA_STATUS message. As written it asks for every media session; add an integer `mediaSessionId` to ask for one.\n",
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
     "launch_default_media_receiver": {
       "body": "{\"type\":\"LAUNCH\",\"appId\":\"CC1AD845\",\"requestId\":1}",
       "description": "LAUNCH the Default Media Receiver (appId CC1AD845) on the receiver namespace.",
@@ -8,7 +14,7 @@
     },
     "load_media": {
       "body": "{\"type\":\"LOAD\",\"media\":{\"contentId\":\"{url}\",\"contentType\":\"{mime}\",\"streamType\":\"BUFFERED\"},\"requestId\":2}",
-      "description": "LOAD a media URL into the running receiver session (media namespace). contentId is the URL; contentType is its MIME type.\n",
+      "description": "LOAD a media URL into the running receiver session (media namespace). contentId is the URL; contentType is its MIME type. Optional siblings of `media`: `autoplay` (boolean, default true) and `currentTime` (start offset in seconds); `media.metadata` may describe the item. See protocol_details.castv2_protocol.media_messages for the metadata types.\n",
       "parameters": {
         "mime": {
           "description": "MIME type, e.g. video/mp4 or audio/mpeg.",
@@ -23,20 +29,87 @@
       "verification": "reported"
     },
     "pause": {
-      "body": "{\"type\":\"PAUSE\",\"requestId\":4}",
+      "body": "{\"type\":\"PAUSE\",\"mediaSessionId\":{media_session_id},\"requestId\":4}",
       "description": "PAUSE the current media session.",
+      "parameters": {
+        "media_session_id": {
+          "description": "Assigned by the receiver at LOAD; read it from the MEDIA_STATUS message.",
+          "source": "state:get_media_status.status[0].mediaSessionId",
+          "type": "integer"
+        }
+      },
       "transport": "tcp-json",
       "verification": "reported"
     },
     "play": {
-      "body": "{\"type\":\"PLAY\",\"requestId\":3}",
+      "body": "{\"type\":\"PLAY\",\"mediaSessionId\":{media_session_id},\"requestId\":3}",
       "description": "PLAY/resume the current media session.",
+      "parameters": {
+        "media_session_id": {
+          "description": "Assigned by the receiver at LOAD; read it from the MEDIA_STATUS message.",
+          "source": "state:get_media_status.status[0].mediaSessionId",
+          "type": "integer"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "seek": {
+      "body": "{\"type\":\"SEEK\",\"mediaSessionId\":{media_session_id},\"currentTime\":{position},\"requestId\":6}",
+      "description": "SEEK the current media session to a position (media namespace). An optional `resumeState` of PLAYBACK_START or PLAYBACK_PAUSE forces playing or paused afterwards; without it the playback state is unchanged.\n",
+      "parameters": {
+        "media_session_id": {
+          "description": "Assigned by the receiver at LOAD; read it from the MEDIA_STATUS message.",
+          "source": "state:get_media_status.status[0].mediaSessionId",
+          "type": "integer"
+        },
+        "position": {
+          "description": "Position from the start of the content. Out-of-range values land on the nearest valid position.",
+          "min": 0,
+          "required": true,
+          "type": "number",
+          "unit": "s"
+        }
+      },
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "set_stream_volume": {
+      "body": "{\"type\":\"VOLUME\",\"mediaSessionId\":{media_session_id},\"volume\":{\"level\":{level}},\"requestId\":9}",
+      "description": "Set the volume of the media stream (media namespace; the wire type is VOLUME, not SET_VOLUME). Meant for fades: it is not the device volume and Google says not to use it for a volume slider or buttons. The `volume` object takes `level`, `muted` (boolean) or both, at least one.\n",
+      "parameters": {
+        "level": {
+          "description": "Stream volume as a fraction, 1.0 being the maximum.",
+          "max": 1.0,
+          "min": 0.0,
+          "required": true,
+          "type": "number"
+        },
+        "media_session_id": {
+          "description": "Assigned by the receiver at LOAD; read it from the MEDIA_STATUS message.",
+          "source": "state:get_media_status.status[0].mediaSessionId",
+          "type": "integer"
+        }
+      },
       "transport": "tcp-json",
       "verification": "reported"
     },
     "stop_app": {
       "body": "{\"type\":\"STOP\",\"requestId\":5}",
       "description": "STOP the running receiver app (receiver namespace).",
+      "transport": "tcp-json",
+      "verification": "reported"
+    },
+    "stop_media": {
+      "body": "{\"type\":\"STOP\",\"mediaSessionId\":{media_session_id},\"requestId\":7}",
+      "description": "STOP the current media (media namespace). The content is unloaded and its mediaSessionId becomes invalid. Not the same as `stop_app`, which is STOP on the receiver namespace and ends the app.\n",
+      "parameters": {
+        "media_session_id": {
+          "description": "Assigned by the receiver at LOAD; read it from the MEDIA_STATUS message.",
+          "source": "state:get_media_status.status[0].mediaSessionId",
+          "type": "integer"
+        }
+      },
       "transport": "tcp-json",
       "verification": "reported"
     }
@@ -100,9 +173,9 @@
     "manufacturer": "Google",
     "manufacturer_status": "abandoned",
     "name": "Google Chromecast (CASTv2)",
-    "notes": "Chromecast is Google's media-receiver line — the original Chromecast dongles, Chromecast Audio, and Chromecast with Google TV — plus the CASTv2 receiver baked into many third-party TVs and speakers. Google ended Chromecast hardware production in August 2024 (replaced by the Google TV Streamer) and gave the 4K/HD models security updates only into September 2025, so the dongles themselves are now an abandoned line. The CASTv2 protocol lives on in Cast-enabled devices.\nLocal relevance: discovery + CASTv2 control + the Default Media Receiver can load and control arbitrary media URLs entirely on the LAN, with no Google account touched at control time. (Most streaming APPS still require their own cloud; this spec scopes to local casting of self-hosted media and basic receiver control, not the app ecosystem.)\nTRANSPORT: a TLS socket to TCP 8009 carrying length-prefixed protobuf CastMessages. Framing is a 32-bit big-endian length prefix followed by a CastMessage (protocol_version, source_id, destination_id, namespace, payload_type STRING|BINARY, payload_utf8/payload_binary). Platform endpoints are sender-0 / receiver-0; session endpoints use dynamic ids like client-<n>.\nNAMESPACES:\n  urn:x-cast:com.google.cast.tp.connection  — virtual connection CONNECT/CLOSE\n  urn:x-cast:com.google.cast.tp.heartbeat   — PING/PONG (sender PINGs ~every 5s;\n                                               no PONG => connection dead)\n  urn:x-cast:com.google.cast.receiver       — LAUNCH / STOP / GET_STATUS apps\n  urn:x-cast:com.google.cast.tp.deviceauth  — device authentication handshake\n  urn:x-cast:com.google.cast.media          — LOAD / PLAY / PAUSE / SEEK / STOP\n\nAPP IDs (LAUNCH via the receiver namespace): Default Media Receiver CC1AD845, Backdrop E8C28D3C, YouTube 233637DE, DashCast 84912283, BubbleUPnP 3927FA74. With the Default Media Receiver a client LOADs a contentId + contentType and then PLAY/PAUSE/SEEK it — the local-media path.\n",
+    "notes": "Chromecast is Google's media-receiver line — the original Chromecast dongles, Chromecast Audio, and Chromecast with Google TV — plus the CASTv2 receiver baked into many third-party TVs and speakers. Google ended Chromecast hardware production in August 2024 (replaced by the Google TV Streamer) and gave the 4K/HD models security updates only into September 2025, so the dongles themselves are now an abandoned line. The CASTv2 protocol lives on in Cast-enabled devices.\nLocal relevance: discovery + CASTv2 control + the Default Media Receiver can load and control arbitrary media URLs entirely on the LAN, with no Google account touched at control time. (Most streaming APPS still require their own cloud; this spec scopes to local casting of self-hosted media and basic receiver control, not the app ecosystem.)\nTRANSPORT: a TLS socket to TCP 8009 carrying length-prefixed protobuf CastMessages. Framing is a 32-bit big-endian length prefix followed by a CastMessage (protocol_version, source_id, destination_id, namespace, payload_type STRING|BINARY, payload_utf8/payload_binary). Platform endpoints are sender-0 / receiver-0; session endpoints use dynamic ids like client-<n>.\nNAMESPACES:\n  urn:x-cast:com.google.cast.tp.connection  — virtual connection CONNECT/CLOSE\n  urn:x-cast:com.google.cast.tp.heartbeat   — PING/PONG (sender PINGs ~every 5s;\n                                               no PONG => connection dead)\n  urn:x-cast:com.google.cast.receiver       — LAUNCH / STOP / GET_STATUS apps\n  urn:x-cast:com.google.cast.tp.deviceauth  — device authentication handshake\n  urn:x-cast:com.google.cast.media          — LOAD / PLAY / PAUSE / SEEK / STOP /\n                                               GET_STATUS / VOLUME\n\nAPP IDs (LAUNCH via the receiver namespace): Default Media Receiver CC1AD845, Backdrop E8C28D3C, YouTube 233637DE, DashCast 84912283, BubbleUPnP 3927FA74. With the Default Media Receiver a client LOADs a contentId + contentType and then PLAY/PAUSE/SEEK it — the local-media path. Everything after the LOAD must carry the mediaSessionId the receiver assigned.\n`variants` lists only the models whose FCC exhibits were read; later dongles (3rd gen, Ultra, the HD Google TV model) and third-party receivers are not in it.\n",
     "openness": {
-      "notes": "Google publishes sender SDKs but not the wire protocol; CASTv2 was reverse-engineered by the community. node-castv2 is the canonical description; pychromecast (Home Assistant) is the reference Python client.\n",
+      "notes": "Google publishes sender SDKs and, in its Cast developer docs (\"Media Playback Messages\"), the JSON messages of the media namespace. The transport underneath — TLS framing and the connection, heartbeat and receiver messages — was reverse-engineered by the community. node-castv2 is the canonical description; pychromecast (Home Assistant) is the reference Python client.\n",
       "reverse_engineered": true,
       "source_code": "https://github.com/thibauts/node-castv2",
       "status": "undocumented"
@@ -158,12 +231,12 @@
       "methods": [
         {
           "cloud": {
-            "local_alternative": "Yes for CONTROL — discovery (mDNS) and CASTv2 (TLS 8009) drive the device locally once it is on the network. Initial Wi-Fi provisioning, however, requires the Google Home app and a Google account; there is no documented account-free provisioning path.\n"
+            "local_alternative": "Yes for CONTROL — discovery (mDNS) and CASTv2 (TLS 8009) drive the device locally once it is on the network. Initial Wi-Fi provisioning, however, requires a Google account and either the Google Home app or, on Chromecast with Google TV, the on-screen setup with the voice remote; there is no documented account-free provisioning path.\n"
           },
-          "description": "Factory setup joins the device to Wi-Fi via the Google Home app (Google account required for setup). After that, local CASTv2 control and Default-Media-Receiver playback work on the LAN with no account.\n",
+          "description": "Factory setup joins the device to Wi-Fi via the Google Home app, or on Chromecast with Google TV via the on-screen setup and voice remote (Google account required for setup). After that, local CASTv2 control and Default-Media-Receiver playback work on the LAN with no account.\n",
           "steps": [
             {
-              "action": "Provision the device onto Wi-Fi with the Google Home app (Google account).",
+              "action": "Provision the device onto Wi-Fi with the Google Home app, or on Chromecast with Google TV choose 'Set up on TV instead' and use the voice remote (Google account either way).",
               "actor": "user"
             },
             {
@@ -175,7 +248,7 @@
           "verified": false
         }
       ],
-      "notes": "Initial Wi-Fi onboarding runs through the Google Home app and a Google account; the onboarding wire protocol is not documented here. Once on the LAN, discovery and CASTv2 control need no account.\n",
+      "notes": "Initial Wi-Fi onboarding runs through the Google Home app and a Google account. Chromecast with Google TV can also be set up without a phone: choose \"Set up on TV instead\" and use the voice remote (Google still lists a Google account as needed). The onboarding wire protocol is not documented here. Once on the LAN, discovery and CASTv2 control need no account.\nGoogle's guide for Chromecast with Google TV says WPA2-Enterprise networks are not supported. If its TV screen shows \"Start pairing\", hold Back and Home on the voice remote until the remote's LED pulses; that pairs the remote only and does not reset the device.\n",
       "rejoin": {
         "in_place_supported": false,
         "notes": "Changing Wi-Fi networks is done through the Google Home app; there is no documented local-protocol path to re-provision credentials, so a network change is effectively a reprovision.\n",
@@ -184,10 +257,45 @@
       "required": true
     },
     "testing": {
-      "notes": "Not driven against hardware by this project. The transport (TLS 8009, length-prefixed protobuf), namespaces, heartbeat and mDNS string are from node-castv2 and pychromecast; app IDs from pychromecast's config.\n",
+      "notes": "Not driven against hardware by this project. The transport (TLS 8009, length-prefixed protobuf), namespaces, heartbeat and mDNS string are from node-castv2 and pychromecast; app IDs from pychromecast's config. The media-namespace messages are from Google's published reference.\n",
       "status": "untested"
     },
-    "transport": "tcp"
+    "transport": "tcp",
+    "variants": [
+      {
+        "fcc_ids": [
+          "A4RH2G2-42",
+          "A4RH2G2-2A"
+        ],
+        "model": "H2G2-42",
+        "name": "Chromecast (1st gen)",
+        "notes": "The manual filed under A4RH2G2-2A prints model H2G2-42 and both FCC IDs; H2G2-2A is not a model number."
+      },
+      {
+        "fcc_ids": [
+          "A4RNC2-6A5"
+        ],
+        "model": "NC2-6A5",
+        "name": "Chromecast (2nd gen)",
+        "notes": "Also has a Bluetooth LE radio, purpose not established; control is over Wi-Fi."
+      },
+      {
+        "fcc_ids": [
+          "A4RRUX-J42"
+        ],
+        "model": "RUX-J42",
+        "name": "Chromecast Audio",
+        "notes": "Also has a Bluetooth LE radio, purpose not established; control is over Wi-Fi."
+      },
+      {
+        "fcc_ids": [
+          "A4RGZRNL"
+        ],
+        "model": "GZRNL",
+        "name": "Chromecast with Google TV (2020)",
+        "notes": "Also has a Bluetooth BR/EDR/LE radio, purpose not established; control is over Wi-Fi."
+      }
+    ]
   },
   "helpful_urls": [
     {
@@ -242,11 +350,67 @@
       },
       "framing": "32-bit big-endian length prefix, then a protobuf CastMessage with fields protocol_version, source_id, destination_id, namespace, payload_type (STRING|BINARY) and payload_utf8/payload_binary.\n",
       "heartbeat": "Sender PINGs on the heartbeat namespace ~every 5s; a missing PONG means the link is dead.",
+      "media_messages": {
+        "basis": "Google Cast developer docs, Media Playback Messages; not exercised on hardware by this project.",
+        "errors": {
+          "INVALID_PLAYER_STATE": "the player cannot do this in its current state",
+          "INVALID_REQUEST": "malformed or unknown request; `reason` is one of invalid_request_reasons",
+          "LOAD_CANCELLED": "a second LOAD arrived before this one finished",
+          "LOAD_FAILED": "the LOAD failed; the player is IDLE",
+          "delivery": "sent only to the sender whose request failed; `type` is the error name"
+        },
+        "invalid_request_reasons": {
+          "DUPLICATE_REQUESTID": "a request with the same requestId is still being processed",
+          "INVALID_COMMAND": "the command is not supported"
+        },
+        "load_optional_fields": {
+          "autoplay": "boolean, default true; a sibling of `media`",
+          "currentTime": "double, start offset in seconds; a sibling of `media`",
+          "customData": "object, application-specific; a sibling of `media`",
+          "media.metadata": "object whose integer metadataType is one of metadata_types"
+        },
+        "max_transport_message": "64 KB",
+        "media_status": {
+          "delivery": "broadcast to all senders on a state change; sent to the requester alone in answer to GET_STATUS",
+          "fields": {
+            "currentTime": "double, playback position in seconds",
+            "idleReason": "one of idle_reasons; present only when playerState is IDLE and the reason is known",
+            "media": "the loaded media's description, present only when it changed; keep the last one seen",
+            "mediaSessionId": "integer, assigned by the receiver at LOAD; required by later media commands",
+            "playbackRate": "float, 1.0 is normal speed",
+            "playerState": "one of player_states",
+            "volume": "stream volume: level 0.0-1.0, muted boolean"
+          },
+          "idle_reasons": {
+            "CANCELLED": "a sender sent STOP",
+            "ERROR": "playback failed, e.g. the receiver could not download the media",
+            "FINISHED": "playback completed",
+            "INTERRUPTED": "a sender LOADed something else"
+          },
+          "player_states": {
+            "BUFFERING": "in play mode but currentTime is not advancing",
+            "IDLE": "nothing loaded",
+            "PAUSED": "paused",
+            "PLAYING": "playing"
+          },
+          "shape": "`status` is an array of status objects, holding only those that changed or were requested",
+          "type": "MEDIA_STATUS"
+        },
+        "metadata_types": {
+          "0": "Generic",
+          "1": "Movie",
+          "2": "TvShow",
+          "3": "MusicTrack",
+          "4": "Photo"
+        },
+        "request_id": "Integer, unique and non-zero per request (start at a random number and count up). The requestId values in `commands` are examples. A reply carries the requestId of the request that caused it; 0 marks a spontaneous status.\n",
+        "verification": "reported"
+      },
       "namespaces": {
         "connection": "urn:x-cast:com.google.cast.tp.connection — CONNECT/CLOSE a virtual connection",
         "deviceauth": "urn:x-cast:com.google.cast.tp.deviceauth — device authentication",
         "heartbeat": "urn:x-cast:com.google.cast.tp.heartbeat — PING/PONG",
-        "media": "urn:x-cast:com.google.cast.media — LOAD/PLAY/PAUSE/SEEK/STOP media",
+        "media": "urn:x-cast:com.google.cast.media — LOAD/PLAY/PAUSE/SEEK/STOP/GET_STATUS/VOLUME media",
         "receiver": "urn:x-cast:com.google.cast.receiver — LAUNCH/STOP/GET_STATUS an app by appId"
       },
       "transport": "TLS over TCP, port 8009"

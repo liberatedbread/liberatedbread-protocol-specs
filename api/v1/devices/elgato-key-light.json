@@ -8,7 +8,7 @@
       "verification": "reported"
     },
     "get_battery_info": {
-      "description": "Read Key Light Mini battery state; a 404 means this capability is absent.",
+      "description": "Read battery state (Key Light Mini; reported also for Ring Light Air); a 404 means this capability is absent.",
       "method": "GET",
       "path": "/elgato/battery-info",
       "transport": "http",
@@ -73,6 +73,22 @@
       "path": "/elgato/lights",
       "transport": "http",
       "verification": "confirmed"
+    },
+    "set_display_name": {
+      "body": "{\"displayName\":\"{display_name}\"}",
+      "description": "Rename the light. This is the name every Control Center user sees, so send it only when the owner asks.",
+      "example_body": "{\"displayName\":\"Desk light\"}",
+      "method": "PUT",
+      "parameters": {
+        "display_name": {
+          "description": "New name; JSON-escape it before substitution.",
+          "required": true,
+          "type": "string"
+        }
+      },
+      "path": "/elgato/accessory-info",
+      "transport": "http",
+      "verification": "reported"
     },
     "set_hsv": {
       "body": "{\"lights\":[{\"hue\":{hue},\"saturation\":{saturation}}]}",
@@ -144,6 +160,24 @@
         }
       },
       "path": "/elgato/lights",
+      "transport": "http",
+      "verification": "reported"
+    },
+    "start_remote_pairing": {
+      "body": "{\"bt-info\":{\"pairing\":1}}",
+      "description": "Put a Key Light MK.2 (firmware build 187 or later) or Key Light Neo into Light Remote pairing. Other models lack the endpoint.",
+      "example_body": "{\"bt-info\":{\"pairing\":1}}",
+      "method": "PUT",
+      "path": "/elgato/ble/pairing",
+      "transport": "http",
+      "verification": "reported"
+    },
+    "stop_remote_pairing": {
+      "body": "{\"bt-info\":{\"pairing\":0}}",
+      "description": "Leave Light Remote pairing.",
+      "example_body": "{\"bt-info\":{\"pairing\":0}}",
+      "method": "PUT",
+      "path": "/elgato/ble/pairing",
       "transport": "http",
       "verification": "reported"
     },
@@ -242,7 +276,7 @@
     "manufacturer": "Elgato / Corsair",
     "manufacturer_status": "active",
     "name": "Elgato Key Light classic HTTP family",
-    "notes": "Local control for classic Elgato lights over unauthenticated HTTP/JSON on TCP 9123. Covered are the Key Light, Key Light Air, Key Light MK.2, Key Light Neo, Key Light Mini, Ring Light, Light Strip and Light Strip Pro when they publish the classic HTTP surface. The Key Light Air MK.2 (board 214) is deliberately excluded: it uses mutual-TLS WebSocket JSON-RPC on the same port, not this API; see elgato-key-light-air-mk2.yaml for its separate provisioning/control specification. A client distinguishes them by the absence of the mDNS `tls` TXT key here, never by guessing from the product name.\nNo cloud or pairing is needed for control. The HTTP surface is unauthenticated and effectively single-threaded: use one keep-alive connection per light and do not issue parallel requests. The same surface also exposes destructive operations, so only the declared commands should be sent. Range handling varies by model and neither rejects nor clamps consistently; clamp client-side to the declared ranges.\n",
+    "notes": "Local control for classic Elgato lights over unauthenticated HTTP/JSON on TCP 9123. Covered are the Key Light, Key Light Air, Key Light MK.2, Key Light Neo, Key Light Mini, Ring Light, Light Strip and Light Strip Pro when they publish the classic HTTP surface. The Key Light Air MK.2 (board 214) is deliberately excluded: it uses mutual-TLS WebSocket JSON-RPC on the same port, not this API; see elgato-key-light-air-mk2.yaml for its separate provisioning/control specification. A client distinguishes them by the absence of the mDNS `tls` TXT key here, never by guessing from the product name.\nNo cloud or pairing is needed for control. The HTTP surface is unauthenticated and effectively single-threaded: use one keep-alive connection per light and do not issue parallel requests. Never send an `Origin` header: the light answers HTTP 403, so a browser page cannot drive it directly (protocol_details.http_status_codes). The same surface also exposes a factory reset and an unauthenticated AT-command console; both are flagged advanced under http_endpoints and neither is a control. Range handling varies by model and neither rejects nor clamps consistently; clamp client-side to the declared ranges.\n",
     "openness": {
       "license": "MIT",
       "notes": "Only derived protocol facts are recorded here. Vendor application internals, proprietary firmware and signing material are not part of this specification. The live community results and the independent client implementations agree on the control surface below.\n",
@@ -293,8 +327,70 @@
       "factory_reset": {
         "applicable": true,
         "confidence": "medium",
-        "effect": "Clears the Wi-Fi configuration so the light can be onboarded again. The two procedures below are vendor-documented for the named models; do not generalise their button location or timing to the whole family.\n",
+        "effect": "Clears the Wi-Fi configuration so the light can be onboarded again. The procedures below are vendor-documented for the named models; do not generalise their button location or timing to the whole family.\n",
         "procedures": [
+          {
+            "basis": "Elgato's Getting Started with Key Light guide (20GAK9901, 2020); not replayed by this project.",
+            "hold_seconds": 10,
+            "indicator": "The light flashes three times.",
+            "name": "Key Light (original) reset",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Power on the Key Light.",
+                "actor": "user"
+              },
+              {
+                "action": "Hold the RESET button for at least 10 seconds.",
+                "actor": "user",
+                "expect": "The light flashes three times."
+              }
+            ],
+            "verified": false
+          },
+          {
+            "basis": "Elgato's Key Light Air — Reset Wifi Configuration support article; not replayed by this project.",
+            "hold_seconds": 10,
+            "indicator": "The light blinks three times.",
+            "name": "Key Light Air Wi-Fi reset",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "With the light on, hold the reset switch next to the power cord on the back for 10 seconds.",
+                "actor": "user",
+                "expect": "The light blinks three times."
+              },
+              {
+                "action": "Release the reset switch, then turn the light off with its power button.",
+                "actor": "user"
+              },
+              {
+                "action": "Wait 10 seconds, then switch the light on again.",
+                "actor": "user",
+                "expect": "The light is ready to be onboarded again."
+              }
+            ],
+            "verified": false
+          },
+          {
+            "basis": "Elgato's Getting Started with Elgato Ring Light guide (20LAC9901, 2020); not replayed by this project.",
+            "hold_seconds": 10,
+            "indicator": "The light flashes three times.",
+            "name": "Ring Light reset",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Power on the Ring Light.",
+                "actor": "user"
+              },
+              {
+                "action": "Hold the RESET button for at least 10 seconds.",
+                "actor": "user",
+                "expect": "The light flashes three times."
+              }
+            ],
+            "verified": false
+          },
           {
             "basis": "Elgato's Key Light Mini — Reset Wi-Fi Configurations support article; not replayed by this project.",
             "hold_seconds": 10,
@@ -375,7 +471,7 @@
       "notes": "Initial onboarding uses the light's own setup network and the vendor Control Center flow. The classic wifi-info payload is obfuscated rather than securely encrypted, so the passphrase is effectively plaintext; this spec does not claim an independent provisioning implementation. Once onboarded, control needs no account.\n",
       "rejoin": {
         "in_place_supported": false,
-        "notes": "The documented Mini and Neo route to a new network is the Wi-Fi reset above. Reset procedures for the other models remain unverified here.\n",
+        "notes": "The documented route to a new network is the reset above for the named model. No reset timing is cited for the Key Light MK.2, Light Strip or Light Strip Pro.\n",
         "requires_factory_reset": true
       },
       "required": true
@@ -423,7 +519,7 @@
           }
         },
         "model": "Battery",
-        "notes": "Key Light Mini battery surface. Probe once: 200 means present, 404 means absent; the accessory-info features list does not report it.\n"
+        "notes": "Key Light Mini battery surface; the vendor app also reads it on the Ring Light Air (board 204). Probe once: 200 means present, 404 means absent; the accessory-info features list does not report it.\n"
       }
     ]
   },
@@ -523,7 +619,7 @@
   ],
   "evidence": {
     "documentation_review": "Reviewed 2026-10-31: the public matterbridge-elgato protocol characterisation (live Key Light Air, Key Light Mini and Light Strip), python-elgato, the Key Light Mini firmware reverse-engineering write-up, and the project's clean-room Elgato research notes. The mDNS, JSON field shapes, partial-write behaviour and range quirks agree. No vendor source symbols, proprietary images, real device identifiers or credentials are reproduced. All ordinary control commands are confirmed by the cited live community work; broader model coverage and firmware upload remain reported.\n",
-    "open_questions": "The remaining work is scoped in remaining_unknowns: per-model reset procedures, independent provisioning, scene-preserving writes, battery enum coverage, strip detection, the strip's white-point limits and firmware recovery. Air MK.2 remains outside this spec; its recovered owner-PKI path and separate live-verification questions are documented in elgato-key-light-air-mk2.yaml rather than treated as an unresolved third-party certificate-issuance problem here.\n"
+    "open_questions": "The remaining work is scoped in remaining_unknowns: the outstanding reset procedures, independent provisioning, scene-preserving writes, battery enum coverage, strip detection, the strip's white-point limits and firmware recovery. Air MK.2 remains outside this spec; its recovered owner-PKI path and separate live-verification questions are documented in elgato-key-light-air-mk2.yaml rather than treated as an unresolved third-party certificate-issuance problem here.\n"
   },
   "features": [
     {
@@ -596,10 +692,28 @@
   ],
   "http_endpoints": [
     {
-      "description": "Product name, board id, serial number, display name, firmware and Wi-Fi metadata. Use serialNumber as identity, not mDNS TXT id.\n",
+      "description": "Product name, board id, serial number, display name, firmware and Wi-Fi metadata. Use serialNumber as identity, not mDNS TXT id. Models that pair a Light Remote add bt-info (paired, pairing, and remoteControl with id, accessoryId, firmwareVersion and firmwareBuildNumber).\n",
       "method": "GET",
       "name": "Accessory Information",
       "path": "/elgato/accessory-info"
+    },
+    {
+      "description": "Renames the light, the name Control Center shows. displayName is the only field the vendor app sends. Reported from the app and the Key Light Mini firmware analysis, not from a live write.\n",
+      "method": "PUT",
+      "name": "Set Display Name",
+      "path": "/elgato/accessory-info",
+      "request_body": {
+        "content_type": "application/json",
+        "example": "{\"displayName\":\"Desk light\"}",
+        "fields": [
+          {
+            "description": "New display name. Length limit not established.",
+            "name": "displayName",
+            "required": true,
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "description": "Returns {numberOfLights, lights:[...]}. Read lights[0]. CCT replies carry on/brightness/temperature; direct-colour replies carry on/brightness/hue/saturation; scene replies replace those colour fields with id/name/scene/numberOfSceneElements.\n",
@@ -638,7 +752,7 @@
       }
     },
     {
-      "description": "Accepts a partial lights array and preserves unnamed fields. Returns the complete new state, so a client can consume the PUT response instead of immediately issuing another GET.\n",
+      "description": "Accepts a partial lights array and preserves unnamed fields. Returns the complete new state, so a client can consume the PUT response instead of immediately issuing another GET. For Light Strip Pro scenes the vendor app instead sends a deflate-compressed body; see protocol_details.light_strip_pro_scenes.\n",
       "method": "PUT",
       "name": "Set Light State",
       "path": "/elgato/lights",
@@ -647,13 +761,132 @@
       }
     },
     {
-      "description": "Power-on behaviour and defaults: powerOnBehavior, powerOnBrightness, powerOnTemperature, transition durations, and on colour-capable strips powerOnHue and powerOnSaturation. The Key Light Mini adds a battery object. Read here only to tell a white-only light from a strip.\n",
+      "description": "Power-on behaviour and defaults: powerOnBehavior, powerOnBrightness, powerOnTemperature, transition durations, and on colour-capable strips powerOnHue and powerOnSaturation. The Key Light Mini adds a battery object. The variant probe reads it to tell a white-only light from a strip.\n",
       "method": "GET",
       "name": "Light Settings",
       "path": "/elgato/lights/settings"
     },
     {
-      "description": "Key Light Mini only: level (fractional percent), status, powerSource, currentBatteryVoltage and inputChargeVoltage (mV), and inputChargeCurrent (mA). status, per python-elgato's models.py: 0 not charging (draining), 2 charging, 3 charged; 1 is unknown -- the library's author never saw it. powerSource, per the same file: 0 unknown, 1 external power (the library calls it mains), 2 battery. A 404 means no battery surface.\n",
+      "description": "Writes the stored power-on defaults, fade times and model-specific settings. GET first and change only what the owner asked for. The vendor app sends the power-on and fade fields together and leaves out objects it is not changing; whether the light merges a smaller partial object is not established. Which objects exist depends on the model. Reported from static analysis, not from a live write.\n",
+      "method": "PUT",
+      "name": "Set Light Settings",
+      "path": "/elgato/lights/settings",
+      "request_body": {
+        "content_type": "application/json",
+        "example": "{\"powerOnBehavior\":2,\"powerOnBrightness\":20,\"powerOnTemperature\":230,\"switchOnDurationMs\":100,\"switchOffDurationMs\":300,\"colorChangeDurationMs\":100}",
+        "fields": [
+          {
+            "description": "1 restores the last state, 2 uses the powerOn* values.",
+            "enum": [
+              1,
+              2
+            ],
+            "name": "powerOnBehavior",
+            "type": "int"
+          },
+          {
+            "description": "Brightness at power-on when powerOnBehavior is 2.",
+            "name": "powerOnBrightness",
+            "type": "number",
+            "unit": "%"
+          },
+          {
+            "description": "White point at power-on, white-only lights.",
+            "name": "powerOnTemperature",
+            "type": "int",
+            "unit": "mired"
+          },
+          {
+            "description": "Colour-capable lights only.",
+            "name": "powerOnHue",
+            "type": "number",
+            "unit": "degree"
+          },
+          {
+            "description": "Colour-capable lights only.",
+            "name": "powerOnSaturation",
+            "type": "number",
+            "unit": "%"
+          },
+          {
+            "description": "Fade-in time.",
+            "name": "switchOnDurationMs",
+            "type": "int",
+            "unit": "ms"
+          },
+          {
+            "description": "Fade-out time.",
+            "name": "switchOffDurationMs",
+            "type": "int",
+            "unit": "ms"
+          },
+          {
+            "description": "Fade time for brightness and colour changes.",
+            "name": "colorChangeDurationMs",
+            "type": "int",
+            "unit": "ms"
+          },
+          {
+            "description": "Presets, each {on (0/1), brightness (%), temperature (mired)}.",
+            "name": "favourites",
+            "type": "array"
+          },
+          {
+            "description": "Indicator LEDs: wifi, favourite1 and favourite2, each {brightness (integer), color (string)}. The colour string format and brightness range are not established.",
+            "name": "ledIndicator",
+            "type": "object"
+          },
+          {
+            "description": "Battery models: 1 runs the light from USB-C without using the battery.",
+            "enum": [
+              0,
+              1
+            ],
+            "name": "battery.bypass",
+            "type": "int"
+          },
+          {
+            "description": "1 starts energy saving below minimumBatteryLevel.",
+            "enum": [
+              0,
+              1
+            ],
+            "name": "battery.energySaving.enable",
+            "type": "int"
+          },
+          {
+            "description": "Battery level below which energy saving starts.",
+            "name": "battery.energySaving.minimumBatteryLevel",
+            "type": "number",
+            "unit": "%"
+          },
+          {
+            "description": "1 switches Wi-Fi off while energy saving is active, so the light leaves the LAN.",
+            "enum": [
+              0,
+              1
+            ],
+            "name": "battery.energySaving.disableWifi",
+            "type": "int"
+          },
+          {
+            "description": "{enable (0/1), brightness (%)}: brightness limit while energy saving is active.",
+            "name": "battery.energySaving.adjustBrightness",
+            "type": "object"
+          },
+          {
+            "description": "Ambient-light target for the Light Remote's auto mode; the range is the vendor app's.",
+            "max": 1000,
+            "min": 40,
+            "name": "remoteControl.autoMode.targetLuxValue",
+            "type": "int",
+            "unit": "lx"
+          }
+        ]
+      }
+    },
+    {
+      "description": "Key Light Mini, and per the vendor app also Ring Light Air (board 204): level (fractional percent), status, powerSource, currentBatteryVoltage and inputChargeVoltage (mV), and inputChargeCurrent (mA). status, per python-elgato's models.py: 0 not charging (draining), 2 charging, 3 charged; 1 is unknown -- the library's author never saw it. powerSource, per the same file: 0 unknown, 1 external power (the library calls it mains), 2 battery. A 404 means no battery surface.\n",
       "method": "GET",
       "name": "Battery Information",
       "path": "/elgato/battery-info"
@@ -663,6 +896,68 @@
       "method": "POST",
       "name": "Identify",
       "path": "/elgato/identify"
+    },
+    {
+      "description": "State of pairing the Bluetooth Light Remote accessory to the light, not of pairing a LAN client. Key Light MK.2 (board 205, firmware build 187 or later) and Key Light Neo (board 210) only.\n",
+      "method": "GET",
+      "name": "Light Remote Pairing Status",
+      "path": "/elgato/ble/pairing",
+      "response_body": {
+        "content_type": "application/json",
+        "fields": [
+          {
+            "description": "Pairing progress code; the value meanings are not established.",
+            "name": "bt-info.pairingStatus",
+            "type": "int"
+          }
+        ]
+      }
+    },
+    {
+      "description": "Starts (1) or stops (0) Light Remote pairing on the models listed for the GET. After starting, hold A, B or C on the remote for 5 seconds until it flashes rapidly, then hold it in front of the light: one flash means paired, five mean failure. Those steps are Elgato's for the Key Light MK.2.\n",
+      "method": "PUT",
+      "name": "Light Remote Pairing Control",
+      "path": "/elgato/ble/pairing",
+      "request_body": {
+        "content_type": "application/json",
+        "example": "{\"bt-info\":{\"pairing\":1}}",
+        "fields": [
+          {
+            "description": "1 starts pairing, 0 stops it.",
+            "enum": [
+              0,
+              1
+            ],
+            "name": "bt-info.pairing",
+            "required": true,
+            "type": "int"
+          }
+        ]
+      }
+    },
+    {
+      "description": "Empty body; answers 200 and restarts the light about half a second later, per the Key Light Mini firmware analysis. The path is absent from the reviewed Key Light and Key Light Air images. The vendor app never calls it.\n",
+      "method": "POST",
+      "name": "Restart",
+      "path": "/elgato/restart",
+      "status": "unverified"
+    },
+    {
+      "advanced": true,
+      "advanced_reason": "Erases the stored Wi-Fi credentials and light settings, with no authentication, and drops the light off the LAN. Recover by onboarding it again with Control Center.\n",
+      "description": "Empty body; answers 200, then restarts, per the Key Light Mini firmware analysis. The path is absent from the reviewed Key Light and Key Light Air images. The vendor app never calls it; never send it from discovery or polling.\n",
+      "method": "POST",
+      "name": "Factory Reset",
+      "path": "/elgato/factory-reset",
+      "status": "unverified"
+    },
+    {
+      "advanced": true,
+      "advanced_reason": "Runs a raw Realtek AT command with no authentication. Commands exist that erase flash, write memory or change the boot slot and can stop the light from starting; no recovery from that is documented.\n",
+      "description": "Body is `NAME=arguments`. The reply is an empty 200 even for an unknown command, because output goes to the physical UART pins. The path is in every reviewed classic firmware image and was exercised by the cited analysis on a Key Light Mini. The vendor app never calls it, and no control function needs it.\n",
+      "method": "POST",
+      "name": "AT Command Console",
+      "path": "/elgato/uart"
     },
     {
       "advanced": true,
@@ -695,8 +990,98 @@
       "path": "/elgato/firmware-update/execute"
     }
   ],
+  "protocol_details": {
+    "board_ids": {
+      "boards": [
+        {
+          "board_id": 53,
+          "model_number": "20GAK9901",
+          "product": "Key Light"
+        },
+        {
+          "board_id": 200,
+          "fcc_id": "2AAFM-20LAB9901",
+          "model_number": "20LAB9901",
+          "product": "Key Light Air"
+        },
+        {
+          "board_id": 205,
+          "model_number": "20GAK9902",
+          "notes": "Light Remote pairing from firmware build 187.",
+          "product": "Key Light MK.2"
+        },
+        {
+          "board_id": 210,
+          "fcc_id": "2AAFM-20LAJ9901",
+          "model_number": "20LAJ9901",
+          "notes": "Light Remote pairing.",
+          "product": "Key Light Neo"
+        },
+        {
+          "board_id": 202,
+          "model_number": "20LAD9901",
+          "notes": "Battery.",
+          "product": "Key Light Mini"
+        },
+        {
+          "board_id": 201,
+          "model_number": "20LAC9901",
+          "product": "Ring Light"
+        },
+        {
+          "board_id": 204,
+          "model_number": null,
+          "notes": "Colour, scenes and battery, so the battery surface is not exclusive to the Mini.",
+          "product": "Ring Light Air"
+        },
+        {
+          "board_id": 70,
+          "fcc_id": "2AAFM-20LAA9901",
+          "model_number": "20LAA9901",
+          "notes": "Colour and scenes.",
+          "product": "Light Strip"
+        },
+        {
+          "board_id": 206,
+          "fcc_id": "2AAFM-20LAG9901",
+          "model_number": "20LAG9901",
+          "notes": "Colour and compressed scenes.",
+          "product": "Light Strip Pro"
+        },
+        {
+          "board_id": 54,
+          "model_number": null,
+          "notes": "Found through _hap._tcp rather than _elg._tcp, then driven over this HTTP API on TCP 9123. This spec's mDNS matcher does not find it; _hap._tcp alone matches every HomeKit accessory, so confirm with accessory-info.",
+          "product": "Eve Light Strip"
+        }
+      ],
+      "notes": "hardwareBoardType in accessory-info, repeated as mDNS TXT dt. Naming hints only: use the variant probes for capabilities. Model numbers come from the vendor firmware images; null means none was found. FCC IDs are listed only where a filing under grantee 2AAFM was found. The vendor app also knows boards 204 and 54, which `variants` does not cover. Board 214 (Key Light Air MK.2) is a different protocol: elgato-key-light-air-mk2.yaml.\n",
+      "verification": "reported"
+    },
+    "http_status_codes": {
+      "200": "Success.",
+      "202": "Firmware chunk accepted; more chunks wanted.",
+      "400": "Malformed request, or firmware rejected. The body may carry an errors array.",
+      "403": "The request carried an Origin header. Native clients must not send one. Browsers add it to cross-origin writes and scripted reads and a page cannot remove it, so web code needs a local proxy.",
+      "404": "Unknown path, or a method that path does not support.",
+      "408": "Request timeout; the client can retry.",
+      "503": "Service not available.",
+      "notes": "From the community Key Light Mini firmware analysis. The 403 was tested live there (build 240). matterbridge-elgato ties it to Elgato's fix for CVE-2025-7202, so older firmware may still accept such requests.\n",
+      "verification": "reported"
+    },
+    "light_strip_pro_scenes": {
+      "firmware_only_paths": [
+        "/elgato/scene",
+        "/elgato/scene/data"
+      ],
+      "notes": "The two paths appear only in Light Strip Pro firmware strings; the vendor app does not call them. Their methods and bodies are not established, so do not send to them. Any scene write replaces the running scene.\n",
+      "scene_write": "PUT /elgato/lights with Content-Type: application/octet-stream and Content-Encoding: deflate. The compressed body layout is not documented here.",
+      "verification": "reported"
+    }
+  },
   "remaining_unknowns": [
-    "Wi-Fi reset procedures for original Key Light, Key Light Air, Key Light MK.2, Ring Light, Light Strip and Light Strip Pro need vendor citations or hardware confirmation.",
+    "Wi-Fi reset procedures for Key Light MK.2, Light Strip and Light Strip Pro need a vendor citation with timing, or hardware confirmation. The Light Strip Pro's FCC user manual has a reset page, but its timing has not been transcribed.",
+    "Light Remote pairingStatus values, the ledIndicator colour format, and whether PUT /elgato/lights/settings merges a partial object are not established.",
     "An independent provisioning client still needs the classic wifi-info key schedule reviewed for clean-room redistribution; steady-state control does not depend on it.",
     "The full scene catalogue is not enumerable from the device. A safe scene-preserving write path should cache complete observed scenes first.",
     "Battery status 1 has no established meaning (python-elgato's author never observed it; an earlier 'pre-charge' label had no cited source), and whether status 2 distinguishes fast from slow charging is unknown. status 0/2/3 and powerSource 0/1/2 follow python-elgato's models.py, not this project's capture.",

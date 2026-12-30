@@ -26,4 +26,5 @@
 
 /ip dns static
 remove [find where comment~"^liberatedbread:anova-precision-oven:"]
+add name=anovaculinary.io type=NXDOMAIN comment="liberatedbread:anova-precision-oven: anova-precision-oven"
 add name=iot-prod.anovaculinary.io type=NXDOMAIN comment="liberatedbread:anova-precision-oven: anova-precision-oven"

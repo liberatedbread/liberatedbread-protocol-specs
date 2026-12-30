@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4329,7 +4329,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12240,7 +12240,9 @@
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
 <p>Flowtoys LED flow-arts props — capsule 2.0/2.C light engines (podpoi,
 capsule poi, staffs, batons) and vision props (vision poi/staff/club/wand) —
-do not speak BLE directly. They use a proprietary 2.4 GHz "flowtoys connect"
+do not speak BLE directly. Podpoi count when fitted with a Capsule 2.0 light;
+Capsule 1 and podpoi v1 are not confirmed to work, and the Creators props are a
+different ESP32/Wi-Fi system. Connect props use a proprietary 2.4 GHz "flowtoys connect"
 radio protocol that runs on nRF24L01+-compatible radios. A hardware "connect
 bridge" (ESP32 + nRF24, sold as USB or pocket bridge) translates between the
 official "flowtoys connect" mobile app and the props. The app talks to
@@ -12321,11 +12323,18 @@ activate this spec.</p>
 <p><strong>Grouping props</strong>: from off, hold the prop button ~10 seconds until the
 LEDs flash or turn white. Every prop needs a group, even a single one.
 There are 5 fixed "public" groups (IDs 1–5) plus private groups with other
-16-bit IDs. To have the bridge learn a private group, put the props on their
-sync page/mode (page 2 mode 1 on older firmware; the current app says page 5
-mode 1) and start sync from the app/bridge.</p>
-<p><strong>Factory reset</strong>: the bridge stores WiFi credentials, its name and learned
-group IDs in ESP32 NVS — clearing NVS (reflash) resets it. A prop's group
+16-bit IDs. How the bridge learns a private group depends on the bridge:</p>
+<ul>
+<li><strong>Open bridge</strong> (original or 2.0.0 firmware): start sync, then put a prop on
+  page 2 mode 1 while it runs. This bridge ignores page 5 mode 1.</li>
+<li><strong>Production bridge</strong>: press a prop's button five times quickly (page 5
+  mode 1). That announces the group the prop is already in.</li>
+</ul>
+<p><strong>Factory reset</strong>: the open bridge stores WiFi credentials, its name and learned
+group IDs in ESP32 NVS. On the original firmware, clearing NVS (reflash) is the
+only reset. Community firmware 2.0.0 does it with the line
+<code>settings.factoryReset</code>, then restarts; hold button 1 or it goes back to sleep
+(read from its source, not tried on hardware). A prop's group
 membership is overwritten by re-grouping (the ~10 s button hold).</p>
 <p><strong>Rebinding to a new network</strong>: in place — send the <code>n&lt;ssid&gt;,&lt;password&gt;</code>
 command over BLE or the <code>/wifiSettings</code> OSC message; no reset needed.</p>
@@ -12334,7 +12343,8 @@ command over BLE or the <code>/wifiSettings</code> OSC message; no reset needed.
 <ol>
 <li><strong>BLE → bridge.</strong> Open firmware: Nordic UART Service
    <code>6e400001-b5a3-f393-e0a9-e50e24dcca9e</code>; write ASCII commands to
-   <code>6E400002-…</code>, notifications on <code>6E400003-…</code>; the app requests MTU 48.
+   <code>6E400002-…</code>; the app requests MTU 48. The original firmware never sends
+   anything on <code>6E400003-…</code>; the 2.0.0 BLE build answers there, one line at a time.
    Production bridge: service <code>49550001-aad5-59bd-934c-023d807e01d5</code>; write
    21-byte radio packets to <code>49550003-…</code>, hear packets on <code>49550002-…</code>.</li>
 <li><strong>WiFi/OSC → bridge.</strong> Bridge mDNS-advertises <code>_osc._udp</code>
@@ -12368,7 +12378,7 @@ command over BLE or the <code>/wifiSettings</code> OSC message; no reset needed.
 <tr>
 <td><code>6e400003-b5a3-f393-e0a9-e50e24dcca9e</code></td>
 <td>NUS TX</td>
-<td>Notifications</td>
+<td>Notifications; sent only by the 2.0.0 BLE build, never by the original firmware</td>
 </tr>
 <tr>
 <td><code>49550001-aad5-59bd-934c-023d807e01d5</code></td>
@@ -12501,7 +12511,7 @@ limitation above still applies.</p>
 <tr>
 <td>20</td>
 <td>1</td>
-<td>separate command flags (adjust, wakeup, poweroff, force_reload, save, delete, alternate)</td>
+<td>separate command flags (adjust, wakeup, poweroff, force_reload, save, delete, alternate); 0x80 has no known meaning, send 0</td>
 </tr>
 </tbody>
 </table>
@@ -12512,6 +12522,17 @@ uses 64-byte reports, with a zero report-ID byte prepended on host writes and
 little-endian fields. <code>Update</code> (<code>0x01</code>) starts the transfer; <code>Data</code> (<code>0x80</code>)
 carries up to 60 firmware bytes after its four-byte command word. Pad the image
 to a multiple of 60 bytes and follow the device's acknowledged write offset.</p>
+<p>Props use USB vendor ID <code>0xF107</code>, product ID <code>0x1000</code> (Capsule 2.0) or <code>0x1001</code>
+(Vision/Club). A Capsule running normally does not appear on USB. Two read-only
+queries report the update state (<code>0x00</code>) and the hardware and firmware versions
+(<code>0x10</code>). The spec has their layouts and the full update order.</p>
+<p>Images are listed at <code>https://updater.flowtoys.com/firmware/index.json</code> with size
+and SHA-256. As of 2026-12-10 the newest are flowOS 2.12 for Capsule revisions D
+and E and flowOS 2.10 for Vision revisions C, E and F. An image must match the
+prop's hardware revision, except that Capsule C and D accept each other's.</p>
+<p>After writing, read the version back before booting the new firmware. If it is
+not the image's version, leave the prop in its bootloader and try again. The
+updater sends no CRC, so this confirms the version, not every byte.</p>
 <p>For Vision/Club, an <strong>advanced</strong> app-mode <code>AppReset(Bootloader)</code> request
 (command <code>0xFF</code>, subject u32le <code>1</code>) enters the bootloader. Capsule uses the
 vendor's manual button sequence. The product string contains <code>bootloader</code> in

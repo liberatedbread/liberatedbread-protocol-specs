@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12092,7 +12092,9 @@ change: after a one-byte challenge reply any BLE client receives the
 temperature stream. The protocol was recovered from the vendor Android app
 and run against one T1 + P1 by
 <a href="https://github.com/DavisGoglin/yummly-thermometer">DavisGoglin/yummly-thermometer</a>
-(MIT), which is the source of every byte in this spec.</p>
+(MIT), the first source of the byte-level facts here; a first-hand static
+analysis of app 8.14 and the firmware bundled in it agrees with it and fills in
+the reset, update and model details.</p>
 <p>Two generations differ in almost everything on the wire:</p>
 <table>
 <thead>
@@ -12126,6 +12128,10 @@ exactly as the spec says, and confirm doneness with an instant-read
 thermometer against published safe minimum internal temperatures. The second
 channel is the probe <em>body</em>, not the oven air. The spec carries a
 <code>safety_advisory</code> saying so.</p>
+<p>Model numbers: XW2 is dock YTE000W5KD01 with probe YTE000W5KP01/KP02; XW3
+(retail YTE010W5M) is dock YTE000W5KD31/YTE010W5MD31 with probe
+YTE000W5KP31/YTE010W5MP31. Mastrad's 74500R dock and 74500P probe run firmware
+byte-identical to the XW3 parts, so the 74500 series is XW3, not XW2.</p>
 <h2 id="initial-setup">Initial Setup<a class="headerlink" href="#initial-setup" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -12160,11 +12166,17 @@ channel is the probe <em>body</em>, not the oven air. The spec carries a
 <p>Fit two AAA cells in the dock and charge the probe in it for at least 30
 minutes (manual). The dock only advertises while awake: lift the probe out, or
 wait for the blue LED to blink.</p>
-<p><strong>Factory reset</strong>: unknown. The manual's parts list names a pairing button on
-the dock and never says what it does; nothing in the protocol needs a reset.
-Removing the AAA cells is the only established way to restart the dock.</p>
-<p><strong>Rebinding</strong>: BLE only, no account binding on the device. Any central that
-answers the challenge reads the probe.</p>
+<p><strong>Factory reset</strong>: the dock can remember a phone and drop a different one. The
+vendor's fix, not yet run by this project:</p>
+<ul>
+<li><strong>T1</strong>: lift the probe out, forget "Yummly T1" in the phone's Bluetooth
+  settings, then hold the button on top of the dock for 5 seconds until both
+  lights go off and come back on.</li>
+<li><strong>T3</strong>: take the probe out of the dock and put it back in. No button hold is
+  documented.</li>
+</ul>
+<p><strong>Rebinding</strong>: BLE only, no account binding on the device. An unbonded client
+that answered the challenge read the one unit tested without any reset.</p>
 <h2 id="pairing">Pairing<a class="headerlink" href="#pairing" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -12184,7 +12196,7 @@ answers the challenge reads the probe.</p>
 </tr>
 <tr>
 <td>Bonding</td>
-<td><code>none</code> — the vendor app never bonded</td>
+<td><code>optional</code> — an unbonded client was served; the app never requests a bond but removes one when a thermometer is deleted</td>
 </tr>
 <tr>
 <td>One central at a time</td>
@@ -12197,7 +12209,8 @@ answers the challenge reads the probe.</p>
 </tbody>
 </table>
 <p><strong>Recovery</strong>: disconnect any other client, wake the dock by lifting the probe
-out, or remove and refit the AAA cells.</p>
+out, or remove and refit the AAA cells. If the dock still drops the link,
+forget it in the phone's Bluetooth settings and run the reset above.</p>
 <h2 id="protocol-summary">Protocol Summary<a class="headerlink" href="#protocol-summary" title="Permanent link">&para;</a></h2>
 <h3 id="xw2-t1-p1">XW2 (T1 + P1)<a class="headerlink" href="#xw2-t1-p1" title="Permanent link">&para;</a></h3>
 <table>
@@ -12227,7 +12240,7 @@ out, or remove and refit the AAA cells.</p>
 <tr>
 <td><code>0000fe59-0000-1000-8000-00805f9b34fb</code></td>
 <td>Nordic Secure DFU</td>
-<td>Present, unused by the app; firmware path only</td>
+<td>Present, unused in normal operation; firmware-update path only</td>
 </tr>
 </tbody>
 </table>
@@ -12273,7 +12286,7 @@ ignored:</p>
 <td>Probe status</td>
 <td><code>01 32</code></td>
 <td>wrapped <code>1e</code></td>
-<td><code>04</code> = connected</td>
+<td><code>04</code> = connected, <code>00</code> = not cooking, <code>01</code> = connection timeout</td>
 </tr>
 <tr>
 <td>Probe firmware / name / battery</td>
@@ -12298,9 +12311,9 @@ ignored:</p>
 <p><strong>Rotation packing</strong>: a packed value is a 4-bit selector <code>s</code> over a <code>W</code>-bit
 field (<code>W</code> = 20 core, 12 body, 4 battery) holding the reading rotated right by
 <code>s</code>. Decode by rotating the field left by <code>s</code> within <code>W</code> bits:
-<code>((field &lt;&lt; s) | (field &gt;&gt; (W - s))) &amp; ((1 &lt;&lt; W) - 1)</code>. Then clamp the core
-value to 320–2120 and divide by 10 (°F); clamp the body value to 32–572 (whole
-°F); map battery 0–9 to bars (1–3 → 1, 4–5 → 2, 6–8 → 3, 9 → 4).</p>
+<code>((field &lt;&lt; s) | (field &gt;&gt; (W - s))) &amp; ((1 &lt;&lt; W) - 1)</code>. Then divide the core
+value by 10 (°F); the body value is whole °F. The vendor app clamps to 320–2120
+and 32–572 for display; keep the raw value and flag one outside that range. Map battery 0–9 to bars (1–3 → 1, 4–5 → 2, 6–8 → 3, 9 → 4).</p>
 <p>Worked: <code>4b 01 20</code> → <code>0x20014b</code> → s = 2, field <code>0x0014b</code> → 1324 → 132.4 °F.
 <code>2d</code> → s = 2, nibble <code>1101</code> → <code>0111</code> = 7 → 3 bars. <code>33</code> → 9 → 4 bars.</p>
 <p>The XW2 dock battery, probe battery and body temperature have no entity in the
@@ -12347,8 +12360,10 @@ it; they are laid out in <code>payload_formats</code>.</p>
 <p>Both generations run Nordic Secure DFU on nRF52832. The XW3 commands that
 enter the bootloader (<code>01</code> for the dock, <code>a0 &lt;addr&gt; 01</code> for the probe) and the
 XW2 <code>01 ac</code> probe request are declared <code>advanced</code>; update mode advertises as
-<code>DFU T3</code> / <code>DFU P3</code> on XW3 and is unobserved on XW2. No vendor image is
-obtainable any more.</p>
+<code>DFU T3</code> / <code>DFU P3</code> on XW3 and is unobserved on XW2. The update service is
+gone, but app 8.14 bundles the last images (XW2 up to 1.53; XW3 dock 0.7.5,
+probe 0.8.7). All are signed with ECDSA P-256, so custom firmware is not
+expected to install; bootloader enforcement is untested.</p>
 <p><code>tests/test_yummly_smart_thermometer_spec.py</code> re-implements the rotation
 decode and the challenge code with the standard library and holds the spec's
 vectors and published frames to them.</p>

@@ -3615,7 +3615,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4245,7 +4245,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12077,6 +12077,25 @@ actually racing the 2026-09-22 cloud shutdown and which were not.</p>
 firmware, not evidence of a stock local surface, and it does not cover Gen
 1 or Gen 3. The recon below remains scoped to stock firmware.</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">What has been settled since this playbook was written</p>
+<p>The cloud retired on 2026-09-22, so the experiments that needed a live June
+server can no longer be run. Static analysis of a Gen 2 firmware dump
+(1.24.1.36), plus one owner's published LAN findings, answered several of the
+questions below. None of it was run on an oven by this project.</p>
+<ul>
+<li><strong>Pinning:</strong> the oven accepts only a system-trusted chain that contains
+  June's own certificate key or the GoDaddy intermediate or root key, on REST
+  and WebSocket. A private-CA redirect does not work on stock firmware.</li>
+<li><strong>Clock:</strong> it starts at the firmware build date (2022-09-15) and is corrected
+  later, apparently from public time servers.</li>
+<li><strong>TCP 8156:</strong> seen open for under a second at boot. The firmware ties it to a
+  key-check service with no control function.</li>
+<li><strong>Hostname:</strong> the firmware sets <code>June-Oven</code>; not yet seen in a DHCP lease.</li>
+</ul>
+<p>Details are in <a href="../june-oven/">June Oven</a>. Gen 1 and Gen 3 firmware has not been
+examined, so the tiers below still apply to them.</p>
+</div>
 <h2 id="the-shape-of-the-problem">The shape of the problem<a class="headerlink" href="#the-shape-of-the-problem" title="Permanent link">&para;</a></h2>
 <p>The stock oven is a <strong>pure outbound client</strong>. It is an Android appliance with
 Wi-Fi only — no Ethernet jack, no external USB, soldered eMMC, and ADB and
@@ -12167,18 +12186,12 @@ connection without decrypting anything.</p>
 <p><strong>NTP — the under-appreciated one.</strong> Watch for it, and note where it goes.
 Certificate validation needs a roughly correct clock, and Weber's own FAQ says
 the oven's clock is cloud-dependent (the display stays blank without Wi-Fi
-rather than showing a time). Two consequences nobody has written down:</p>
-<ul>
-<li>If the oven takes time from June's cloud rather than public NTP, then after
-  2026-09-22 its clock may be wrong on every boot — and TLS to <em>any</em> replacement
-  server could fail with <code>certificate_expired</code> or <code>certificate_not_yet_valid</code>,
-  for reasons that have nothing to do with pinning. A replacement cloud might
-  need to answer NTP too.</li>
-<li>Conversely, a device that boots with an unset clock often skips expiry
-  checking entirely, which would <em>help</em>.</li>
-</ul>
-<p>Either way it is decided by one <code>grep</code> over a pcap, and it changes what a
-replacement server has to implement. Do it early.</p>
+rather than showing a time). One owner's boot log shows a DNS query for
+<code>time.android.com</code>, and the Gen 2 firmware starts at its build date until the clock
+is corrected. The time exchange itself has not been captured, so whether the oven
+sets its clock from that server is inferred. Until the clock is right, TLS to <em>any</em>
+server can fail with <code>certificate_not_yet_valid</code>, for reasons that have nothing to
+do with pinning.</p>
 <p><strong>DHCP.</strong> The hostname the oven requests, its option-55 parameter list, and any
 vendor class identifier. These are stable per-firmware fingerprints and they
 belong in the spec's <code>device.identification</code>. Also record the MAC OUI — it names
@@ -12190,8 +12203,8 @@ Timing is protocol evidence you can gather without breaking a single cipher.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>python<span class="w"> </span>scripts/june_discover.py<span class="w"> </span>--address<span class="w"> </span>&lt;oven-ip&gt;<span class="w"> </span>--json
 </code></pre></div>
 <p>Included in this repo. It probes the ports that are here for a reason —
-including <strong>8156</strong>, the single unverified community report that has been the only
-local-path lead on record, and <strong>5555</strong>, ADB-over-TCP, which is reported removed
+including <strong>8156</strong>, which one owner saw open for under a second at boot (a key-check
+service, not a control path), and <strong>5555</strong>, ADB-over-TCP, which is reported removed
 but costs one packet to check. It distinguishes <em>refused</em> from <em>timed out</em>,
 because "the oven answered and is listening on nothing" is a far stronger result
 than "packets vanished", and it prints the negative as a finding rather than an
@@ -12207,8 +12220,7 @@ provisioning flow uses one. SSDP is not covered by this script: TCP 1900 is in
 the port list, but a UDP multicast announcement will not show up in a connect
 scan, so use <code>sudo nmap -sU -p1900</code> or a passive listener for that.</p>
 <p><strong>Publish whatever you get, including nothing.</strong> A documented negative from a
-named generation and firmware version is a real contribution here; the current
-state of the art is one person's unverified recollection of a port number.</p>
+named generation and firmware version is a real contribution here.</p>
 <p><strong>Sanitize first — the output is not publishable verbatim.</strong> The scan emits the
 address you gave it and the target's reverse-DNS name, both of which are yours
 rather than June's. Replace them with the placeholders in
@@ -12218,7 +12230,9 @@ candidates — an unfiltered browse returns every printer, TV and speaker on you
 segment, complete with hostnames and serial-shaped TXT keys — so publish the
 withheld <em>count</em>, never the records themselves.</p>
 <h2 id="tier-2-dns-redirect-and-the-tls-ladder">Tier 2 — DNS redirect and the TLS ladder<a class="headerlink" href="#tier-2-dns-redirect-and-the-tls-ladder" title="Permanent link">&para;</a></h2>
-<p>The decisive experiment, and per the correction above, the one that can wait.</p>
+<p>On Gen 2 firmware 1.24.1.36 the answer is already known from static analysis: the
+oven pins, so expect rejection at every step below. The ladder is still useful on
+Gen 1 and Gen 3, or to confirm that result on hardware.</p>
 <p>Point the oven's DNS at your own resolver and answer <code>messaging.junelife.com</code>
 and <code>api.junelife.com</code> with your bench box:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a># dnsmasq
@@ -12266,19 +12280,18 @@ distinguishes the failure modes, and they lead to different projects:</p>
 <td>4</td>
 <td>Both rejected</td>
 <td>—</td>
-<td>Pinning confirmed. Falls back to a local channel (Tier 1's 8156) or firmware, which is a much harder project</td>
+<td>Pinning confirmed. Only replacement firmware is left, which is a much harder project</td>
 </tr>
 </tbody>
 </table>
 <p>Read the alerts: <code>unknown_ca</code> means chain validation, <code>bad_certificate</code> or
 <code>handshake_failure</code> after a good chain suggests pinning, and
 <code>certificate_expired</code> points at the clock problem from Tier 0 rather than at
-trust. Note also that whether a confirmed pin is leaf- or CA-anchored is <strong>not</strong>
-decidable from outside — both look identical from the client side — and it does
-not change what you do next, so do not spend time on it.</p>
+trust. One owner's oven aborted a self-signed server with alert 46
+(<code>certificate_unknown</code>), which shows validation but not pinning by itself.</p>
 <p>No public certificate authority will ever issue for <code>junelife.com</code> to the
-community, because Weber controls the domain. Step 2's private CA is the
-realistic best case, not a publicly trusted cert for the real names.</p>
+community, because Weber controls the domain. Step 2's private CA was the
+realistic best case, and the pins found in the Gen 2 firmware rule it out there.</p>
 <h2 id="tier-3-what-a-redirect-buys-before-it-buys-control">Tier 3 — What a redirect buys before it buys control<a class="headerlink" href="#tier-3-what-a-redirect-buys-before-it-buys-control" title="Permanent link">&para;</a></h2>
 <p>Even with pinning confirmed and no path to control, the redirect is not wasted:</p>
 <ul>
@@ -12309,8 +12322,8 @@ the device's. Scrub before pushing; see <a href="../../CLEANROOM_RULES/"><code>d
 <li><code>device.discovery</code> should state, machine-readably, that there is <strong>nothing to
   find on the LAN</strong>, so consumers stop probing for it.</li>
 <li><code>device.identification</code> carries the DHCP hostname pattern and MAC OUI from
-  Tier 0 — real identification signals, unlike the speculative port 8156, which
-  belongs in <code>notes</code> as a hypothesis until Tier 1 settles it.</li>
+  Tier 0 — real identification signals, unlike port 8156, which is not a stable
+  open port and stays in <code>notes</code>.</li>
 <li><code>local_access.status</code> stays <code>none_known</code> until something answers. If Tier 1
   finds an open port that speaks anything useful, that is the finding that
   changes this device's story — and the mobile app's plan along with it.</li>

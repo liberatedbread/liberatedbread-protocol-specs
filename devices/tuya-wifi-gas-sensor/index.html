@@ -3501,7 +3501,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4131,7 +4131,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12288,11 +12288,11 @@ and re-pair. The old network does not need to be up.</p>
 </tr>
 <tr>
 <td>Framing</td>
-<td><code>0x000055aa</code> header, seq(4), command(4), length(4), payload, integrity(4), <code>0x0000aa55</code> trailer</td>
+<td><code>0x000055aa</code> header, seq(4), command(4), length(4), payload, integrity (CRC32, 4 bytes, on 3.1/3.3; HMAC-SHA256, 32 bytes, on 3.4), <code>0x0000aa55</code> trailer</td>
 </tr>
 <tr>
 <td>Encryption</td>
-<td>AES-128-ECB under the 16-char local key; 3.3 adds a <code>"3.3"</code>+padding version prefix and HMAC-SHA256 integrity; 3.4 prepends a session-key handshake (commands 0x03/0x04/0x05)</td>
+<td>AES-128-ECB under the 16-char local key; 3.3 adds a 15-byte version marker (<code>"3.3"</code> + 12 zero bytes) before the ciphertext, except on queries, heartbeats and refresh requests; 3.4 encrypts the marker with the payload and first runs a session-key handshake (commands 0x03/0x04/0x05)</td>
 </tr>
 <tr>
 <td>Data model</td>
@@ -12300,9 +12300,11 @@ and re-pair. The old network does not need to be up.</p>
 </tr>
 </tbody>
 </table>
-<p>Key message commands: <code>0x07</code> CONTROL (set DPs), <code>0x08</code> STATUS (push), <code>0x09</code>
-HEART_BEAT, <code>0x0a</code> DP_QUERY (<code>0x10</code> on 3.3+), <code>0x12</code> UPDATEDPS, <code>0x13</code>
-CONTROL_NEW. Reference implementation: <a href="https://github.com/jasonacox/tinytuya">tinytuya</a>.</p>
+<p>Key message commands: <code>0x07</code> CONTROL (set DPs; <code>0x0d</code> CONTROL_NEW on 3.4+),
+<code>0x08</code> STATUS (push), <code>0x09</code> HEART_BEAT, <code>0x0a</code> DP_QUERY (<code>0x10</code> on 3.4+),
+<code>0x12</code> UPDATEDPS (client request to refresh DPs), <code>0x13</code> UDP_NEW (encrypted
+discovery broadcast). The 3.4 bodies differ too: the query is <code>{}</code> and a write is
+<code>{"protocol":5,"t":&lt;int&gt;,"data":{"dps":{...}}}</code>. Reference implementation: <a href="https://github.com/jasonacox/tinytuya">tinytuya</a>.</p>
 <h3 id="rqbj-datapoints">rqbj datapoints<a class="headerlink" href="#rqbj-datapoints" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -12317,17 +12319,17 @@ CONTROL_NEW. Reference implementation: <a href="https://github.com/jasonacox/tin
 <tbody>
 <tr>
 <td style="text-align: right;">1</td>
-<td>self-check result</td>
+<td><code>checking_result</code></td>
 <td>enum</td>
 <td>ro</td>
 <td><code>checking</code> / <code>check_success</code> / <code>check_failure</code> / <code>others</code></td>
 </tr>
 <tr>
 <td style="text-align: right;">2</td>
-<td><code>gas_sensor_state</code></td>
+<td><code>gas_sensor_status</code></td>
 <td>enum</td>
 <td>ro</td>
-<td><strong>Gas alarm</strong>: <code>alarm</code> / <code>normal</code> (MCU-latched; not clearable over Wi-Fi)</td>
+<td><strong>Gas alarm</strong>: <code>alarm</code> / <code>normal</code> (MCU-latched; not clearable over Wi-Fi). Legacy code <code>gas_sensor_state</code>: <code>1</code> alarm, <code>2</code> alarm reset</td>
 </tr>
 <tr>
 <td style="text-align: right;">3</td>
@@ -12341,7 +12343,7 @@ CONTROL_NEW. Reference implementation: <a href="https://github.com/jasonacox/tin
 <td><code>gas_sensor_value</code></td>
 <td>value 0–1000</td>
 <td>ro</td>
-<td>Gas level — RQ400A: 0–100 ≈ % of trip point; C2: ppm</td>
+<td>Gas level — DY-RQ400A: 0–100 ≈ % of trip point; RQ400A-Update: %LEL = raw / 10 (per tuya-local); C2: ppm</td>
 </tr>
 <tr>
 <td style="text-align: right;">6</td>
@@ -12352,21 +12354,21 @@ CONTROL_NEW. Reference implementation: <a href="https://github.com/jasonacox/tin
 </tr>
 <tr>
 <td style="text-align: right;">8</td>
-<td>alarm melody</td>
-<td>enum 0–4</td>
+<td><code>alarm_ringtone</code></td>
+<td>enum <code>"1"</code>–<code>"5"</code></td>
 <td>rw</td>
-<td>Buzzer melody</td>
+<td>Buzzer melody (0–4 are the internal UART indices, not the LAN values)</td>
 </tr>
 <tr>
 <td style="text-align: right;">9</td>
-<td>self-check trigger</td>
+<td><code>self_checking</code></td>
 <td>bool</td>
 <td>rw</td>
 <td>Trigger self-test (result → DP 1)</td>
 </tr>
 <tr>
 <td style="text-align: right;">10</td>
-<td>preheat</td>
+<td><code>preheat</code></td>
 <td>bool</td>
 <td>ro</td>
 <td>Sensor warm-up in progress</td>
@@ -12394,13 +12396,15 @@ CONTROL_NEW. Reference implementation: <a href="https://github.com/jasonacox/tin
 </tr>
 </tbody>
 </table>
+<p>The codes on DPs 1, 2, 8, 9 and 10 are Tuya's standard codes for the category,
+matched to DP numbers by meaning; a product may use others.</p>
 <p>The exact DP set varies per productId — dump a new unit with a tinytuya scan
 before trusting the table.</p>
 <h3 id="inside-the-box-tuyamcu-uart">Inside the box: TuyaMCU UART<a class="headerlink" href="#inside-the-box-tuyamcu-uart" title="Permanent link">&para;</a></h3>
 <p>The Wi-Fi module and sensor MCU talk TuyaMCU serial (9600 8N1 on the RQ400A).
 This matters for the nuclear option: an ESPHome/OpenBeken build flashed onto
 the WB2S/CB2S over UART (RX1/TX1 pads, 3.3 V, via ltchiptool) keeps talking
-to the untouched sensor MCU — a complete 12-DP ESPHome config for the
+to the untouched sensor MCU — a complete 9-DP ESPHome config for the
 DY-RQ400A is published (see References).</p>
 <p><strong>Do not assume CloudCutter is available.</strong> The dumped DY-RQ400A stock firmware
 <strong>3.1.17</strong> is already on the CloudCutter known-patched list; <a href="https://github.com/tuya-cloudcutter/tuya-cloudcutter/issues/773">issue #773</a>
@@ -12458,7 +12462,7 @@ explicit attention after flashing:</p>
   DP set (tinytuya scan answers all four).</li>
 <li>433MHz side: remotes only, or also valve actuators? Is pairing state
   visible in any DP?</li>
-<li>CloudCutter feasibility of shipped firmware batches vs UART-only flashing.</li>
+<li>CloudCutter feasibility of firmware batches other than the patched 3.1.17.</li>
 <li>Does the MCU keep alarming with the Wi-Fi module removed?</li>
 </ul>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>

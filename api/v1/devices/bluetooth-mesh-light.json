@@ -107,7 +107,7 @@
         {
           "ble": {
             "pairing_required": false,
-            "pin_source": "Usually none. The capabilities message says whether the device wants a printed code or shows one.",
+            "pin_source": "Usually none. The capabilities message says whether the device wants a printed code or shows one. Sengled's own app uses no code, even when the light offers a printed one, unless a code was stored for that light.",
             "protocol": "Bluetooth Mesh provisioning over GATT (PB-GATT)",
             "read_characteristic": "00002adc-0000-1000-8000-00805f9b34fb",
             "service_uuid": "00001827-0000-1000-8000-00805f9b34fb",
@@ -153,8 +153,9 @@
     }
   },
   "evidence": {
-    "cross_checks": "Setup order and key rules agree with BlueZ. Light message layouts agree between Nordic's SDK and the messages Sengled's app sends. The worked examples were computed here from the standard's sample keys.\n",
+    "cross_checks": "Setup order and key rules agree with BlueZ. Light message layouts agree between Nordic's SDK and the messages Sengled's app sends. Luminar, an independent client for Sengled bulbs, uses the same opcodes for setup, on/off, brightness, colour temperature, scenes and schedules. Its tests run against a simulated bulb, and it covers neither colour nor makers' own messages. The worked examples were computed here from the standard's sample keys.\n",
     "hardware": "None tried.",
+    "sengled_hardware": "Sengled's certified Bluetooth modules use Telink TLSR825x chips, per their FCC manuals. Which bulbs contain them is not established.",
     "standard": "Key derivation, network packets, segmentation and encryption reproduce sample messages 6 and 22 from the Mesh specification exactly."
   },
   "helpful_urls": [
@@ -234,10 +235,24 @@
           "opcode": "801c",
           "parameters": "same as group add",
           "reply": "801f: status[1], then the same fields"
+        },
+        {
+          "name": "Publication set",
+          "opcode": "03",
+          "parameters": "element address[2], publish address[2], application key index and flags[2], hop limit[1], period[1], retransmit[1], model ID[2]",
+          "reply": "8019: status[1], then the same fields"
         }
       ],
       "notes": "Sent under the light's device key, to its first address, after setup.",
-      "order": "Read composition data, add the application key, then bind it to each light model listed. Status 0 is success."
+      "order": "Read composition data, add the application key, then bind it to each light model listed. Status 0 is success.",
+      "publication": {
+        "notes": "Makes a model send its state by itself. Key index is the low 12 bits; bit 12 is a flag for low-power nodes. Hop limit ff is the node's default. Period is steps (low 6 bits) with the unit in the top 2 bits: 0 = 100 ms, 1 = 1 s, 2 = 10 s, 3 = 10 min. Retransmit is a count (low 3 bits) and interval steps (top 5 bits).\n",
+        "sengled_app_example": {
+          "meaning": "Element address 2 sends the time (model 1200) to every light each 30 s. Sent only to a light that lists model 1200. It sets the low-power flag; that is the app's choice, not advice.",
+          "parameters": "0200ffff0010ff5e150012",
+          "verification": "reported"
+        }
+      }
     },
     "counters": "Every packet from one source address carries a 24-bit sequence number that must only go up. Lights remember the highest they have seen and silently drop anything lower, so a client that restarts from zero looks connected but controls nothing. Save the counter ahead of use. Read the IV index from the Secure Network Beacon: 01, flags[1], network ID[8], IV index[4], check value[8]. Two clients must never share a source address.\n",
     "encryption": {
@@ -247,7 +262,11 @@
     },
     "groups": {
       "addresses": "c000 to feff. ffff is every light.",
-      "notes": "Add the group address to each light model you want it to control: on/off, brightness, colour temperature and colour are separate models. Then send a light message to the group address as if it were one light. Use the unacknowledged form, or every light replies.\n"
+      "notes": "Add the group address to each light model you want it to control: on/off, brightness, colour temperature and colour are separate models. Then send a light message to the group address as if it were one light. Use the unacknowledged form, or every light replies.\n",
+      "sengled_app": {
+        "notes": "Sengled's app uses c000 to c006 for rooms, and d000 to d006 for its plug in the same rooms (c000 pairs with d000, and so on). It adds the group to whichever of models 1000, 1300, 1303, 1306 and 1307 the device lists. These are the app's habits, not limits of the bulbs.\n",
+        "verification": "reported"
+      }
     },
     "key_derivation": {
       "application_key_id": "Low 6 bits of AES-CMAC(AES-CMAC(s1(\"smk4\"), application key), \"id6\" || 01).",
@@ -528,7 +547,8 @@
         "time": "1200",
         "time_setup": "1201"
       },
-      "needs": "A light runs schedules only if it knows the time. If it has no time model, its schedules may never run. Set the time after setup and after any power cut.\n",
+      "needs": "A light runs schedules only if it knows the time. If it has no time model, its schedules may never run. Set the time after setup and after any power cut. Luminar's author reports one Sengled bulb with a single element, models 0000, 1000, 1300, 1303, 1304, 1203, 1204, 1206 and 1207, one vendor model, and no time model. It lists the schedule models but may never run one. Do not assume other Sengled products match.\n",
+      "slots": "16 (0 to 15). Sengled's app stops at ten schedules per light; that is the app's limit.",
       "time_fields": {
         "authority_and_leap_seconds": "Bit 0 is 1 for a trusted clock. The other 15 bits are leap seconds + 255.",
         "seconds": "Since 2000-01-01 00:00:00 TAI. That is UTC plus the leap seconds, 37 as of 2017.",
@@ -538,11 +558,16 @@
     "sengled_plug_power": {
       "applies_to": "Sengled plug B1C-NB7, product ID 101.",
       "basis": "Read from Sengled's app. Never seen on the air.",
+      "company_id": 369,
       "get": {
         "opcode": "fb7101",
         "parameters": "55, state[1] (0 off, 1 on), count[1]"
       },
-      "notes": "Ignore a status that does not start with 55. When the second layout is longer than nine bytes, the app shows the power only if byte 9 is 1.",
+      "notes": "Ignore a status that does not start with 55. When the second layout is longer than nine bytes, the app shows the power only if byte 9 is 1. Get and set share an opcode and differ in the first byte. The last two opcode bytes are the company ID, low byte first. The app defines get and set, but no place that sends either was found, so what they do is unknown; it only listens for the status. Set may take the optional fade bytes.",
+      "set": {
+        "opcode": "fb7101",
+        "parameters": "40, state[1] (0 off, 1 on), count[1]"
+      },
       "status": {
         "endianness": "little",
         "example": {
@@ -552,7 +577,7 @@
         "first_byte": 85,
         "layouts": [
           {
-            "power_length": 5,
+            "power_length": 4,
             "power_offset": 2,
             "total_length": 15
           },
@@ -566,6 +591,129 @@
         "scale": 0.1,
         "unit": "W"
       },
+      "verification": "reported"
+    },
+    "sengled_product_ids": {
+      "basis": "The product list in Sengled's app. It is a catalogue, not proof that each model works with this spec.",
+      "notes": "Compare with `product` in the composition data, but only when the device is already known to be Sengled's. Other makers use the same numbers for other things. The company ID that Sengled's bulbs report is not known.\n",
+      "products": [
+        {
+          "id": 6,
+          "model": "B11-N11"
+        },
+        {
+          "id": 7,
+          "model": "B11-U21"
+        },
+        {
+          "id": 8,
+          "model": "B11-N1E"
+        },
+        {
+          "id": 9,
+          "model": "B11-U31"
+        },
+        {
+          "id": 10,
+          "model": "B11-U2E"
+        },
+        {
+          "id": 11,
+          "model": "B12-N11"
+        },
+        {
+          "id": 12,
+          "model": "B1K-N1G"
+        },
+        {
+          "id": 13,
+          "model": "B11-U3E"
+        },
+        {
+          "id": 15,
+          "model": "B11-N12"
+        },
+        {
+          "id": 101,
+          "model": "B1C-NB7"
+        },
+        {
+          "id": 102,
+          "model": "B1F-N5E"
+        },
+        {
+          "id": 103,
+          "model": "B16-N1E"
+        },
+        {
+          "id": 104,
+          "model": "B11-N13"
+        },
+        {
+          "id": 105,
+          "model": "B11-N14"
+        },
+        {
+          "id": 107,
+          "model": "B11-N1E1"
+        },
+        {
+          "id": 201,
+          "model": "B12-N1E"
+        },
+        {
+          "id": 202,
+          "model": "B11-J11"
+        },
+        {
+          "id": 203,
+          "model": "B11-J12"
+        },
+        {
+          "id": 204,
+          "model": "B16-N11"
+        },
+        {
+          "id": 205,
+          "model": "B16-N12"
+        },
+        {
+          "id": 206,
+          "model": "B11-N15"
+        },
+        {
+          "id": 207,
+          "model": "B11-N16"
+        },
+        {
+          "id": 301,
+          "model": "B1G-G8E"
+        },
+        {
+          "id": 302,
+          "model": "B11-J1E"
+        },
+        {
+          "id": 303,
+          "model": "B1F-N5G"
+        },
+        {
+          "id": 304,
+          "model": "B1G-G8EX"
+        },
+        {
+          "id": 305,
+          "model": "B1G-G8EY"
+        },
+        {
+          "id": 503,
+          "model": "B1E-G7F"
+        },
+        {
+          "id": 1025,
+          "model": "B11-N1E2"
+        }
+      ],
       "verification": "reported"
     },
     "standard_samples": {
@@ -610,6 +758,26 @@
         }
       ],
       "notes": "Sample keys and messages printed in the Bluetooth Mesh specification. Public test values, not anybody's keys."
+    },
+    "telink_online_status": {
+      "basis": "Read from Sengled's app, which uses it only if the service is there. Never seen on the air, and not known to be on any retail Sengled bulb.",
+      "characteristic": "00010203-0405-0607-0809-0a0b0c0d1a11",
+      "decryption": "XOR the records with AES-ECB(key, block number[1] || header[4] || eleven zero bytes), one block per 16 bytes, numbered from 0. To check, start with X = AES-ECB(key, header[4] || record bytes length[1] || eleven zero bytes); for each 16 decrypted bytes (the last block may be short), XOR them into X and set X = AES-ECB(key, X). The check value is the first 2 bytes of X.\n",
+      "header": "Byte 0 is 62. The low 4 bits of byte 1 are the length of one record. Ignore the packet if byte 0 differs.",
+      "key": "The network's beacon key: k1(network key, s1(\"nkbk\"), \"id128\" || 01).",
+      "notes": "A chip maker's extra, not part of the standard. One connected light reports the state of the others. The notification is encrypted, so its raw bytes past the first four mean nothing until decrypted. It has no proxy framing.\n",
+      "optional": true,
+      "packet": "header[4] in the clear, encrypted records, check value[2].",
+      "record": {
+        "address": "[2], little-endian, top bit ignored. 0 ends the list.",
+        "brightness": "[1]. 0 is off. The scale was not established.",
+        "colour_temperature": "[1]. The scale was not established.",
+        "sequence": "[1]. 0 means that light is offline.",
+        "unused": "[1] or more. The app needs at least this one byte but ignores it."
+      },
+      "service": "00010203-0405-0607-0809-0a0b0c0d1a10",
+      "start": "Subscribe, then write 01 without response to the same characteristic.",
+      "verification": "reported"
     },
     "worked_examples": [
       {
@@ -700,7 +868,7 @@
     ]
   },
   "remaining_unknowns": [
-    "Whether any particular retail bulb accepts setup from an app other than its maker's. The standard allows it; makers can demand a code.",
+    "Which retail bulbs accept setup from an app other than their maker's. Luminar's author reports setting up reset Sengled Dual Mode bulbs with no code. We have not tried it, and other brands are unknown; makers can demand a code.",
     "The hardware reset for each product.",
     "Which retail lights list the standard light models and still need vendor messages."
   ],

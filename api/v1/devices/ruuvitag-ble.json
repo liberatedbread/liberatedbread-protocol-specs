@@ -5,6 +5,14 @@
       "measurement",
       "temperature"
     ],
+    "companion_apps": [
+      {
+        "name": "Ruuvi Station",
+        "package": "com.ruuvi.station",
+        "platform": "android",
+        "role": "primary"
+      }
+    ],
     "discovery": {
       "identity": {
         "display": "local_name",
@@ -21,10 +29,10 @@
             },
             "manufacturer_data": {
               "company_id": 1177,
-              "description": "Ruuvi (0x0499); decode by the leading format byte (0x05 / 0x03)."
+              "description": "Ruuvi (0x0499); decode by the leading format byte (0x05 / 0x03 / 0xC5)."
             }
           },
-          "notes": "Passive scan: match company id 0x0499, decode DF5 (or legacy DF3).",
+          "notes": "Passive scan: match company id 0x0499, decode DF5 (or legacy DF3, or DFC5). The name \"Ruuvi XXXX\" and the Nordic UART Service UUID are only in the scan response of connectable tags, so matching on the name needs an active scan. Do not identify a tag by the Nordic UART UUID; many unrelated products use it.\n",
           "type": "ble_scan"
         }
       ],
@@ -34,13 +42,13 @@
       "manufacturer_data": {
         "company_id": 1177,
         "company_id_hex": "0x0499",
-        "description": "Ruuvi Innovations. The first payload byte selects the format (0x05 = DF5 / RAWv2, 0x03 = DF3 / RAWv1). Name prefix \"Ruuvi\".\n"
+        "description": "Ruuvi Innovations. The first payload byte selects the format (0x05 = DF5 / RAWv2, 0x03 = DF3 / RAWv1, 0xC5 = DFC5 / Cut-RAWv2). Name prefix \"Ruuvi\", in the scan response only.\n"
       }
     },
     "manufacturer": "Ruuvi Innovations Ltd",
     "manufacturer_status": "active",
     "name": "RuuviTag Environmental Sensor",
-    "notes": "The RuuviTag is an open BLE environmental sensor. Ruuvi publishes its advertisement formats and firmware, so this is a clean open target: passive BLE listen, no pairing, no cloud. Data is in the BLE Manufacturer Specific Data under company id 0x0499 (on-air little-endian 99 04); the format is discriminated by the first payload byte (0x05 = Data Format 5 / RAWv2, 0x03 = Data Format 3 / RAWv1).\nDATA FORMAT 5 (RAWv2), 24-byte payload, multi-byte fields MSB-first:\n  @0 format id 0x05\n  @1-2 temperature s16 x0.005 C (invalid 0x8000)\n  @3-4 humidity u16 x0.0025 % (invalid 0xFFFF)\n  @5-6 pressure u16, 1 Pa with -50000 Pa offset (invalid 0xFFFF)\n  @7-8/@9-10/@11-12 acceleration X/Y/Z s16, 1 mG (invalid 0x8000)\n  @13-14 power info: upper 11 bits battery mV (+1600 offset; raw 0x7FF\n         unavailable), lower 5 bits TX power (2 dBm step, -40 offset;\n         raw 0x1F unavailable)\n  @15 movement counter u8 (invalid 0xFF)\n  @16-17 measurement sequence u16 (invalid 0xFFFF)\n  @18-23 MAC address (FF FF FF FF FF FF unavailable)\n\nDATA FORMAT 3 (RAWv1), 14-byte legacy: @0 0x03; @1 humidity u8 x0.5 %; @2-3 sign-magnitude temperature: (-1 if byte2 & 0x80 else +1) * ((byte2 & 0x7F) + byte3/100) C, NOT int16; @4-5 pressure u16 BE + 50000 Pa; @6-7/@8-9/@10-11 accel X/Y/Z s16 BE mG; @12-13 battery u16 BE mV.\n",
+    "notes": "The RuuviTag is an open BLE environmental sensor. Ruuvi publishes its advertisement formats and firmware, so this is a clean open target: passive BLE listen, no pairing, no cloud. Data is in the BLE Manufacturer Specific Data under company id 0x0499 (on-air little-endian 99 04); the format is discriminated by the first payload byte (0x05 = Data Format 5 / RAWv2, 0x03 = Data Format 3 / RAWv1, 0xC5 = Data Format C5 / Cut-RAWv2). Logged history is the one thing that needs a connection: see the Nordic UART Service.\nDATA FORMAT 5 (RAWv2), 24-byte payload, multi-byte fields MSB-first:\n  @0 format id 0x05\n  @1-2 temperature s16 x0.005 C (invalid 0x8000)\n  @3-4 humidity u16 x0.0025 % (invalid 0xFFFF)\n  @5-6 pressure u16, 1 Pa with -50000 Pa offset (invalid 0xFFFF)\n  @7-8/@9-10/@11-12 acceleration X/Y/Z s16, 1 mG (invalid 0x8000)\n  @13-14 power info: upper 11 bits battery mV (+1600 offset; raw 0x7FF\n         unavailable), lower 5 bits TX power (2 dBm step, -40 offset;\n         raw 0x1F unavailable)\n  @15 movement counter u8 (invalid 0xFF)\n  @16-17 measurement sequence u16 (invalid 0xFFFF)\n  @18-23 MAC address (FF FF FF FF FF FF unavailable)\n\nDATA FORMAT 3 (RAWv1), 14-byte legacy: @0 0x03; @1 humidity u8 x0.5 %; @2-3 sign-magnitude temperature: (-1 if byte2 & 0x80 else +1) * ((byte2 & 0x7F) + byte3/100) C, NOT int16; @4-5 pressure u16 BE + 50000 Pa; @6-7/@8-9/@10-11 accel X/Y/Z s16 BE mG; @12-13 battery u16 BE mV.\nDATA FORMAT C5 (Cut-RAWv2), 18-byte, which Ruuvi marks Beta: DF5 without the acceleration, so every field after pressure moves up six bytes. See payload_formats.data_format_c5. Nothing found says stock firmware sends it by default.\nCADENCE: as of firmware 3.28.13 the default advertisement interval is 1285 ms plus a random 0-10 ms (211 ms on test builds, 8995 ms on long-life builds, each plus the same 0-10 ms). The tech specs give a 0.4 Hz sensor refresh, slower than the default broadcast, so consecutive advertisements can repeat one measurement: de-duplicate on the DF5/DFC5 sequence number. The tag also logs temperature, humidity and pressure every 5 minutes and keeps 10 days.\nHARDWARE AND FIRMWARE: nRF52832, 512 kB flash, 64 kB RAM. Some special editions use an nRF52811 and have no bootloader, so they update only over the wired debug (SWD) port. The firmware is open source on GitHub; updates go over Nordic BLE DFU (see features).\nMODELS: the RuuviTag Pro has a different enclosure and a TMP117 temperature sensor, and not every RuuviTag or RuuviTag Pro model measures humidity. Treat the humidity sentinel as a missing sensor, not a fault. No on-air way to tell the Pro apart is documented.\n",
     "openness": {
       "notes": "Ruuvi publishes the data formats and firmware; nothing was reverse- engineered. Company id 0x0499 is Ruuvi's own SIG assignment.\n",
       "reverse_engineered": false,
@@ -81,7 +89,7 @@
         "applicable": true,
         "confidence": "medium",
         "description": "The reset is the battery, and that is the whole procedure: Ruuvi documents no button-based reset and no hold time. A related detail from the same page saves a lot of confusion — the sensors appear in a phone's Bluetooth settings but cannot be connected from there, which is exactly what an advertisement-first device that never bonds looks like, and not a fault to be reset away.\n",
-        "effect": "Restarts the sensor and, on stock firmware, clears the measurement history held on the tag. There are no credentials, no bond and no network membership to clear — a RuuviTag broadcasts and nothing else.\n",
+        "effect": "Restarts the sensor and, on stock firmware, clears the measurement history held on the tag. There are no credentials, no bond and no network membership to clear: live telemetry is broadcast, and the history is read over an unpaired connection.\n",
         "procedures": [
           {
             "basis": "Ruuvi's own support documentation on powering and resetting RuuviTag.",
@@ -120,7 +128,7 @@
           "verified": false
         }
       ],
-      "notes": "Nothing to provision: the tag ships broadcasting. A magnet/button and the Ruuvi Station app can change the interval, but the sensor stream needs no onboarding.\n",
+      "notes": "Nothing to provision: the tag ships broadcasting, and the sensor stream needs no onboarding.\n",
       "rejoin": {
         "in_place_supported": true,
         "notes": "No network membership; reading is passive.",
@@ -129,7 +137,7 @@
       "required": false
     },
     "testing": {
-      "notes": "Not driven against hardware by this project. The DF5/DF3 byte layouts and company id 0x0499 are from Ruuvi's own published data-format documentation.\n",
+      "notes": "Not driven against hardware by this project. The DF5/DF3 byte layouts and company id 0x0499 are from Ruuvi's own published data-format documentation. So are DFC5, the history read and the firmware-update facts. What the vendor app does is from static reading of the app.\n",
       "status": "untested"
     }
   },
@@ -157,6 +165,72 @@
       "name": "Battery Voltage",
       "platform": "sensor",
       "unit": "mV"
+    },
+    {
+      "name": "Acceleration X",
+      "notes": "Milli-g. DF5 and DF3 only; DFC5 does not carry it.",
+      "platform": "sensor",
+      "unit": "mG"
+    },
+    {
+      "name": "Acceleration Y",
+      "notes": "Milli-g. DF5 and DF3 only; DFC5 does not carry it.",
+      "platform": "sensor",
+      "unit": "mG"
+    },
+    {
+      "name": "Acceleration Z",
+      "notes": "Milli-g. DF5 and DF3 only; DFC5 does not carry it.",
+      "platform": "sensor",
+      "unit": "mG"
+    },
+    {
+      "name": "Movement Counter",
+      "notes": "Wraps after 254. Not in DF3.",
+      "platform": "sensor"
+    },
+    {
+      "name": "TX Power",
+      "notes": "Not in DF3.",
+      "platform": "sensor",
+      "unit": "dBm"
+    },
+    {
+      "name": "Measurement Sequence",
+      "notes": "Counts measurements, not transmissions; use it to de-duplicate. Not in DF3.",
+      "platform": "sensor"
+    }
+  ],
+  "features": [
+    {
+      "dfu": {
+        "dfu_mode": {
+          "local_names": [
+            "RuuviBoot"
+          ],
+          "notes": "Also matches the normal name prefix \"Ruuvi\", so check for this name first."
+        },
+        "enter": {
+          "how": "unknown",
+          "notes": "For firmware 1.x/2.x the vendor documents holding button B and tapping R to reset. That is not universal: the tech specs list a single button. A connectable tag is also documented to have the Nordic buttonless DFU service, but the vendor pages give no UUID or entry bytes for it.\n"
+        },
+        "image": {
+          "format": "nrfutil DFU zip",
+          "notes": "Ruuvi publishes the firmware and its release images on GitHub (ruuvi/ruuvi.firmware.c for 3.x, ruuvi/ruuvitag_fw for 1.x/2.x), and the vendor app installs the latest GitHub release. What signature a stock bootloader checks is not established here.\n",
+          "signing": "unknown",
+          "source": "public_url"
+        },
+        "mechanisms": [
+          "nordic_secure_dfu"
+        ],
+        "notes": "The 1.x/2.x bootloader runs in debug mode and skips hardware and firmware version checks. The 3.x bootloader enforces them, with hardware version 0xB0 on boards B1 to B7.1 whatever sensors are fitted. nRF52811 special editions have no bootloader and can only be flashed over SWD. From vendor documentation; not exercised against hardware.\n",
+        "recovery": {
+          "interrupted": "unknown"
+        },
+        "transport": "ble",
+        "verification": "reported"
+      },
+      "type": "firmware_update"
     }
   ],
   "helpful_urls": [
@@ -311,12 +385,126 @@
         }
       ],
       "parse_rules": [
-        "A leading byte 0x03 is the legacy 14-byte DF3 layout instead; decode accordingly.",
+        "A leading byte 0x03 is the legacy 14-byte DF3 layout and 0xC5 the 18-byte DFC5 layout instead; decode accordingly.",
         "Treat per-field sentinels as unavailable before sign extension or scaling: 0x8000 / 0xFFFF / 0xFF, battery raw 0x7FF, TX raw 0x1F, and all-ones MAC.",
         "The power fixture uses raw 0xAC36: battery = (0xAC36 >> 5) + 1600 = 2977 mV and TX = -40 + 2*(0xAC36 & 0x1F) = +4 dBm."
       ]
+    },
+    "data_format_c5": {
+      "description": "Cut-RAWv2 (DFC5), 18-byte manufacturer-data payload, marked Beta by Ruuvi; multi-byte fields MSB-first. DF5 without acceleration.",
+      "example": "c5 12 fc 53 94 c3 7c ac 36 42 00 cd 00 00 5e 00 53 00",
+      "fields": [
+        {
+          "description": "byte 0 = 0xC5.",
+          "index": 0,
+          "length": 1,
+          "name": "format"
+        },
+        {
+          "description": "s16 BE @1, x0.005 C; 0x8000 invalid.",
+          "index": 1,
+          "length": 2,
+          "name": "temperature",
+          "scale": 0.005,
+          "unit": "C"
+        },
+        {
+          "description": "u16 BE @3, x0.0025 %; 0xFFFF invalid.",
+          "index": 3,
+          "length": 2,
+          "name": "humidity",
+          "scale": 0.0025,
+          "unit": "%"
+        },
+        {
+          "description": "u16 BE @5, raw + 50000 Pa; 0xFFFF invalid.",
+          "index": 5,
+          "length": 2,
+          "name": "pressure",
+          "unit": "Pa",
+          "value_offset": 50000
+        },
+        {
+          "description": "u16 BE @7, split and scaled exactly as DF5 power_info.",
+          "index": 7,
+          "length": 2,
+          "name": "power_info"
+        },
+        {
+          "description": "u8 @9; 0xFF invalid.",
+          "index": 9,
+          "length": 1,
+          "name": "movement_counter"
+        },
+        {
+          "description": "u16 BE @10; 0xFFFF invalid.",
+          "index": 10,
+          "length": 2,
+          "name": "sequence"
+        },
+        {
+          "description": "Six-byte MAC @12; all 0xFF means unavailable.",
+          "index": 12,
+          "length": 6,
+          "name": "mac"
+        }
+      ],
+      "parse_rules": [
+        "The example decodes to 24.3 C, 53.49 %RH, 100044 Pa, 2977 mV, +4 dBm, movement 66 and sequence 205.",
+        "The example is not the vendor's vector verbatim: Ruuvi's published C5 vectors start with 0x05, contradicting its own table, so the first byte is corrected to 0xC5 here and the MAC is a placeholder.",
+        "Do not tell DFC5 from DF5 by length alone; dispatch on the format byte."
+      ]
+    },
+    "history_entry": {
+      "description": "11-byte log message notified on the Nordic UART TX characteristic, big-endian. Carries one quantity at one time.",
+      "example": "3a 30 10 5d 57 fe ad 00 00 09 8d",
+      "fields": [
+        {
+          "description": "The endpoint the request came from: 0x3A for an all-data request, otherwise the requested quantity.",
+          "index": 0,
+          "length": 1,
+          "name": "destination"
+        },
+        {
+          "description": "0x30 temperature, 0x31 humidity, 0x32 pressure; 0x3A only on the end marker of an all-data request.",
+          "index": 1,
+          "length": 1,
+          "name": "quantity"
+        },
+        {
+          "description": "0x10 log data, 0xF0 error (timeout).",
+          "index": 2,
+          "length": 1,
+          "name": "type"
+        },
+        {
+          "description": "u32 BE @3, Unix seconds.",
+          "index": 3,
+          "length": 4,
+          "name": "timestamp",
+          "unit": "s"
+        },
+        {
+          "description": "BE @7, by quantity: 0x30 s32 x0.01 C; 0x31 u32 x0.01 %; 0x32 u32 x1 Pa.",
+          "index": 7,
+          "length": 4,
+          "name": "value"
+        }
+      ],
+      "parse_rules": [
+        "Ignore a notification that is not 11 bytes with the header your request expects: 30 30 / 31 31 / 32 32 for one quantity; 3A 30, 3A 31, 3A 32 and the final 3A 3A for all data.",
+        "Type 0x10 with eight 0xFF payload bytes is the end of the data.",
+        "Type 0xF0 with eight 0xFF payload bytes is the tag giving up after 5 minutes, NOT the end of the data. Send the request again with start_time set to the last timestamp received. Check the type byte; the payloads are identical.",
+        "The vendor app also treats a humidity or pressure value of 0xFFFFFFFF as unavailable; the vendor page does not mention it.",
+        "The example is 24.45 C at 2019-08-17 13:18:37 UTC, built from the vendor's sample values. The vendor page misprints that timestamp's date as 2019-08-13. A value of FF FF F8 AC is -18.76 C."
+      ]
     }
   },
+  "remaining_unknowns": [
+    "Layout of the heartbeat notification (first byte 0x05) on the Nordic UART TX characteristic.",
+    "UUIDs and entry bytes of the buttonless DFU service on stock firmware.",
+    "Which firmware builds, if any, send Data Format C5 by default."
+  ],
   "services": [
     {
       "characteristics": [
@@ -330,8 +518,172 @@
         }
       ],
       "name": "Generic Access (standard)",
-      "notes": "Placeholder connectable surface. RuuviTag telemetry is in the manufacturer advertisement (company id 0x0499), decoded in payload_formats. Firmware also offers a Nordic UART GATT for history on some builds (not documented here).\n",
+      "notes": "Live RuuviTag telemetry is in the manufacturer advertisement (company id 0x0499), decoded in payload_formats. The vendor documents three further services on a connectable tag: Device Information, Nordic UART (both below) and Nordic buttonless DFU, whose UUIDs its pages do not give.\n",
       "uuid": "00001800-0000-1000-8000-00805f9b34fb"
+    },
+    {
+      "characteristics": [
+        {
+          "name": "Manufacturer Name String",
+          "properties": [
+            "read"
+          ],
+          "uuid": "00002a29-0000-1000-8000-00805f9b34fb"
+        },
+        {
+          "name": "Model Number String",
+          "properties": [
+            "read"
+          ],
+          "uuid": "00002a24-0000-1000-8000-00805f9b34fb"
+        },
+        {
+          "name": "Firmware Revision String",
+          "notes": "The version may follow a text prefix; the vendor app skips to the first digit.",
+          "properties": [
+            "read"
+          ],
+          "uuid": "00002a26-0000-1000-8000-00805f9b34fb"
+        }
+      ],
+      "name": "Device Information (standard)",
+      "notes": "The vendor app reads manufacturer, model and firmware in that order, and tries a history read only when the firmware is 3.28.12 or later. That gate is the app's own; no vendor page calls 3.28.12 the first firmware with history.\n",
+      "uuid": "0000180a-0000-1000-8000-00805f9b34fb"
+    },
+    {
+      "characteristics": [
+        {
+          "commands": {
+            "read_history_all": {
+              "description": "Request logged temperature, humidity and pressure from start_time to the end of the log.",
+              "parameters": {
+                "current_time": {
+                  "description": "Current time, Unix seconds.",
+                  "endianness": "big",
+                  "type": "uint32",
+                  "unit": "s"
+                },
+                "start_time": {
+                  "description": "Oldest entry wanted, Unix seconds.",
+                  "endianness": "big",
+                  "type": "uint32",
+                  "unit": "s"
+                }
+              },
+              "template": [
+                58,
+                58,
+                17,
+                "{current_time}",
+                "{start_time}"
+              ],
+              "verification": "reported"
+            },
+            "read_history_humidity": {
+              "description": "Request logged humidity from start_time to the end of the log.",
+              "notes": "Built from the vendor's endpoint table; its worked examples show only the temperature and all-data requests.",
+              "parameters": {
+                "current_time": {
+                  "description": "Current time, Unix seconds.",
+                  "endianness": "big",
+                  "type": "uint32",
+                  "unit": "s"
+                },
+                "start_time": {
+                  "description": "Oldest entry wanted, Unix seconds.",
+                  "endianness": "big",
+                  "type": "uint32",
+                  "unit": "s"
+                }
+              },
+              "template": [
+                49,
+                49,
+                17,
+                "{current_time}",
+                "{start_time}"
+              ],
+              "verification": "reported"
+            },
+            "read_history_pressure": {
+              "description": "Request logged pressure from start_time to the end of the log.",
+              "notes": "Built from the vendor's endpoint table; its worked examples show only the temperature and all-data requests.",
+              "parameters": {
+                "current_time": {
+                  "description": "Current time, Unix seconds.",
+                  "endianness": "big",
+                  "type": "uint32",
+                  "unit": "s"
+                },
+                "start_time": {
+                  "description": "Oldest entry wanted, Unix seconds.",
+                  "endianness": "big",
+                  "type": "uint32",
+                  "unit": "s"
+                }
+              },
+              "template": [
+                50,
+                50,
+                17,
+                "{current_time}",
+                "{start_time}"
+              ],
+              "verification": "reported"
+            },
+            "read_history_temperature": {
+              "description": "Request logged temperature from start_time to the end of the log.",
+              "parameters": {
+                "current_time": {
+                  "description": "Current time, Unix seconds.",
+                  "endianness": "big",
+                  "type": "uint32",
+                  "unit": "s"
+                },
+                "start_time": {
+                  "description": "Oldest entry wanted, Unix seconds.",
+                  "endianness": "big",
+                  "type": "uint32",
+                  "unit": "s"
+                }
+              },
+              "template": [
+                48,
+                48,
+                17,
+                "{current_time}",
+                "{start_time}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "UART RX (requests to the tag)",
+          "properties": [
+            "write"
+          ],
+          "uuid": "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
+        },
+        {
+          "name": "UART TX (replies from the tag)",
+          "notes": "History replies are payload_formats.history_entry. Not every notification is one: the vendor app treats a value starting 0x05 as a heartbeat, whose layout is not established.\n",
+          "properties": [
+            "read",
+            "notify"
+          ],
+          "uuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
+        }
+      ],
+      "initialization": [
+        {
+          "characteristic": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+          "notes": "Do this within 12 s of connecting on production firmware (120 s on development builds), or the tag assumes a lockup and reboots. Wait for the subscription to be acknowledged before writing to RX. Reported by the vendor's connection page, which it marks Beta.\n",
+          "subscribe": true,
+          "when": "connect"
+        }
+      ],
+      "name": "Nordic UART Service (logged history)",
+      "notes": "Messages are 11 bytes: destination, source, type, then 8 payload bytes. An odd type is a read. Each characteristic carries at most 20 bytes. Write a request to RX, collect payload_formats.history_entry notifications on TX. A read always runs to the end of the log; there is no end-time bound.\n",
+      "uuid": "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
     }
   ]
 }

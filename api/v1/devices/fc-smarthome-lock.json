@@ -1,13 +1,86 @@
 {
   "cloud": {
     "auth": {
-      "notes": "Owner account and raw device record. No cloud endpoint, key or credential is reproduced. Replacement clients must use ordinary CA/hostname validation and currently supported TLS rather than copying the public Python client's disabled verification or legacy cipher choices.",
+      "endpoint": "/v2/login/loginPassword",
+      "notes": "Owner account and raw device record. No key or credential is reproduced. Login also needs app-install key material, which exists in the public client's setup but is deliberately not copied here. The cloud login negotiates its own per-session key, separate from the BLE initial key and BLE session keys. Replacement clients must use ordinary CA/hostname validation and currently supported TLS rather than copying the public Python client's disabled verification or legacy cipher choices.",
       "type": "other",
       "verification": "reported"
     },
-    "failure_mode": "Initial owner record acquisition and fresh provisioning stop without the service. Once bluetoothKey/deviceBindUserId are cached, local BLE session negotiation and read-only queries need no cloud. There is no supported redacted offline export/import workflow, and reset does not guarantee a new independent client can be provisioned offline.\n",
-    "hosts": [],
-    "notes": "Official Wi-Fi onboarding requirements do not make later BLE traffic cloud-dependent. Raw TCP 4067 and Alink/CoAP are separate unevaluated channels.",
+    "egress": [
+      {
+        "basis": "The public client's endpoint table names the host and its author verified the API there; the same author's router capture of one L5 shows the lock resolving this name and opening TCP 4067 to it. Not observed by this project.",
+        "contacted_by": "both",
+        "host": "www.fcsmartlock.com",
+        "notes": "The app uses HTTPS on 443. The lock itself uses TCP 4067, opened after a doorbell press or a 4 then # wake.",
+        "ports": [
+          {
+            "port": 443,
+            "protocol": "tcp"
+          },
+          {
+            "port": 4067,
+            "protocol": "tcp"
+          }
+        ],
+        "roles": [
+          "device_cloud",
+          "account",
+          "api",
+          "provisioning"
+        ],
+        "verification": "reported",
+        "when_blocked": {
+          "effect": "Vendor remote unlock, the lock's history upload, app login and fetching the owner device record stop. Local BLE is not known to need this host, but nobody has reported blocking it and watching.",
+          "impact": "unknown"
+        }
+      }
+    ],
+    "endpoints": [
+      {
+        "method": "POST",
+        "name": "Negotiate the cloud session key",
+        "path": "/v2/secure/getSecurityKey",
+        "returns": "The per-session key that encrypts later cloud requests, wrapped for the app install's private key.",
+        "verification": "reported"
+      },
+      {
+        "method": "POST",
+        "name": "Log in with the account password",
+        "path": "/v2/login/loginPassword",
+        "returns": "Account token, session id and user id.",
+        "verification": "reported"
+      },
+      {
+        "method": "POST",
+        "name": "Renew a login with an existing token",
+        "path": "/v2/login/loginToken",
+        "verification": "reported"
+      },
+      {
+        "method": "POST",
+        "name": "List families",
+        "path": "/iot/family/familyList",
+        "returns": "Family records; the record's id is the familyId that the device-list request needs.",
+        "verification": "reported"
+      },
+      {
+        "method": "POST",
+        "name": "List devices in a family",
+        "notes": "Requires the familyId from /iot/family/familyList.",
+        "path": "/v2/device/getDeviceList",
+        "returns": "Device records including bluetoothKey and deviceBindUserId. Treat the whole response as secret.",
+        "verification": "reported"
+      },
+      {
+        "method": "POST",
+        "name": "Get one device record",
+        "path": "/v2/device/getDevice",
+        "returns": "One device record including bluetoothKey and deviceBindUserId. Treat it as secret.",
+        "verification": "reported"
+      }
+    ],
+    "failure_mode": "Initial owner record acquisition and fresh provisioning stop without the service. Once bluetoothKey/deviceBindUserId are cached, local BLE session negotiation and read-only queries need no cloud. There is no supported redacted offline export/import workflow, and reset does not guarantee a new independent client can be provisioned offline. Owners should save both values privately while the service is still up. A stand-in REST service could not supply the bind identity for BLE, because the lock itself checks it (inference from the L5 rejecting other identities; untested).\n",
+    "notes": "Official Wi-Fi onboarding requirements do not make later BLE traffic cloud-dependent. Raw TCP 4067 and Alink/CoAP are separate unevaluated channels. TLS trust: the app bundles one GlobalSign root certificate, while the production host chained to DigiCert Global Root G2 on 2026-11-11; what the app actually trusts or pins remains unknown.",
     "required": true,
     "vendor_service": "FC SmartHome account/device service for initial bluetoothKey and deviceBindUserId"
   },
@@ -234,7 +307,7 @@
     "variants": [
       {
         "model": "L5-class",
-        "notes": "The public author's live handshake/read/unlock evidence is L5-class. Other model names are discovery hints only, not protocol proof.",
+        "notes": "The public author's live handshake/read/unlock evidence is L5-class. Other model names are discovery hints only, not protocol proof. The one L5 tested by that author works with v1 / 0xFC frames; the author's earlier v2-only attempts got no reply, but other faults (wrong identity, a heartbeat before the handshake, a sleeping lock) were present at the time, so \"ignores v2\" is not an isolated result. Its handshake reported model text L5, firmware Ver:B2.7.3.64 and protocol 6.5. L5-WIFI-QINGKE is the cloud record's model name; at 14 characters it cannot fit the 8-byte handshake model field, so do not expect it over BLE.\n",
         "verification": "reported"
       },
       {
@@ -267,7 +340,7 @@
       }
     ],
     "documentation_review": "The official app manual supplies account/admin flow, 4+# wake and the destructive factory-settings consequence for the depicted E202Pro. The 2026-11-11 research supplement supplies the cloud-export, fallback, backup, TLS and no-public-firmware boundaries. No TTLock evidence exists.\n",
-    "open_questions": "Owner-hardware read-only captures should establish dialect, response sequencing, model-specific records, info/battery opcodes and reset effects before any advanced unlock is considered. Raw TCP/CoAP and firmware remain outside the proven local BLE surface.\n",
+    "open_questions": "Owner-hardware read-only captures should establish dialect beyond the one reported L5 (v1), response sequencing, model-specific records, info/battery opcodes and reset effects before any advanced unlock is considered. Raw TCP/CoAP and firmware remain outside the proven local BLE surface.\n",
     "public_capture_boundary": "A fixed public app-bundle frame independently corroborates outer FD/FE, little-endian total length and XOR checksum. It is not treated as an over-the-air capture, and no public fallback/initial key, real identity, session key, MAC or owner history is copied into this spec or its vectors.\n",
     "public_implementation": "JuanmanDev/fc-smart-home-assistant at e2f66d547e40fd4cfb9544f52bbc8eb98a5ac21c supplied v1/v2 framing, AES, handshake, sequencing, wake behavior, users/history and advanced unlock. Its offline protocol tests passed in the research packet; its author's L5 live results are third-party reported evidence, not this project's run.\n"
   },
@@ -332,7 +405,7 @@
         "result": 241
       },
       "requirements": "Only after successful identity and read-only checks, while awake, with a person attending the door. Send once and validate result/event; never auto-replay.",
-      "result_handling": "Only result 0 confirms the documentary unlock. Result 0xF1 is accepted solely for VERIFY_IDENTITY, not for unlock. Every other result, including 0xF1, is unconfirmed/failure and must not be replayed.",
+      "result_handling": "Only result 0 confirms the documentary unlock. Result 0xF1 is accepted solely for VERIFY_IDENTITY, not for unlock. Every other result, including 0xF1, is unconfirmed/failure and must not be replayed. The public repository's active integration also accepts only 0 for unlock; its older standalone library accepts 241 (0xF1) too. This spec deliberately follows the stricter rule.",
       "stale_target_correction": {
         "action": "DO NOT SEND. The active source/protocol tests support 0x04/0x10, not this conflicting target-stub form.",
         "category": "0x02",
@@ -512,6 +585,13 @@
         "length_rule": "Use the inner length to find real data and require every zero-fill byte after it to be zero; padding alone is not a length delimiter.",
         "padding": "Append zero bytes only to the next 16-byte boundary. An already aligned inner message gets no extra block.",
         "session_key": "16 raw bytes returned by VERIFY_IDENTITY; use for every subsequent message and never log"
+      },
+      "dialect_selection": {
+        "default_version": 1,
+        "evidence": "The public client's active BLE transport does this; its author reports v1 on one L5. No other model's version is established. The synthetic unlock vector in this spec is a v2 frame, not the form reported for that L5.",
+        "procedure": "Start with the version saved for this lock, else v1. If the identity handshake gets no reply, reconnect and try the other version on the fresh connection, again at sequence 1. Learn the version from the start byte of a valid reply (0xFC = v1, 0xFD = v2) and save it per lock.",
+        "restriction": "Choose the version with the identity handshake only. Never switch version by re-sending an unlock.",
+        "verification": "reported"
       },
       "implementation_bound": "The public parser uses a 1024-byte frame ceiling as a defensive input bound; do not allocate unbounded buffers for hostile lengths.",
       "layout": [
@@ -853,7 +933,7 @@
   },
   "remaining_unknowns": [
     "Offline issuance/recovery of deviceBindUserId and initial bluetoothKey on other models; one L5 fallback match is not a general answer.",
-    "Model/firmware matrix for v1 versus v2, initial-key uniqueness and credential rotation after reset.",
+    "Model/firmware matrix for v1 versus v2 beyond the one reported L5 (v1), initial-key uniqueness and credential rotation after reset.",
     "Device-information command 0x03 versus 0x04 and battery/item-type semantics; no battery reading is exposed.",
     "History/user timestamp epoch/unit, user types/attributes, record-size heuristic across models and wake-source enum.",
     "Safe characteristic fallback identity and bonding/central limits across models.",

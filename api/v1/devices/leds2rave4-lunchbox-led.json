@@ -114,7 +114,7 @@
         "LBXDRMSKIN_LED_",
         "SpotLED_"
       ],
-      "notes": "The SP107E and SP110E are known by name only. 0xFFE0 is the serial service of countless unrelated modules, and a bare \"SP1\" would claim the SP105E, which speaks another protocol (sp105e-magic-led).\n",
+      "notes": "The SP107E and SP110E are known by name only. UniLED also associates manufacturer IDs 0 and 21301 (0x5335) with the SP107E, but that is low confidence, no payload is recorded here, and ID 0 is far too common. Never match on either. 0xFFE0 is the serial service of countless unrelated modules, and a bare \"SP1\" would claim the SP105E, which speaks another protocol (sp105e-magic-led).\n",
       "service_uuids": [
         "0000ff20-0000-1000-8000-00805f9b34fb"
       ]
@@ -203,7 +203,7 @@
     "variants": [
       {
         "identification": {
-          "local_name_prefix": "SP107e",
+          "local_name_prefix": "SP107E",
           "service_uuids": [
             "0000ffe0-0000-1000-8000-00805f9b34fb"
           ]
@@ -228,7 +228,8 @@
             "0000ff20-0000-1000-8000-00805f9b34fb"
           ]
         },
-        "model": "SPOTLED Matrix Panel (Dream Skin)"
+        "model": "SPOTLED Matrix Panel (Dream Skin)",
+        "notes": "The vendor's setup guide gives 64x16 for the Dream LED Skin 2.0, which advertises as LBXDRMSKIN_LED_. The SpotLED_ unit tested here was 96x16. Do not infer the size from the name: query DisplayInfo.\n"
       }
     ]
   },
@@ -237,12 +238,14 @@
       "commands": {
         "set_brightness": "sp107e_set_brightness",
         "set_color": "sp107e_set_color",
+        "set_effect": "sp107e_set_effect",
         "turn_off": "sp107e_power_off",
         "turn_on": "sp107e_power_on"
       },
       "features": [
         "brightness",
-        "color"
+        "color",
+        "effect"
       ],
       "name": "LED Strip",
       "platform": "light",
@@ -265,7 +268,7 @@
         "effect"
       ],
       "name": "LED Strip",
-      "notes": "SP110E dialect of the same 0xFFE1 channel — the two variants share the characteristic but not the opcode set, hence the per-variant entities. All sp110e_* opcodes are secondary-source; verify on hardware.\n",
+      "notes": "SP110E dialect of the same 0xFFE1 channel — the two variants share the characteristic but not the opcode set, hence the per-variant entities. All sp110e_* opcodes are from the vendor app and not tested on hardware.\n",
       "platform": "light",
       "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
       "variants": [
@@ -349,14 +352,67 @@
     "spled_controllers": {
       "basis": "Both vendor apps, UniLED (SP107E) and the SP110E gist with its comments. Nothing here was run on hardware by this project.",
       "connect_order": "Enable FFE1 notifications, then send the check command for the controller type.",
+      "other_sp107e_opcodes": {
+        "auto_dynamic": {
+          "opcode": 13,
+          "payload": "[1 on / 0 off, any, any]"
+        },
+        "auto_matrix": {
+          "opcode": 18,
+          "payload": "[1 on / 0 off, any, any]"
+        },
+        "auto_strip": {
+          "opcode": 15,
+          "payload": "[1 on / 0 off, any, any]"
+        },
+        "matrix_column_color": {
+          "opcode": 16,
+          "payload": "[red, green, blue]"
+        },
+        "matrix_dot_color": {
+          "opcode": 17,
+          "payload": "[red, green, blue]"
+        },
+        "music_gain": {
+          "opcode": 19,
+          "payload": "[gain, any, any]. The app sends 0-255; UniLED stops at 165."
+        },
+        "rename": {
+          "opcode": 3,
+          "payload": "Variable length; see rename_frame"
+        },
+        "strip_music_color": {
+          "opcode": 14,
+          "payload": "[red, green, blue]"
+        },
+        "white_brightness": {
+          "opcode": 11,
+          "payload": "[level 0-255, any, any]"
+        }
+      },
       "other_sp110e_opcodes": {
         "auto_cycle": 6,
+        "rename": 187,
         "white_brightness": 105
       },
-      "setup_opcodes": {
-        "notes": "These change how the controller drives the LEDs. A wrong value scrambles the picture until it is set back, so they are listed here and not as commands.",
+      "rename_frame": {
+        "layout": "[name_length, 0x00, 0x00, opcode, name bytes...]",
+        "notes": "The 10-character limit is the vendor app's. 0xBB is rename on the SP110E but power-off on the SP107E, so never mix the two command sets: the SP107E power-off frame reaches an SP110E as a rename with a zero-length name, and what that does is unknown.",
         "sp107e": {
-          "rgb_order": 4
+          "opcode": 3
+        },
+        "sp110e": {
+          "max_name_length": 10,
+          "opcode": 187
+        }
+      },
+      "setup_opcodes": {
+        "notes": "These change how the controller drives the LEDs. A wrong value scrambles the picture, and the vendor guide for the Dream LED Skin v1 (GRB colour order, WS2811 chipset) warns that other colour-order or chipset settings may damage the LEDs. It says to disconnect the matrix from the controller before changing them. So they are listed here and not as commands.",
+        "sp107e": {
+          "ic_model": 5,
+          "rgb_order": 4,
+          "segments_pixels": 6,
+          "segments_pixels_payload": "[segments, pixels_per_segment, any]. The app allows at most 64 segments, 150 pixels per segment and 960 pixels in total."
         },
         "sp110e": {
           "ic_model": 28,
@@ -561,7 +617,8 @@
                 0,
                 0,
                 1
-              ]
+              ],
+              "verification": "reported"
             },
             "sp107e_power_off": {
               "description": "SP107E: Turn off (cmd 0xBB)",
@@ -570,7 +627,8 @@
                 0,
                 0,
                 187
-              ]
+              ],
+              "verification": "reported"
             },
             "sp107e_power_on": {
               "description": "SP107E: Turn on (cmd 0xAA)",
@@ -579,10 +637,11 @@
                 0,
                 0,
                 170
-              ]
+              ],
+              "verification": "reported"
             },
             "sp107e_set_brightness": {
-              "description": "SP107E: Set brightness (secondary source, verify)",
+              "description": "SP107E: Set brightness (from the vendor app, not tested on hardware)",
               "parameters": {
                 "level": {
                   "max": 255,
@@ -595,7 +654,8 @@
                 0,
                 0,
                 10
-              ]
+              ],
+              "verification": "reported"
             },
             "sp107e_set_color": {
               "description": "SP107E: Set static RGB colour (cmd 0x0C — NOT 0x04; 0x04 is SET_RGB_SEQ colour order and would reprogram the chip's RGB sequence)",
@@ -621,10 +681,11 @@
                 "{green}",
                 "{blue}",
                 12
-              ]
+              ],
+              "verification": "reported"
             },
             "sp107e_set_effect": {
-              "description": "SP107E: Set effect 0x01-0xB4 dynamic, 0xB5 static (secondary source, verify)",
+              "description": "SP107E: Set effect. 1-180 dynamic, 181 static, 190-207 strip music, 220-249 matrix music. The music bases 190 and 220 are from the vendor app, the ends of those ranges from UniLED; not tested on hardware.",
               "parameters": {
                 "mode": {
                   "max": 249,
@@ -637,7 +698,8 @@
                 0,
                 0,
                 8
-              ]
+              ],
+              "verification": "reported"
             },
             "sp107e_set_speed": {
               "description": "SP107E: Set effect speed, 1-186",
@@ -657,13 +719,14 @@
               "verification": "reported"
             },
             "sp107e_status_query": {
-              "description": "SP107E: Query status, returns 26 bytes in 2 packets (secondary source, verify)",
+              "description": "SP107E: Query status, returns 26 bytes in 2 packets (from the vendor app, not tested on hardware)",
               "value": [
                 0,
                 0,
                 0,
                 2
-              ]
+              ],
+              "verification": "reported"
             },
             "sp110e_check_device": {
               "description": "SP110E: probe/handshake (cmd 0xD5), to be sent straight after connecting. The reply is a key byte (f7 for these bytes) and the 12-byte status.",
@@ -676,25 +739,27 @@
               "verification": "reported"
             },
             "sp110e_power_off": {
-              "description": "SP110E: Turn off (secondary source, verify)",
+              "description": "SP110E: Turn off (from the vendor app, not tested on hardware)",
               "value": [
                 0,
                 0,
                 0,
                 171
-              ]
+              ],
+              "verification": "reported"
             },
             "sp110e_power_on": {
-              "description": "SP110E: Turn on (secondary source, verify)",
+              "description": "SP110E: Turn on (from the vendor app, not tested on hardware)",
               "value": [
                 0,
                 0,
                 0,
                 170
-              ]
+              ],
+              "verification": "reported"
             },
             "sp110e_set_brightness": {
-              "description": "SP110E: Set brightness 0x00-0xFF (secondary source, verify)",
+              "description": "SP110E: Set brightness 0x00-0xFF (from the vendor app, not tested on hardware)",
               "parameters": {
                 "level": {
                   "max": 255,
@@ -707,10 +772,11 @@
                 0,
                 0,
                 42
-              ]
+              ],
+              "verification": "reported"
             },
             "sp110e_set_color": {
-              "description": "SP110E: Set static RGB colour (secondary source, verify)",
+              "description": "SP110E: Set static RGB colour (from the vendor app, not tested on hardware)",
               "parameters": {
                 "blue": {
                   "max": 255,
@@ -733,10 +799,11 @@
                 "{green}",
                 "{blue}",
                 30
-              ]
+              ],
+              "verification": "reported"
             },
             "sp110e_set_effect": {
-              "description": "SP110E: Set effect 0x01-0x78 dynamic, 0x79 static (secondary source, verify)",
+              "description": "SP110E: Set effect 0x01-0x78 dynamic, 0x79 static (from the vendor app, not tested on hardware)",
               "parameters": {
                 "mode": {
                   "max": 121,
@@ -749,10 +816,11 @@
                 0,
                 0,
                 44
-              ]
+              ],
+              "verification": "reported"
             },
             "sp110e_set_speed": {
-              "description": "SP110E: Set animation speed 0x00-0xFF (secondary source, verify)",
+              "description": "SP110E: Set animation speed 0x00-0xFF (from the vendor app, not tested on hardware)",
               "parameters": {
                 "speed": {
                   "max": 255,
@@ -765,20 +833,22 @@
                 0,
                 0,
                 3
-              ]
+              ],
+              "verification": "reported"
             },
             "sp110e_status_query": {
-              "description": "SP110E: Query device status, returns 12 bytes (secondary source, verify)",
+              "description": "SP110E: Query device status, returns 12 bytes (from the vendor app, not tested on hardware)",
               "value": [
                 0,
                 0,
                 0,
                 16
-              ]
+              ],
+              "verification": "reported"
             }
           },
           "name": "Control",
-          "notes": "Fixed 4-byte command frame [d0, d1, d2, cmd_byte]; no length prefix, no checksum. Notifications (e.g. check_device's 15-byte reply) arrive on this same characteristic. Confidence: core opcodes HIGH, others MEDIUM. SP110E hardware uses this same service/characteristic with its own 4-byte opcode set (mbullington sp110e.md gist: \"My device's service id is 0xFFE0 and has one characteristic 0xFFE1\") — the sp110e_* commands below. The SP107E map also agrees with monty68/uniled led_chord.py. Bytes a command does not use can hold anything: the vendor apps fill them with random values, and a comment on that gist says the same for the SP110E. Zeros, as used here, were not tried on hardware by this project.\n",
+          "notes": "Fixed 4-byte command frame [d0, d1, d2, cmd_byte]; no length prefix, no checksum. Rename is the one exception: the name follows the four bytes (protocol_details.spled_controllers.rename_frame). Notifications (e.g. check_device's 15-byte reply) arrive on this same characteristic. Confidence: core opcodes HIGH, others MEDIUM. SP110E hardware uses this same service/characteristic with its own 4-byte opcode set (mbullington sp110e.md gist: \"My device's service id is 0xFFE0 and has one characteristic 0xFFE1\") — the sp110e_* commands below. The SP107E map also agrees with monty68/uniled led_chord.py. Bytes a command does not use can hold anything: the vendor apps fill them with random values, and a comment on that gist says the same for the SP110E. Zeros, as used here, were not tried on hardware by this project.\n",
           "properties": [
             "write",
             "notify"

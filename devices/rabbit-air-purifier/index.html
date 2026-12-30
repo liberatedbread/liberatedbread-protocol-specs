@@ -3501,7 +3501,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4131,7 +4131,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12220,7 +12220,7 @@
 <strong>Manufacturer Status</strong>: Active — and unusually cooperative: Rabbit Air published the LAN client library itself</p>
 </blockquote>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
-<p>Rabbit Air's Wi-Fi purifiers — MinusA2 second generation (SPA-700A/SPA-780A),
+<p>Rabbit Air's Wi-Fi purifiers — MinusA2 second generation (SPA-700A/SPA-780A/SPA-780N),
 A3 (SPA-1000N) and BioGS 2.0 (SPA-550A/SPA-625A) — speak a fully local,
 encrypted JSON-over-UDP protocol on port 9009. This is not an abandonment
 rescue: Rabbit Air is active, and it <em>published the protocol's reference
@@ -12291,7 +12291,11 @@ below), even <em>first-time setup</em> can be done cloud-free.</p>
 <tbody>
 <tr>
 <td>Models</td>
-<td>MinusA2 gen2 SPA-700A / SPA-780A; A3 SPA-1000N; BioGS 2.0 SPA-550A / SPA-625A</td>
+<td>MinusA2 gen2 SPA-700A / SPA-780A / SPA-780N; A3 SPA-1000N; BioGS 2.0 SPA-550A / SPA-625A. SPA-780N is the one the vendor's Wi-Fi manual names; no manual consulted shows the 700A or 780A as Wi-Fi models</td>
+</tr>
+<tr>
+<td>Wi-Fi module</td>
+<td>A3: ESP32-WROOM-32D (manual). MinusA2 / BioGS 2.0: ESP32 or Inventek — <code>mcu</code> (cmd 255) starting <code>1.</code> means Inventek, anything else ESP32</td>
 </tr>
 <tr>
 <td>State <code>model</code> field</td>
@@ -12350,8 +12354,12 @@ setup), carried over GATT or over UDP/TCP 9009 to <code>192.168.10.1</code>:</p>
    <code>security</code> echoed from the chosen <code>networks[]</code> entry (hardware-observed:
    <strong>3 = WPA2-PSK</strong>).</li>
 <li><strong>cmd 5, type 4</strong> — push the <strong>user key</strong>: 32 uppercase hex chars
-   (16 bytes) generated <em>client-side</em>. Firmware gate: <code>mcu</code> ≥ 24 (ESP32) /
-   ≥ 2.2 (Inventek). This key is all local control needs — the vendor app's
+   (16 bytes) generated <em>client-side</em>; use a cryptographically secure random
+   source. The vendor app sends the key only if <code>mcu</code> (cmd 255) passes:
+   Inventek modules report 1.x.y and need a third component of 24 or more;
+   ESP32 modules report 2.x or later and need major ≥ 2 and minor ≥ 2. Below the gate the app
+   silently skips the write, so a key shown in the app does not prove the
+   unit has it — check with an encrypted cmd 9. This key is all local control needs — the vendor app's
    other certificate pushes (cmd 5 types 0–3, AWS IoT material) bind the
    unit to the cloud and can be skipped.</li>
 <li><strong>cmd 3</strong> — set module name (optional).</li>
@@ -12366,14 +12374,18 @@ commands that are out of phase come back <code>{"id":&lt;echo&gt;,"error":true}<
 (e.g. cmd 1/2 re-sent after setup completed). A <strong>keyed</strong> unit (already
 provisioned, not in setup mode) answers no cleartext command and
 intermittently rejects writes with ATT application error <code>0x87</code> — that
-signature means "hold the wireless button and retry", not a broken link.</p>
+signature means "put the unit in setup mode and retry", not a broken link.
+On 2026-12-30 two more provisioned units (models not recorded) each refused
+one cleartext cmd 255 the same way.</p>
 <p>Provisioning produces the purifier on your LAN. With the vendor cloud flow
 it has a <strong>Thing ID</strong> — also its mDNS hostname, e.g.
 <code>abcdef1234_123456789012345678.local</code>. With the local-only flow above the
 unit never gets a Thing ID (cmd 255 <code>data.name</code> stays empty) and its mDNS
 hostname falls back to <strong><code>RabbitAir-&lt;WIFI MAC&gt;</code></strong> (e.g.
 <code>RabbitAir-A1B2C3D4E5F6.local</code>, TXT record <code>id=A1B2C3D4E5F6</code>) — verified on
-hardware. The <strong>user key</strong> works the same either way. On a unit set up by
+hardware. The <strong>user key</strong> works the same either way, but the vendor app also
+stores its copy in the owner's account, while a key made by a local-only
+client exists only on the unit and with that client. On a unit set up by
 the official app, retrieve both from the app: device page → three-dot menu
 → <em>Rename</em> → tap the device name to expand the hidden section (older app
 versions: <em>Edit</em> screen, tap "Serial Number" repeatedly).</p>
@@ -12383,9 +12395,42 @@ chunks — written with response to characteristic
 <code>53ef7d7d-c244-42bd-9064-a1569a521ca9</code>; <strong>indications</strong> on the same
 characteristic carry the chunked reply (7 s timeout). See the
 <code>rabbit_air_ble</code> block of the spec for the byte-level framing.</p>
-<p><strong>Factory reset</strong>: clears Wi-Fi credentials and cloud binding; the exact
-button procedure is per-model in the printed manuals (low confidence here —
-not captured). <strong>Rebinding</strong>: no documented in-place network change; treat a
+<p><strong>Entering setup mode / wireless reset</strong> is one gesture, and it differs by
+model:</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Hold until the LED blinks</th>
+<th>Then wait 10–15 s for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MinusA2</td>
+<td>Speed/Wireless button</td>
+<td>the wireless LED to blink more slowly</td>
+</tr>
+<tr>
+<td>A3</td>
+<td>Wireless icon</td>
+<td>the second LED to blink</td>
+</tr>
+<tr>
+<td>BioGS 2.0</td>
+<td>Power button (documented only in the vendor app)</td>
+<td>the second LED to blink</td>
+</tr>
+</tbody>
+</table>
+<p>Only the MinusA2 action has been exercised on hardware. The vendor describes
+this as resetting the <em>wireless settings</em>; whether the user key, Thing ID or
+cloud binding survives is unknown, so save the key and Thing ID first. Holding
+Mode/Filter Reset (about 3 s) is unrelated — it clears the filter reminder.</p>
+<p><strong>Re-running the vendor app's setup</strong> generates and pushes a new user key
+every time, even for a unit already in the account. Update Home Assistant and
+any other local client afterwards.</p>
+<p><strong>Rebinding</strong>: no documented in-place network change; treat a
 router swap as reset-and-reprovision.</p>
 <h2 id="protocol-summary">Protocol Summary<a class="headerlink" href="#protocol-summary" title="Permanent link">&para;</a></h2>
 <h3 id="discovery">Discovery<a class="headerlink" href="#discovery" title="Permanent link">&para;</a></h3>
@@ -12406,7 +12451,8 @@ auto-discovers the device), or resolve <code>&lt;thing-id&gt;.local</code>. Then
 <p>There is no session. Before the first authenticated command, send <code>cmd 9</code> and
 read <code>data.ts</code> (device clock, seconds). Every subsequent request must carry
 <code>ts</code> extrapolated from that offset — a lightweight anti-replay measure.
-Re-sync whenever the socket is re-created.</p>
+Re-sync whenever the socket is re-created. <code>ts</code> is optional on the <code>cmd 9</code>
+request itself: the vendor library omits it, the vendor app sends one.</p>
 <h3 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -12472,7 +12518,8 @@ Re-sync whenever the socket is re-created.</p>
 <p>cmds 0–7 run unencrypted before a user key exists (over BLE or the setup
 AP); cmds 4/9/255 are the same commands as post-setup, just plaintext.</p>
 <h3 id="state-fields-cmd-4">State fields (cmd 4)<a class="headerlink" href="#state-fields-cmd-4" title="Permanent link">&para;</a></h3>
-<p>Readable/writable unless noted. Enums: <code>mode</code> 0 Auto / 1 Pollen / 2 Manual ·
+<p>Readable/writable unless noted. Enums: <code>mode</code> 0 Auto / 1 Pollen
+(not offered on the A3 by the vendor's Home Assistant integration) / 2 Manual ·
 <code>speed</code> 1 Silent … 5 Turbo (0 SuperSilent is read-only, auto modes only) ·
 <code>quality</code> 0–4 (BioGS reports 1–5; subtract 1) · <code>sensitivity</code> 0 High /
 1 Medium / 2 Low · <code>moodlight</code> 0 Off / 1 On / 2 Auto / 3-4 presets ·

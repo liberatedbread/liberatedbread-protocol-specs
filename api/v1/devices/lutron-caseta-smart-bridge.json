@@ -63,7 +63,7 @@
     "manufacturer": "Lutron",
     "manufacturer_status": "active",
     "name": "Lutron Caseta Smart Bridge 2",
-    "notes": "Lutron Caseta Smart Bridge 2 advertises multiple local services. LEAP on port 8081 is the modern local control protocol: newline-delimited JSON over a direct mutual-TLS socket. LAP on port 8083 is deprecated for control but is still where certificate pairing happens. The _lutron._tcp record exposes stable bridge identity including MACADDR, firmware CODEVER, system type, and device class; its SRV port 22 is the bridge's SSH, not LEAP. HomeKit HAP is separately advertised on port 4548.\nThis is the non-Pro bridge (L-BDG2): LEAP only, no LIP/Telnet integration. The Smart Bridge PRO (L-BDGPRO2) adds Lutron Integration Protocol on Telnet 23 with its own integration IDs, which this spec does not document. The bridge talks to Caseta dimmers, switches, shades and Picos over Clear Connect Type A (431-437 MHz in North America), not Zigbee, Z-Wave or Wi-Fi; a Pico paired directly to a dimmer keeps working without the bridge, which is needed for the app, schedules, remote access and third-party integration. Community teardowns describe a TI AM335x Linux host with an STM32 coprocessor driving the sub-GHz radio (reported, not a vendor BOM).\nThis project does NOT drive LEAP yet, so the bridge is classified integration: identify_only — the app recognises it from its _leap._tcp / _lutron._tcp advertisements and hands the user off to Lutron's own app rather than claiming control. The full LEAP handshake, certificate pairing and command surface below are documented and kept intact for when a LEAP transport is implemented; nothing here has been removed. There is no local web admin UI to deep-link to (control is the LEAP protocol itself), so no admin_url is set.\n",
+    "notes": "Lutron Caseta Smart Bridge 2 advertises multiple local services. LEAP on port 8081 is the modern local control protocol: newline-delimited JSON over a direct mutual-TLS socket. LAP on port 8083 is the pairing-only channel; it does not carry control. The _lutron._tcp record exposes stable bridge identity including MACADDR, firmware CODEVER, system type, and device class; its SRV port 22 is the bridge's SSH, not LEAP. HomeKit HAP is separately advertised on port 4548.\nThis is the non-Pro bridge (L-BDG2): LEAP only, no LIP/Telnet integration. The Smart Bridge PRO (L-BDGPRO2) adds Lutron Integration Protocol on Telnet 23 with its own integration IDs, which this spec does not document. The bridge talks to Caseta dimmers, switches, shades and Picos over Clear Connect Type A (431-437 MHz in North America), not Zigbee, Z-Wave or Wi-Fi; a Pico paired directly to a dimmer keeps working without the bridge, which is needed for the app, schedules, remote access and third-party integration. Community teardowns describe a TI AM335x Linux host with an STM32 coprocessor driving the sub-GHz radio (reported, not a vendor BOM).\nRA2 Select, RadioRA 3 and HomeWorks QSX use the same LEAP/LAP family and advertise _lutron._tcp with SYSTYPE values beginning ra2select, radiora3 and hwqs; they are out of scope here.\nThis project does NOT drive LEAP yet, so the bridge is classified integration: identify_only — the app recognises it from its _leap._tcp / _lutron._tcp advertisements and hands the user off to Lutron's own app rather than claiming control. The full LEAP handshake, certificate pairing and command surface below are documented and kept intact for when a LEAP transport is implemented; nothing here has been removed. There is no local web admin UI to deep-link to (control is the LEAP protocol itself), so no admin_url is set.\n",
     "pairing": {
       "bonding": "none",
       "confidence": "high",
@@ -120,7 +120,7 @@
           "Client certificate and private key signed by the bridge CA",
           "Bridge CA certificate for pinning"
         ],
-        "notes": "This is the strongest local auth model of any device documented here: no shared secret, no cloud, and a client credential that can be revoked by resetting the bridge.\n",
+        "notes": "This is the strongest local auth model of any device documented here: LEAP needs no cloud and gives each client its own certificate, which can be revoked by resetting the bridge. One qualification: the bridge also advertises SSH on port 22, and the public vendor app carries a shared SSH credential (not reproduced here) that it uses as a setup-time fallback when the TLS LEAP connection fails (reported, from static analysis and third-party research). Whether a set-up bridge on current firmware accepts it is unknown; do not treat it as a second way in.\n",
         "stored_on_device": [
           "Bridge CA private key",
           "Associated Caseta device list"
@@ -311,12 +311,12 @@
       "dfu": {
         "enter": {
           "how": "automatic",
-          "notes": "Updates are started from the Lutron app and delivered through the vendor cloud. No LEAP command that starts or feeds an update is recorded, so a replacement client cannot update the bridge.\n"
+          "notes": "Updates are started from the Lutron app and delivered through the vendor cloud. Third-party research reports a firmware-session resource (/firmwareupdatesession), a progress resource (/operation/status) and a begin-transfer command sent as a CreateRequest to /server/1/commandprocessor. On a Caseta bridge only reads of the first two were seen, both answering 204; the transfer command is unproven there. A replacement client therefore has no established way to update the bridge.\n"
         },
         "image": {
           "encrypted": true,
           "format": "ZIP (stored) holding versionInfo, a sub-device firmware manifest, a SHA-256 manifest with a detached PKCS#7 signature, a per-package wrapped key + IV, and firmware.tar.enc (AES-128-CBC, OpenSSL salted format).\n",
-          "notes": "Seven official \"lite-heron\" packages, 26.00.05f000 and 26.00.08f000-26.00.13f000, were fetched unauthenticated from https://firmware-downloads.iot.lutron.io/lite-heron/final/<version>/lutron_firmware (2026-08-15). 26.00.14f000-26.00.16f000 returned 404 on 2026-11-11, which does not prove nothing newer exists. The payload key is wrapped for the processor's own private key, which is not public, so no rootfs was decrypted. The package is signed; whether the bridge refuses an unsigned or altered one is not established. Whether these packages target this L-BDG2 at all is open: the probed unit reports CODEVER 08.x, and 08.x paths return 404.\n",
+          "notes": "Seven official \"lite-heron\" packages, 26.00.05f000 and 26.00.08f000-26.00.13f000, were fetched unauthenticated from https://firmware-downloads.iot.lutron.io/lite-heron/final/<version>/lutron_firmware (2026-08-15). 26.00.14f000-26.00.16f000 returned 404 on 2026-11-11, which does not prove nothing newer exists. The payload key is wrapped for the processor's own private key, which is not public, so no rootfs was decrypted. The package is signed; whether the bridge refuses an unsigned or altered one is not established. Whether these packages target this L-BDG2 at all is open: the probed unit reports CODEVER 08.x, and 08.x paths return 404. Reported evidence points against it: the L-BDG2 is reported as device class 080E0101 (080F0101 for the L-BDG2-WH), while the vendor firmware service returns lite-heron for class 0820, which the vendor app treats as a separate product. Third-party notes do label 0820 a Caseta bridge, so the sources disagree; the DEVCLASS TXT value of a real unit would settle it.\n",
           "signing": "unknown",
           "source": "public_url"
         },
@@ -360,7 +360,7 @@
     ],
     "not_covered": [
       "Firmware updates, which go through the Lutron app and cloud.",
-      "Remote (off-LAN) access, voice assistants and the Lutron account.",
+      "Remote (off-LAN) access, voice assistants and the Lutron account. Third-party notes describe a vendor cloud relay that carries LEAP messages and is used by the app's firmware check; the capture behind them is not available.",
       "Re-establishing trust after the client key is lost or a network reset drops issued certificates: that means pairing at the button again."
     ],
     "status": "native",
@@ -369,14 +369,8 @@
   "protocol_details": {
     "leap_protocol": {
       "authentication": "certificate-based local pairing",
-      "deprecated_services": {
-        "lap": {
-          "port": 8083,
-          "service_type": "_lap._tcp.local."
-        }
-      },
       "events": {
-        "notes": "Button, zone and occupancy-group status arrive on subscriptions. Home Assistant exposes press, release and multi-tap for supported Picos on Caseta; LongHold is confirmed only on HomeWorks QSX, not Caseta. Older integration notes that say LEAP has no keypad events are out of date.\n",
+        "notes": "Button, zone and occupancy-group status arrive on subscriptions. Home Assistant exposes press, release and multi-tap for supported Picos on Caseta; LongHold is confirmed only on HomeWorks QSX, not Caseta. Older integration notes that say LEAP has no keypad events are out of date. RadioRA 3-type processors differ: they report occupancy through a subscription to /area/status.\n",
         "verification": "reported"
       },
       "homekit": {
@@ -384,9 +378,15 @@
         "service_type": "_hap._tcp.local."
       },
       "lap_pairing": {
-        "notes": "Port 8083 speaks LEAP-style JSON lines (not HTTP), but the pairing request names its operation in Header.RequestType (\"Execute\") rather than CommuniqueType. The TLS handshake needs a client certificate even here: open clients present a publicly distributed initial LAP certificate and key (not reproduced), and this project's 2026-08-14 probe saw the bridge abort a certificate-less handshake. The client then waits (pylutron-caseta: up to 180 s) for an unsolicited message whose Header.ContentType starts with \"status;\" and whose Body.Status.Permissions lists \"PhysicalAccess\" -- the button being held. Pairing is: Execute /pair with Body.CommandType=CSR and Parameters={CSR (PEM), DisplayName, DeviceUID, Role (Admin or Installer)}; a 200 reply carries Body.SigningResult.Certificate (the signed client cert) and Body.SigningResult.RootCertificate (the bridge CA to pin). Supporting exchanges: Read /certificate/root (fetch bridge root cert), Read /system/macaddress (stable identity), Execute /pair CommandType=Wipe (revoke certs; optional Filter.Subject.Organization), Subscribe /system/status/crosssign (cloud cross-sign progress). Responses carry an HTTP-style Header.StatusCode (\"200 OK\", \"204 No Content\", \"401 Unauthorized\") and the request's ClientTag. pylutron-caseta sends DeviceUID \"000000000000\" and Role \"Admin\". These management exchanges need the pairing channel; they are not an unauthenticated route to LEAP, and a network reset is not a shortcut around the button.\n"
+        "notes": "Port 8083 speaks LEAP-style JSON lines (not HTTP), but the pairing request names its operation in Header.RequestType (\"Execute\") rather than CommuniqueType. The TLS handshake needs a client certificate even here: open clients present a publicly distributed initial LAP certificate and key (not reproduced), and this project's 2026-08-14 probe saw the bridge abort a certificate-less handshake. The client then waits (pylutron-caseta: up to 180 s) for an unsolicited message whose Header.ContentType starts with \"status;\" and whose Body.Status.Permissions lists \"PhysicalAccess\" -- the button being held. Pairing is: Execute /pair with Body.CommandType=CSR and Parameters={CSR (PEM), DisplayName, DeviceUID, Role (Admin or Installer)}; a 200 reply carries Body.SigningResult.Certificate (the signed client cert) and Body.SigningResult.RootCertificate (the bridge CA to pin). Supporting exchanges: Read /certificate/root (fetch bridge root cert), Read /system/macaddress (stable identity), Execute /pair CommandType=Wipe (revoke certs; optional Filter.Subject.Organization), Subscribe /system/status/crosssign (cloud cross-sign progress). Responses carry an HTTP-style Header.StatusCode (\"200 OK\", \"204 No Content\", \"401 Unauthorized\") and the request's ClientTag. pylutron-caseta sends DeviceUID \"000000000000\" and Role \"Admin\". These management exchanges need the pairing channel; they are not an unauthenticated route to LEAP, and a network reset is not a shortcut around the button. On other LEAP processors (RadioRA 3 is the case pylutron-caseta names), 8083 fails verification against the Caseta LAP CA; that client then retries with the Lutron root CA and pins that root for 8081 instead of the CA returned by the pairing.\n"
       },
-      "message_envelope": "Every LEAP frame is one JSON object: {\"CommuniqueType\": \"...\", \"Header\": {\"Url\": \"...\", \"ClientTag\": \"...\"}, \"Body\": {...}}. CommuniqueTypes seen in the app: CreateRequest/Response, ReadRequest/Response, UpdateRequest/Response, DeleteRequest/Response, SubscribeRequest/Response, UnsubscribeRequest/Response, MetadataRequest/ Response, ExceptionResponse. Each object is one line terminated by CRLF. Replies echo Header.ClientTag for correlation and carry an HTTP-style Header.StatusCode; large collections page with Header.Paging {Start, Count, Total}. Liveness check: ReadRequest to /server/1/status/ping (pylutron-caseta pings every 60 s with a 5 s timeout and reconnects on failure; the vendor app uses a 3 s timeout). A subscription returns current state and then events; after a reconnect, re-subscribe and re-read state. Subscriptions accept a ?where= filter, e.g. /zone/status/expanded?where=Level!:0 to list only zones that are on.\n",
+      "message_envelope": "Every LEAP frame is one JSON object: {\"CommuniqueType\": \"...\", \"Header\": {\"Url\": \"...\", \"ClientTag\": \"...\"}, \"Body\": {...}}. CommuniqueTypes seen in the app: CreateRequest/Response, ReadRequest/Response, UpdateRequest/Response, DeleteRequest/Response, SubscribeRequest/Response, UnsubscribeRequest/Response, MetadataRequest/ Response, ExceptionResponse. Each object is one line terminated by CRLF. Replies echo Header.ClientTag for correlation and carry an HTTP-style Header.StatusCode; large collections page with Header.Paging {Start, Count, Total}. Liveness check: ReadRequest to /server/1/status/ping (pylutron-caseta pings every 60 s with a 5 s timeout and reconnects on failure; the vendor app uses a 3 s timeout). A subscription returns current state and then events; after a reconnect, re-subscribe and re-read state. Reads accept a ?where= filter, and conditions combine with ||, e.g. ReadRequest /zone/status/expanded?where=Level!:0||SwitchedLevel!:\"Off\" to list only zones that are on (reported). Without a filter that route is reported to return 400.\n",
+      "pairing_services": {
+        "lap": {
+          "port": 8083,
+          "service_type": "_lap._tcp.local."
+        }
+      },
       "port": 8081,
       "resources": {
         "configuration": [
@@ -396,9 +396,12 @@
           "/button",
           "/occupancygroup",
           "/virtualbutton",
-          "/server"
+          "/server",
+          "/project",
+          "/link",
+          "/link/{id}/associatedlinknode/expanded"
         ],
-        "notes": "Read configuration dynamically; Caseta is device/zone based (RA3 and QSX use areas and /area/{id}/associatedzone instead). Zone commands go in Body.Command to /zone/{id}/commandprocessor; scenes are activated through the corresponding /virtualbutton/{id}/commandprocessor and Pico buttons through /button/{id}/commandprocessor. Further vendor-app CommandTypes beyond the entity notes: GoToShadeLevelWithTilt, GoToFanSpeed and GoToScene. No generic SetLevel exists. pylutron-caseta also reads /device/{id}/status for BatteryStatus.\n",
+        "notes": "Read configuration dynamically; Caseta is device/zone based (RA3 and QSX use areas and /area/{id}/associatedzone instead). Zone commands go in Body.Command to /zone/{id}/commandprocessor; scenes are activated through the corresponding /virtualbutton/{id}/commandprocessor and Pico buttons through /button/{id}/commandprocessor. Further vendor-app CommandTypes beyond the entity notes: GoToShadeLevelWithTilt, GoToFanSpeed and GoToScene. No generic SetLevel exists. pylutron-caseta also reads /device/{id}/status for BatteryStatus. /project carries ProductType, which pylutron-caseta uses to tell a Caseta bridge (\"Lutron Smart Bridge Project\") from area-based processors. /link/{id}/associatedlinknode/expanded returns every device on a link with its firmware in one read; discover the link id through /link rather than assuming 1. /device/1 is the bridge itself, with its firmware and package versions. /operation/status tracks firmware operations and answers 204 on a Caseta bridge with none running.\n",
         "verification": "reported"
       },
       "transport": "Direct TLS socket with newline-delimited JSON; not ordinary HTTP or a required WebSocket handshake"
@@ -408,7 +411,7 @@
     "Whether port 8083 accepts a TLS client with no certificate while the button is held; open clients always present the initial LAP certificate, and this project only probed with the button released.",
     "CSR signing, authenticated LEAP reads and every command remain unexercised by this project.",
     "Whether this unit advertises SERNUM in its _lutron._tcp TXT; the probe did not record it.",
-    "Which firmware track the L-BDG2 is on: the probed unit reports 08.x CODEVER while the only public packages found are lite-heron 26.00.x.",
+    "Which firmware track the L-BDG2 is on: the probed unit reports 08.x CODEVER while the only public packages found are lite-heron 26.00.x. Reported device classes (080E0101/080F0101 for the bridge, 0820 for lite-heron) point against a match; record the DEVCLASS TXT value at the next probe.",
     "Whether the bridge enforces the package signature, and its behaviour after an interrupted update.",
     "Pico long-hold events on Caseta (LongHold is confirmed only on QSX) and which button events each Pico model emits."
   ],
@@ -428,19 +431,26 @@
     "storage": {
       "astronomic_offset": "Normally ±4 hours; ±12 only with TwelveHourMaxAstronomicOffset",
       "event_model": {
-        "AstronomicEventType": "Optional solar event and signed offset",
+        "AstronomicEventType": "Solar event for an Astronomic event, e.g. Sunrise or Sunset",
+        "AstronomicTimeOffset": "Signed offset from the solar event, as a string: [-]HH:MM:SS, [-]MM:SS or bare seconds; \"0\" is no offset",
         "BeginDate": "Start date for a dated rule",
         "EndDate": "Optional end date",
+        "Name": "Event name string",
         "Parent": "Timeclock href",
         "ProgrammingModel": "Programmed action href",
         "ScheduleType": "DayOfWeek, ByDate, Daily or None in the current enum",
         "TimeOfDay": "Hour and Minute",
+        "TimeclockEventType": "Astronomic for a solar event, FixedTime for a TimeOfDay event",
         "exceptions": "Recurring/nonrecurring execution and exception date lists",
         "weekdays": "Sunday-through-Saturday booleans for weekly rules"
       },
-      "notes": "Use ByDate for a specific date. Do not assume every recovered schedule route exists on every processor."
+      "notes": "Use ByDate for a specific date. The two status resources really do spell the field differently. The route list comes partly from RadioRA 3 processor firmware, so do not assume every route exists on every processor. A third-party probe of a Caseta bridge reports /timeclock answering 200, and /timeclock/status and /timeclockevent answering 204 (accepted but empty there).\n",
+      "status_fields": {
+        "timeclock": "EnabledState (with d), on /timeclock/{id}/status and /timeclock/status; Enabled when on",
+        "timeclock_event": "EnableState (no d), on /timeclockevent/{id}/status"
+      }
     },
-    "summary": "LEAP timeclocks and their events are stored on the bridge and execute without the phone. Read /timeclock and /timeclock/{id}/timeclockevent; create, update and delete events with the corresponding CommuniqueTypes. Enable/disable through the event's status resource rather than deleting it, and test through the event's commandprocessor with TestThisTimeclockEvent.\n",
+    "summary": "LEAP timeclocks and their events are stored on the bridge and execute without the phone. Read /timeclock, then /timeclock/{id}/timeclockevent for one timeclock's events or /timeclockevent for all of them. Create on /timeclock/{id}/timeclockevent; Update and Delete on /timeclockevent/{id}. Enable/disable an event through /timeclockevent/{id}/status rather than deleting it, and a whole timeclock through /timeclock/{id}/status (/timeclock/status reads them all). Test through the event's commandprocessor with TestThisTimeclockEvent.\n",
     "supported": true,
     "transfer": {
       "steps": [

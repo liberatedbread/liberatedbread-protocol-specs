@@ -5,13 +5,15 @@
     "manufacturer": "SAE International",
     "manufacturer_status": "active",
     "name": "OBD-II PID Reference (SAE J1979)",
-    "notes": "Complete reference for all legislated (emissions-related) OBD-II Parameter IDs.\nModes 01-0A per SAE J1979 / ISO 15031-5. This is a REFERENCE spec — not a device.\nEvery OBD2 vehicle target in this repo leans on these PIDs when its own\nmanufacturer-specific functions are unknown.\n\nAll Mode 01 PIDs return data starting at byte 2 (bytes 0-1 are the mode/PID echo).\nFormula: value = (A * 256 + B) unless noted. Standard J1979 PIDs extend through\n~0xC8 per J1979-DA (EGT 78/79, DPF temperature 7C, NOx sensors, CARB-mandated\nodometer A6 from MY2019, …); this table covers the legislated core through 0x5C.\nBit-encoded PIDs list their bit layout.\n\nJ1979 family restructure: J1979_201702 was superseded by J1979-2_202104\n(OBDonUDS) and J1979-3 (ZEVonUDS); a consolidated J1979_202505 was published\n2025-05-23.\n\nMODES:\n- Mode 01: Request current powertrain diagnostic data\n- Mode 02: Request freeze frame data (same PIDs as 01)\n- Mode 03: Request emission-related DTCs\n- Mode 04: Clear/reset emission-related diagnostic information\n- Mode 05: Request oxygen sensor monitoring test results (non-CAN only — on ISO 15765-4 vehicles O2 monitoring is Mode 06)\n- Mode 06: Request on-board monitoring test results for specific monitored systems\n- Mode 07: Request emission-related DTCs detected during current/last driving cycle\n- Mode 08: Request control of on-board system, test, or component\n- Mode 09: Request vehicle information\n- Mode 0A: Request emission-related DTCs with permanent status\n",
+    "notes": "Complete reference for all legislated (emissions-related) OBD-II Parameter IDs.\nModes 01-0A per SAE J1979 / ISO 15031-5. This is a REFERENCE spec — not a device.\nEvery OBD2 vehicle target in this repo leans on these PIDs when its own\nmanufacturer-specific functions are unknown.\n\nAll Mode 01 PIDs return data starting at byte 2 (bytes 0-1 are the mode/PID echo).\nFormula: value = (A * 256 + B) unless noted. Standard J1979 PIDs extend through\n~0xC8 per J1979-DA (EGT 78/79, DPF temperature 7C, NOx sensors, CARB-mandated\nodometer A6 from MY2019, …); this table covers the legislated core through 0x5C.\nBit-encoded PIDs list their bit layout.\n\nJ1979 family restructure: J1979_201702 was superseded by J1979-2_202104\n(OBDonUDS) and J1979-3 (ZEVonUDS); a consolidated J1979_202505 was published\n2025-05-23.\n\nMODES:\n- Mode 01: Request current powertrain diagnostic data\n- Mode 02: Request freeze frame data (same PIDs as 01)\n- Mode 03: Request emission-related DTCs\n- Mode 04: Clear/reset emission-related diagnostic information\n- Mode 05: Request oxygen sensor monitoring test results (non-CAN only — on ISO 15765-4 vehicles O2 monitoring is Mode 06)\n- Mode 06: Request on-board monitoring test results for specific monitored systems\n- Mode 07: Request emission-related DTCs detected during current/last driving cycle\n- Mode 08: Request control of on-board system, test, or component\n- Mode 09: Request vehicle information\n- Mode 0A: Request emission-related DTCs with permanent status\n\nRESPONSE PENDING: a reply of `7F <mode> 78` (<mode> = the requested mode; no\nPID is given) is not a failure. On CAN and KWP the ECU is asking for more\ntime: keep waiting for the real response for up to 5 s, and restart that 5 s\non each further pending reply. The other 7F codes are listed in\nuds-services-reference.yaml.\n",
     "protocol": "obd2",
     "transport": "obd2",
     "type": "reference-diagnostic-protocol"
   },
   "evidence": {
+    "app_static_analysis": "2026-12-26. Offline cross-check against the decoders in Torque Lite 1.2.22, plus a sample response from the FORScan demo's simulator. The 8 decode samples relevant to this spec passed: RPM, coolant temperature, O2 sensor voltage and trim, the 0xFF trim sentinel, three DTCs, and the simulator's RPM and DTC. The app was not run, and no adapter or vehicle was contacted, so nothing here is confirmed on hardware.",
     "date_spec": "2026-07-28",
+    "public_source_review": "2026-07-31. The PID, mode and info-type tables were compared with the Wikipedia OBD-II PID tables, the python-OBD source and the ELM327 datasheet. The paywalled SAE J1979 / ISO 15031-5 text was not consulted.",
     "standard": "SAE J1979 / ISO 15031-5"
   },
   "obd": {
@@ -59,6 +61,7 @@
             "name": "Fuel system status",
             "pid": "03",
             "values": {
+              "0": "Motor / fuel system off",
               "1": "Open loop — insufficient engine temperature",
               "16": "Closed loop — but fault in feedback system",
               "2": "Closed loop — using oxygen sensor feedback",
@@ -179,9 +182,16 @@
           },
           {
             "bytes": 1,
-            "formula": "bitmask",
+            "description": "One-hot enumeration — exactly one bit is set; not a free bitmask.",
+            "formula": "enumerated",
             "name": "Commanded secondary air status",
-            "pid": "12"
+            "pid": "12",
+            "values": {
+              "1": "Upstream",
+              "2": "Downstream of catalytic converter",
+              "4": "From the outside atmosphere, or off",
+              "8": "Pump commanded on for diagnostics"
+            }
           },
           {
             "bytes": 1,
@@ -268,7 +278,8 @@
           },
           {
             "bytes": 1,
-            "formula": "A ? 'PTO active' : 'PTO inactive'",
+            "description": "Only bit 0 (least significant) is defined, so do not test the whole byte. Public decoders disagree: AndrOBD and SavvyCAN read bit 0, python-OBD reads bit 7. Not checked on a vehicle.",
+            "formula": "(A & 0x01) ? 'PTO active' : 'PTO inactive'",
             "name": "Auxiliary input status",
             "pid": "1E"
           },
@@ -308,7 +319,7 @@
           },
           {
             "bytes": 4,
-            "description": "Wide-band equivalence ratio and voltage",
+            "description": "Wide-band equivalence ratio, then voltage in V. Public decoders disagree on the full-scale divisor, 65535 or 65536; the difference is negligible (raw 0x8000 is lambda 1.000015 or exactly 1.0).",
             "formula": "(A*256+B)*2/65535, (C*256+D)*8/65535",
             "name": "Oxygen Sensor 1 — Lambda & Voltage",
             "pid": "24"
@@ -405,6 +416,7 @@
           },
           {
             "bytes": 4,
+            "description": "Wide-band equivalence ratio, then current in mA. Public decoders disagree on the ratio's full-scale divisor, 65535 or 65536; the difference is negligible (see PID 24).",
             "formula": "(A*256+B)*2/65535, (C*256+D)/256 - 128",
             "name": "Oxygen Sensor 1 — Lambda & Current",
             "pid": "34"
@@ -638,6 +650,29 @@
         "response": "Mode 04 echo: \"44\" — no data payload (echo, no data)"
       },
       {
+        "description": "Returns DTCs detected during the current or last driving cycle",
+        "name": "Request Pending Emission-Related DTCs",
+        "number": "07",
+        "response_format": [
+          {
+            "byte": 0,
+            "name": "mode_echo",
+            "value": "47"
+          },
+          {
+            "byte": 1,
+            "description": "Number of DTCs. Present on ISO 15765-4 (CAN) only; on older protocols the DTC data starts here.",
+            "name": "dtc_count"
+          },
+          {
+            "byte": 2,
+            "description": "Each DTC = 2 bytes encoding a 5-character code. Byte 1 bits 7-6 = first char (0=P, 1=C, 2=B, 3=U), bits 5-4 = second char (0-3); the remaining 12 bits are chars 3-5 as 3 hex digits (byte 1 low nibble = char 3, byte 2 = chars 4-5).",
+            "name": "dtc_data",
+            "repeat": true
+          }
+        ]
+      },
+      {
         "description": "Read-only vehicle data — VIN, calibration IDs, CVN, ECU name",
         "info_types": [
           {
@@ -667,7 +702,7 @@
           },
           {
             "bytes": "variable",
-            "name": "In-use Performance Tracking",
+            "name": "In-use Performance Tracking (spark ignition)",
             "type": "08"
           },
           {
@@ -675,10 +710,38 @@
             "formula": "ascii",
             "name": "ECU Name",
             "type": "0A"
+          },
+          {
+            "bytes": "variable",
+            "name": "In-use Performance Tracking (compression ignition)",
+            "type": "0B"
           }
         ],
         "name": "Request Vehicle Information",
         "number": "09"
+      },
+      {
+        "description": "Returns DTCs with permanent status. A Mode 04 clear does not erase these; only the ECU itself does.",
+        "name": "Request Permanent Emission-Related DTCs",
+        "number": "0A",
+        "response_format": [
+          {
+            "byte": 0,
+            "name": "mode_echo",
+            "value": "4A"
+          },
+          {
+            "byte": 1,
+            "description": "Number of DTCs. Present on ISO 15765-4 (CAN) only; on older protocols the DTC data starts here.",
+            "name": "dtc_count"
+          },
+          {
+            "byte": 2,
+            "description": "Each DTC = 2 bytes encoding a 5-character code. Byte 1 bits 7-6 = first char (0=P, 1=C, 2=B, 3=U), bits 5-4 = second char (0-3); the remaining 12 bits are chars 3-5 as 3 hex digits (byte 1 low nibble = char 3, byte 2 = chars 4-5).",
+            "name": "dtc_data",
+            "repeat": true
+          }
+        ]
       }
     ]
   }

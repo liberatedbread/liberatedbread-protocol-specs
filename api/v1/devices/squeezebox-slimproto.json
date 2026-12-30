@@ -42,6 +42,77 @@
       "transport": "http",
       "verification": "reported"
     },
+    "players": {
+      "body": "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"players\",\"status\"]]}",
+      "description": "List the players connected to this server. Sent to the server itself, so the player id is empty.",
+      "method": "POST",
+      "path": "/jsonrpc.js",
+      "returns": [
+        {
+          "description": "One object per player: playerid (the MAC used to address it), name, modelname, model, firmware.",
+          "name": "result.players_loop",
+          "type": "array"
+        }
+      ],
+      "transport": "http",
+      "verification": "reported"
+    },
+    "playlist_add_url": {
+      "body": "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"{player}\",[\"playlist\",\"add\",\"{url}\"]]}",
+      "description": "Add a URL to the end of the playlist.",
+      "method": "POST",
+      "parameters": {
+        "player": {
+          "description": "Target player MAC.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Track or stream URL, JSON-escaped.",
+          "type": "string"
+        }
+      },
+      "path": "/jsonrpc.js",
+      "transport": "http",
+      "verification": "reported"
+    },
+    "playlist_play_url": {
+      "body": "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"{player}\",[\"playlist\",\"play\",\"{url}\"]]}",
+      "description": "Replace the playlist with a URL and play it.",
+      "method": "POST",
+      "parameters": {
+        "player": {
+          "description": "Target player MAC.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Track or stream URL, JSON-escaped.",
+          "type": "string"
+        }
+      },
+      "path": "/jsonrpc.js",
+      "transport": "http",
+      "verification": "reported"
+    },
+    "power": {
+      "body": "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"{player}\",[\"power\",\"{state}\"]]}",
+      "description": "Turn the addressed player on or off.",
+      "method": "POST",
+      "parameters": {
+        "player": {
+          "description": "Target player MAC.",
+          "type": "string"
+        },
+        "state": {
+          "description": "1 on, 0 off.",
+          "max": 1,
+          "min": 0,
+          "type": "integer"
+        }
+      },
+      "path": "/jsonrpc.js",
+      "transport": "http",
+      "verification": "reported"
+    },
     "set_volume": {
       "body": "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"{player}\",[\"mixer\",\"volume\",\"{level}\"]]}",
       "description": "Set the player volume, 0-100.",
@@ -61,6 +132,57 @@
       "path": "/jsonrpc.js",
       "transport": "http",
       "verification": "reported"
+    },
+    "status": {
+      "body": "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"{player}\",[\"status\",\"-\",\"1\",\"tags:acdIKlNorTuxQ\"]]}",
+      "description": "Read the addressed player's state and its current track.",
+      "method": "POST",
+      "parameters": {
+        "player": {
+          "description": "Target player MAC.",
+          "type": "string"
+        }
+      },
+      "path": "/jsonrpc.js",
+      "returns": [
+        {
+          "description": "1 on, 0 off.",
+          "name": "result.power",
+          "type": "integer"
+        },
+        {
+          "description": "play, pause or stop.",
+          "name": "result.mode",
+          "type": "string"
+        },
+        {
+          "description": "Volume, 0-100. The key contains a space.",
+          "name": "result.mixer volume",
+          "type": "string",
+          "unit": "%"
+        },
+        {
+          "description": "The requested tracks; the letters after `tags:` choose their fields (title, artist, album, url, coverid and so on).",
+          "name": "result.playlist_loop",
+          "type": "array"
+        }
+      ],
+      "transport": "http",
+      "verification": "reported"
+    },
+    "stop": {
+      "body": "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"{player}\",[\"stop\"]]}",
+      "description": "Stop playback on the addressed player.",
+      "method": "POST",
+      "parameters": {
+        "player": {
+          "description": "Target player MAC.",
+          "type": "string"
+        }
+      },
+      "path": "/jsonrpc.js",
+      "transport": "http",
+      "verification": "reported"
     }
   },
   "device": {
@@ -69,36 +191,47 @@
       "identity": {
         "display": "name",
         "stable_keys": [
-          "mac"
+          "server_uuid"
         ]
       },
       "methods": [
         {
-          "mdns": {
+          "notes": "Reported: this is the probe the pysqueezebox client sends. It finds the SERVER, not a player. The reply starts with the byte `E`, followed by records of a 4-character ASCII tag, a 1-byte length and the value; skip the `E` before reading records. The JSON record is the server's HTTP port as decimal text (e.g. \"9000\"), and the host is the reply's source address. The probe's last tag, VERS, carries no length byte, so a server may not answer it. A UUID of exactly `slimproto` is Home Assistant's emulated SlimProto server, not a Lyrion server; pysqueezebox ignores it. Next, call the JSON-RPC `players` query to enumerate connected players by MAC. An earlier version of this spec listed an mDNS service type here; no source for it was found, and the clients checked find the server only by this broadcast.\n",
+          "type": "udp_broadcast",
+          "udp_broadcast": {
+            "broadcast_address": "255.255.255.255",
             "identity_mapping": {
               "display": {
-                "source": "name"
+                "source": "tlv:NAME"
               },
               "stable_keys": [
                 {
-                  "key": "mac",
-                  "source": "txt:mac"
+                  "key": "server_uuid",
+                  "source": "tlv:UUID"
                 }
               ]
             },
-            "port": 9000,
-            "service_type": "_slimprotocol._tcp.local."
-          },
-          "notes": "A control client discovers the Lyrion server (HTTP port 9000), then calls the CLI/JSON-RPC `players` query to enumerate connected players by MAC. Players themselves are found by the server via the UDP 3483 discovery exchange documented in protocol_details.slimproto_protocol below.\n",
-          "type": "mdns"
+            "port": 3483,
+            "probe_hex": "6549504144004e414d45004a534f4e00555549440056455253",
+            "response_format": "tlv"
+          }
         }
       ],
-      "notes": "A player's Wi-Fi/Ethernet MAC is its stable identity, carried in the SlimProto HELO and used as the addressing token in every CLI/JSON-RPC command. Do not key on IP: players are DHCP clients.\n",
+      "notes": "The keys above identify the server that answered. A player's Wi-Fi/Ethernet MAC is the player's stable identity: it is returned as `playerid` by the `players` query, carried in the SlimProto HELO and used as the addressing token in every CLI/JSON-RPC command. Do not key on IP: players are DHCP clients.\n",
       "static_ip_required": false
     },
     "identification": {
       "default_port": 9000,
-      "mdns_service_type": "_slimprotocol._tcp.local.",
+      "lan_protocols": [
+        "slimproto-discovery"
+      ],
+      "mac_prefixes": [
+        {
+          "confidence": "low",
+          "notes": "The PLAYER's prefix, not the server's. Home Assistant's squeezebox integration matches players on it together with a DHCP hostname starting \"squeezebox\". Ranking hint only.\n",
+          "prefix": "00:04:20"
+        }
+      ],
       "ssdp_search_targets": [
         "urn:schemas-upnp-org:device:MediaServer:1"
       ]
@@ -106,7 +239,7 @@
     "manufacturer": "Slim Devices / Logitech (server now community-run as Lyrion)",
     "manufacturer_status": "abandoned",
     "name": "Logitech Squeezebox (SlimProto player family)",
-    "notes": "Squeezebox is Slim Devices' (later Logitech's) family of network music players — Squeezebox 1/2/3/Classic, Boom, Transporter, Receiver, Radio and Touch. Logitech discontinued the whole hardware line in 2012 and later shut the mysqueezebox.com cloud, but the server software was handed to the community and continues as the Lyrion Music Server (v9.0, Nov 2024), GPL. A Squeezebox therefore never needed the vendor cloud for local playback: a player connects to a Lyrion server on the LAN and streams from it. This is a textbook rescue — the hardware keeps working as long as a server runs.\nTWO PROTOCOLS live here:\n  1. SlimProto (TCP 3483) — the player<->server control channel. The player\n     connects out to the server; the server pushes `strm`/`audg`/`grfe`\n     packets and the player answers with `HELO`/`STAT`/`BYE!`. Audio itself\n     is pulled by the player over HTTP from the server (default port 9000).\n  2. The server control API — a line CLI on TCP 9090 and the equivalent\n     JSON-RPC over HTTP on port 9000 (POST /jsonrpc.js). This is what a\n     third-party app uses to drive playback (\"play\", \"pause\", volume,\n     playlist) by addressing a player by its MAC.\nControlling a Squeezebox means talking to its SERVER's control API; the server in turn speaks SlimProto to the player. Both are documented below.\nDISCOVERY: a player looking for a server broadcasts a discovery datagram on UDP 3483; the server replies unicast to UDP 3483 on the player, which then opens the TCP 3483 control connection. A control client instead finds the server (its HTTP port 9000) and enumerates players through the CLI/JSON-RPC.\n",
+    "notes": "Squeezebox is Slim Devices' (later Logitech's) family of network music players — Squeezebox 1/2/3/Classic, Boom, Transporter, Receiver, Radio and Touch — plus the Duet Controller, the handheld remote sold with the Receiver as the Squeezebox Duet and used to set it up. Logitech discontinued the whole hardware line in 2012 and later shut the mysqueezebox.com cloud, but the server software was handed to the community and continues as the Lyrion Music Server (v9.0, Nov 2024), GPL. A Squeezebox therefore never needed the vendor cloud for local playback: a player connects to a Lyrion server on the LAN and streams from it. This is a textbook rescue — the hardware keeps working as long as a server runs.\nTWO PROTOCOLS live here:\n  1. SlimProto (TCP 3483) — the player<->server control channel. The player\n     connects out to the server; the server pushes `strm`/`audg`/`grfe`\n     packets and the player answers with `HELO`/`STAT`/`BYE!`. Audio itself\n     is pulled by the player over HTTP from the server (default port 9000).\n  2. The server control API — a line CLI on TCP 9090 and the equivalent\n     JSON-RPC over HTTP on port 9000 (POST /jsonrpc.js). This is what a\n     third-party app uses to drive playback (\"play\", \"pause\", volume,\n     playlist) by addressing a player by its MAC.\nControlling a Squeezebox means talking to its SERVER's control API; the server in turn speaks SlimProto to the player. Both are documented below.\nDISCOVERY: a player looking for a server broadcasts a discovery datagram on UDP 3483; the server replies unicast to the sender, and the player then opens the TCP 3483 control connection. A control client sends the same kind of broadcast to learn the server's address and HTTP port (9000 by default), then enumerates players through the CLI/JSON-RPC.\nTRANSPORTER SERIAL PORT (reported, owner's guide): the Transporter also has an RS-232 port (DE-9) that speaks the same command-line protocol as the server's TCP 9090 CLI, for home-automation controllers. Pin 2 is TxD (from the Transporter), pin 3 RxD (to the Transporter), pin 5 signal ground; the rest are unused. The guide does not give a baud rate or line settings.\n",
     "openness": {
       "license": "GPL-2.0",
       "notes": "The protocol is published by the (originally vendor-run, now community) project and third-party clients are the point. Nothing here was reverse engineered; this file normalises the published protocol into the registry shape. Pin behaviour to the running server version, not to this document.\n",
@@ -166,7 +299,7 @@
       "factory_reset": {
         "applicable": true,
         "confidence": "medium",
-        "description": "Different hardware in this family, different gesture, and knowing which one you have matters more than the timing. The Touch has a recessed button on the back above the power inlet. The Radio has no reset button at all and does it from the front panel during power-on instead — hold More while power is applied, or power it off and hold More as it comes back.\nThese are abandoned devices whose vendor support pages are the only published source, so grab the procedure while Logitech's articles are still up.\n",
+        "description": "Different hardware in this family, different gesture, and knowing which one you have matters more than the timing. The Touch has a recessed button on the back above the power inlet. The Radio has no reset button at all and does it from the front panel during power-on instead — hold More while power is applied, or power it off and hold More as it comes back. The Squeezebox2 and Transporter reset from the ADD button on the remote while power is applied, and the Duet Receiver from its one front button. Radio, Touch and the Duet Controller also have a Factory Reset entry in their own menus.\nThese are abandoned devices, and the button procedures for the Touch and Radio come from Logitech's support articles, so grab them while those are still up.\n",
         "effect": "Returns the player to factory defaults: network credentials and the configured server go, and the player comes back to its first-run setup. Music and playlists live on the server, not on the player.\n",
         "procedures": [
           {
@@ -176,6 +309,7 @@
             "basis": "Logitech's support article on resetting the Squeezebox Touch to factory defaults.",
             "glyph": "generic/pinhole-reset.svg",
             "hold_seconds": 3,
+            "indicator": "A \"Factory Reset\" message on the screen.",
             "name": "Squeezebox Touch: recessed reset button on the back",
             "power_state": "on",
             "steps": [
@@ -211,6 +345,123 @@
               }
             ],
             "verified": false
+          },
+          {
+            "applies_to": [
+              "Squeezebox Radio",
+              "Squeezebox Touch"
+            ],
+            "basis": "Logitech's quick start guides for the Squeezebox Radio and Squeezebox Touch.",
+            "glyph": "generic/on-screen-menu.svg",
+            "indicator": "The Logitech logo, then a \"Factory Reset\" message (the Radio feature guide words it \"Factory Settings Restored\").",
+            "name": "Squeezebox Radio and Touch: Factory Reset in the menu",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "On the player, go to Home > Settings > Advanced > Factory Reset.",
+                "actor": "user"
+              },
+              {
+                "action": "Choose Continue.",
+                "actor": "user"
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "Squeezebox Duet Controller"
+            ],
+            "basis": "Logitech Squeezebox Duet user guide, Appendix G.",
+            "glyph": "generic/on-screen-menu.svg",
+            "name": "Duet Controller: Factory Reset in the menu",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "On the Controller, go to Home > Settings > Advanced > Factory Reset.",
+                "actor": "user"
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "Squeezebox Duet Controller"
+            ],
+            "basis": "Logitech Squeezebox Duet user guide, Appendix G.",
+            "name": "Duet Controller: add button held while switching on",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Hold the home button for 12 seconds to force the Controller off.",
+                "actor": "user"
+              },
+              {
+                "action": "While holding the add button, press the home button again.",
+                "actor": "user",
+                "expect": "The button lights flash and the Controller powers on."
+              },
+              {
+                "action": "Release the add button when the Logitech logo appears.",
+                "actor": "user"
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "Squeezebox Duet Receiver"
+            ],
+            "basis": "Logitech Squeezebox Duet user guide, Appendices B and G.",
+            "description": "Go by the light, not the clock: the guide gives 5 seconds in one appendix and about 12 seconds in another. Letting go at the slow red blink (about 3 seconds) only restarts the Receiver.\n",
+            "glyph": "generic/hold-button.svg",
+            "indicator": "Fast red blink during the reset, then solid red briefly, then a slow red blink when ready to be set up.",
+            "name": "Duet Receiver: front button held until it blinks red quickly",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Press and hold the button on the front. Keep holding through the slow red blink.",
+                "actor": "user"
+              },
+              {
+                "action": "Release it once the light blinks red quickly.",
+                "actor": "user",
+                "expect": "The light goes solid red briefly, then blinks red slowly: ready for setup."
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "Squeezebox2"
+            ],
+            "basis": "Slim Devices Squeezebox2 owner's guide, troubleshooting section.",
+            "indicator": "The \"Set Up Networking\" prompt on the display.",
+            "name": "Squeezebox2: ADD on the remote while plugging in power",
+            "power_state": "booting",
+            "steps": [
+              {
+                "action": "Plug in the power connector and hold down ADD on the remote until the prompt appears.",
+                "actor": "user"
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "Transporter"
+            ],
+            "basis": "Slim Devices Transporter owner's guide, troubleshooting section.",
+            "indicator": "\"Factory Reset\" on the display, then the \"Welcome To Transporter\" prompt.",
+            "name": "Transporter: ADD on the remote while plugging in power",
+            "power_state": "booting",
+            "steps": [
+              {
+                "action": "Plug in the power connector while holding down ADD on the remote until \"Factory Reset\" appears.",
+                "actor": "user"
+              }
+            ],
+            "verified": false
           }
         ]
       },
@@ -241,7 +492,7 @@
       "required": false
     },
     "testing": {
-      "notes": "Not driven against hardware by this project. Every fact below is transcribed from the Lyrion (ex-Logitech Media Server) project documentation and the community SlimProto wiki. The server is GPL and is the authoritative implementation — verify against it, not this file.\n",
+      "notes": "Not driven against hardware by this project. Every fact below is transcribed from the Lyrion (ex-Logitech Media Server) project documentation, the community SlimProto wiki, open-source clients (pysqueezebox, aioslimproto) and the owner's guides. The server is GPL and is the authoritative implementation — verify against it, not this file.\n",
       "status": "untested"
     },
     "transport": "tcp"
@@ -301,18 +552,24 @@
           }
         ]
       }
+    },
+    {
+      "description": "Cover image for a track, on the server's HTTP port (9000). {id} is the track's `coverid` from the `status` reply. Reported from pysqueezebox, which notes that an id without art returns the server's default image and uses the literal id `unknown` to ask for that default.\n",
+      "method": "GET",
+      "name": "Cover art",
+      "path": "/music/{id}/cover.jpg"
     }
   ],
   "protocol_details": {
     "slimproto_protocol": {
       "client_messages": {
         "BYE!": "Player is disconnecting.",
-        "HELO": "Player registration: a DeviceID byte ('2'=Squeezebox, '4'=Squeezebox2, '5'=Transporter, '10'=Boom), firmware revision, 6-byte MAC, a 16-byte UUID on newer firmware, WLAN channel bitfield, a bytes-received counter, and an optional comma-separated capability string (codecs wma/flc/pcm/ aac/mp3/ogg in preference order, plus MaxSampleRate, Model, HasDigitalOut, SyncgroupID).\n",
+        "HELO": "Player registration: a DeviceID byte (numeric: 2=Squeezebox, 4=Squeezebox2, 5=Transporter, 7=Receiver, 9=Controller, 10=Boom, 12=SqueezePlay; software players 3=Softsqueeze, 6=Softsqueeze3, 8=Squeezeslave, 11=Softboom, 100=SqueezeESP32; no id for the Radio or Touch is listed in the source), firmware revision, 6-byte MAC, a 16-byte UUID on newer firmware, WLAN channel bitfield, a bytes-received counter, and an optional comma-separated capability string (codecs wma/flc/pcm/ aac/mp3/ogg in preference order, plus MaxSampleRate, Model, HasDigitalOut, SyncgroupID).\n",
         "IR": "Raw infrared remote codes from the player's remote.",
         "STAT": "Heartbeat / event: status codes such as STMc (connected), STMd (decoder ready), STMu (underrun), STMn (unsupported format), plus buffer fullness, elapsed time and Wi-Fi signal.\n"
       },
       "discovery": {
-        "description": "A player broadcasts a discovery datagram on UDP 3483; the server answers unicast to UDP 3483 on the player, which then opens the TCP 3483 control connection. (The exact discovery datagram byte layout is not restated here — the port and direction are the load-bearing facts.)\n",
+        "description": "A player or control client broadcasts a discovery datagram to UDP 3483; the server answers unicast to the address and port it came from, and a player then opens the TCP 3483 control connection. Two forms, both reported from open-source implementations (aioslimproto, pysqueezebox). Current form: the request is ASCII `e` followed by records of a 4-byte ASCII tag, a 1-byte unsigned length and the value; a length of 0 asks for that tag. The reply is ASCII `E` followed by records in the same layout, all values text: IPAD server address, NAME server name, JSON HTTP port in decimal, CLIP line-CLI port in decimal, UUID server id, VERS server version. A tag the server does not support is left out. Older player form: an 18-byte request of ASCII `d`, 1 pad byte, 1-byte device id (as in HELO), 1-byte firmware revision, 8 pad bytes and the 6-byte MAC; the 17-byte reply is ASCII `D` plus the server's address or hostname as 16 bytes of ISO-8859-1 text, zero-padded.\n",
         "method": "udp_broadcast",
         "port": 3483
       },

@@ -6,7 +6,8 @@
       "UT363BT",
       "UT383BT",
       "UT325F",
-      "UT372D"
+      "UT372D",
+      "UT381A"
     ],
     "category": "sensor",
     "discovery": {
@@ -76,6 +77,16 @@
           },
           "type": "ble_scan",
           "verification": "reported"
+        },
+        {
+          "ble": {
+            "local_name": {
+              "match": "prefix",
+              "value": "UT381A"
+            }
+          },
+          "type": "ble_scan",
+          "verification": "reported"
         }
       ],
       "static_ip_required": false
@@ -87,14 +98,15 @@
         "UT363BT",
         "UT383BT",
         "UT325F",
-        "UT372D"
+        "UT372D",
+        "UT381A"
       ],
       "notes": "The app looks for these names. The service, ff12, is used by unrelated products, so it is not a matcher."
     },
     "manufacturer": "UNI-T",
     "manufacturer_status": "active",
     "name": "UNI-T Bluetooth Environmental Meters (UT333BT, UT353BT, UT363BT, UT383BT)",
-    "notes": "Small handheld meters for temperature and humidity, sound, wind and light. The BT matters: the same model without it has no Bluetooth.\nREADINGS ARE TEXT. A meter sends the characters on its display, such as \" 23.5\", with a code for what it is and another for the unit. A meter that measures two things sends them in turn.\nTwo larger UNI-T meters use the same service with other layouts: the UT372D tachometer and the UT325F thermometer. Their readings are in payload_formats, without controls.\n",
+    "notes": "Small handheld meters for temperature and humidity, sound, wind and light. The BT matters: the same model without it has no Bluetooth.\nREADINGS ARE TEXT. A meter sends the characters on its display, such as \" 23.5\", with a code for what it is and another for the unit. A meter that measures two things sends them in turn.\nThree larger UNI-T meters use the same characteristics with other layouts: the UT372D tachometer, the UT325F thermometer and the UT381A light meter. Their readings are in payload_formats, without controls.\n",
     "openness": {
       "notes": "UNI-T publishes the iENV app but no protocol.",
       "reverse_engineered": true,
@@ -122,7 +134,7 @@
       "factory_reset": {
         "applicable": "unknown",
         "confidence": "low",
-        "effect": "No reset was found."
+        "effect": "No reset was found, except on the UT381A: its manual describes a factory reset in the settings menu."
       },
       "methods": [
         {
@@ -134,7 +146,7 @@
           "name": "Connect",
           "steps": [
             {
-              "action": "Switch the meter's Bluetooth on. On the UT325F and UT372D, hold MAX until the Bluetooth symbol flashes.",
+              "action": "Switch the meter's Bluetooth on. On the UT325F and UT372D, hold MAX until the Bluetooth symbol flashes. On the UT381A, hold MAX/MIN while it shows live readings; holding it again switches Bluetooth off.",
               "actor": "user"
             },
             {
@@ -184,6 +196,10 @@
       {
         "model": "UT372D",
         "notes": "Tachometer. Its own layout."
+      },
+      {
+        "model": "UT381A",
+        "notes": "Light. Its own layout."
       }
     ]
   },
@@ -523,6 +539,60 @@
       "parse_rules": [
         "It can arrive in more than one notification. The third byte is the number of bytes after it."
       ]
+    },
+    "UT381AReading": {
+      "description": "UT381A light meter. 15 bytes, probably starting aa bb 0c 01. The app does not check the first three bytes, so they are worked out from the frames it sends.",
+      "fields": [
+        {
+          "description": "1 is a reading. Other values are replies to commands.",
+          "index": 3,
+          "length": 1,
+          "name": "type"
+        },
+        {
+          "description": "4 also has a place in the app's list. Its meaning is not known.",
+          "index": 4,
+          "length": 1,
+          "name": "mode",
+          "values": {
+            "0": "live",
+            "1": "maximum",
+            "2": "minimum",
+            "3": "average"
+          }
+        },
+        {
+          "description": "Bits 0-2: battery level, 0 to 5. Bit 7: not decoded.",
+          "index": 5,
+          "length": 1,
+          "name": "flags"
+        },
+        {
+          "description": "Float, high byte first. The app treats it as lux and converts it to show foot-candles.",
+          "index": 6,
+          "length": 4,
+          "name": "reading",
+          "unit": "lux"
+        },
+        {
+          "description": "Not decoded.",
+          "index": 10,
+          "length": 3,
+          "name": "extra_time"
+        },
+        {
+          "description": "Probably the sum of all bytes before it, high byte first, as in the other layouts. The app does not check it.",
+          "index": 13,
+          "length": 2,
+          "name": "check"
+        }
+      ],
+      "parse_rules": [
+        "Ignore a frame whose type is not 1.",
+        "The app drops the sign of a negative reading.",
+        "The app expects the whole reading in one notification and ignores fewer than 15 bytes.",
+        "After connecting, the app writes a start command to ff01, aa bb 03 39 01 a1. It is not known whether the meter sends readings without it."
+      ]
     }
   },
   "remaining_unknowns": [
@@ -530,7 +600,9 @@
     "How the sound meter's fast, slow, dBA and dBC settings are chosen.",
     "How to switch Bluetooth on at the four BT models; the text of their manuals does not say.",
     "What a meter sends when it is over range.",
-    "Which unit the UT325F sends its temperatures in."
+    "Which unit the UT325F sends its temperatures in.",
+    "What bit 7 of the UT381A's flags means.",
+    "Whether the UT381A sends readings without the start command."
   ],
   "services": [
     {
@@ -596,12 +668,12 @@
             }
           ],
           "format_match": {
-            "notes": "Length of a 19-byte reading. The UT325F and UT372D have other values here.",
+            "notes": "Length of a 19-byte reading. The UT325F and UT372D have other values here, and the UT381A probably has 0x0c.",
             "offset": 2,
             "value": 16
           },
           "name": "Readings",
-          "notes": "The fields are for the four BT models. See payload_formats for the UT325F and UT372D.",
+          "notes": "The fields are for the four BT models. See payload_formats for the UT325F, UT372D and UT381A.",
           "properties": [
             "notify"
           ],
@@ -767,7 +839,7 @@
             }
           },
           "name": "Commands",
-          "notes": "aa bb 04 30, one code, then the sum of all five bytes, high byte first.",
+          "notes": "aa bb 04 30, one code, then the sum of all five bytes, high byte first. These commands are for the four BT models. The UT381A has its own: see UT381AReading in payload_formats for the start command the app sends it.",
           "properties": [
             "write"
           ],

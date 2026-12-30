@@ -4,19 +4,19 @@
     "enable_required": true,
     "streams": [
       {
-        "auth": "bearer",
+        "auth": "none",
         "default_port": 443,
         "name": "Local live view",
-        "notes": "Multipart/x-mixed-replace; new stock frames are about 1 fps and duplicates are suppressed. An open viewer refreshes the camera gate for about 15 seconds beyond disconnect. Close the stream when the viewer closes; do not hold the oven camera/light on indefinitely.\n",
+        "notes": "Clients send the bearer header by convention, but the July server does not check it: anyone who can reach the oven on the LAN can watch. Multipart/x-mixed-replace; new stock frames are about 1 fps and duplicates are suppressed. An open viewer refreshes the camera gate for about 15 seconds beyond disconnect. Close the stream when the viewer closes; do not hold the oven camera/light on indefinitely.\n",
         "served_by": "device",
         "transport": "mjpeg",
         "url_template": "https://{address}/media/stream.mjpg"
       },
       {
-        "auth": "bearer",
+        "auth": "none",
         "default_port": 443,
         "name": "Local still polling",
-        "notes": "Fallback only. POST /internal/camera/on?seconds=120 when watching, refresh about every 100 seconds, and POST /internal/camera/off when done. During cooks, stock cook-time frames normally arrive through the oven's own capture path rather than a second camera client.\n",
+        "notes": "No credential is checked, as for the live view. Fallback only. POST /internal/camera/on?seconds=120 when watching, refresh about every 100 seconds, and POST /internal/camera/off when done. During cooks, stock cook-time frames normally arrive through the oven's own capture path rather than a second camera client.\n",
         "served_by": "device",
         "target_fps": 1,
         "transport": "mjpeg_snapshot_poll",
@@ -91,7 +91,7 @@
     "manufacturer": "June Life, Inc.; replacement firmware by Project July",
     "manufacturer_status": "shutdown",
     "name": "June Intelligent Oven (Project July, second generation)",
-    "notes": "SCOPE: only a second-generation June Oven on the NVIDIA Tegra K1/APX platform, converted with Project July installer **0.9.1**. Gen 1 support is still being evaluated by Project July; Gen 3 (JCH03/meerkat, MediaTek) is blocked and has no compatible installer. The older shared June cloud protocol does not establish support for either generation. This spec does not apply to stock firmware, whose absence of a known local API is recorded separately in `june-oven.yaml`.\nINSTALLER WARNING: use 0.9.1, never withdrawn 0.9.0. Do not use the stable wireless-update channel on a pre-0.9.1 installation. The 2026-11-01 source snapshot found that stable metadata still named the broken 0.9.0 Chef package even though 0.9.1 had corrected the installer baseline. Re-check current release metadata before any update; do not treat the passage of time as proof that it was fixed. If 0.9.0 was installed, restore a verified backup or reinstall 0.9.1 — do not factory-reset to escape its boot loop.\nSAFETY: see safety_advisory.\n",
+    "notes": "SCOPE: only a second-generation June Oven on the NVIDIA Tegra K1/APX platform, converted with Project July installer **0.9.1**. Gen 1 support is still being evaluated by Project July; Gen 3 (JCH03, MediaTek) is blocked and has no compatible installer. The older shared June cloud protocol does not establish support for either generation. This spec does not apply to stock firmware, whose absence of a known local API is recorded separately in `june-oven.yaml`.\nINSTALLER WARNING: use 0.9.1, never withdrawn 0.9.0. Do not use the stable wireless-update channel on a pre-0.9.1 installation. The 2026-11-01 source snapshot found that stable metadata still named the broken 0.9.0 Chef package even though 0.9.1 had corrected the installer baseline. Re-check current release metadata before any update; do not treat the passage of time as proof that it was fixed. If 0.9.0 was installed, restore a verified backup or reinstall 0.9.1 — do not factory-reset to escape its boot loop.\nSAFETY: see safety_advisory.\n",
     "openness": {
       "license": "MIT",
       "notes": "July's native server and maintained clients are public. The preserved June signed-frame and pairing formats were recovered earlier; this spec marks all resulting behavior reported rather than hardware-confirmed.\n",
@@ -151,7 +151,7 @@
         "single_bond": false,
         "single_connection": false
       },
-      "notes": "Pairing uses the original June cryptography locally: inverted SRP-6a roles, secretbox-sealed companion/oven information and Ed25519-signed command frames. The oven, not the relay, decides authorization. Exact algorithms are in protocol_details.pairing and messaging.\n",
+      "notes": "Pairing uses the original June cryptography locally: inverted SRP-6a roles, secretbox-sealed companion/oven information and Ed25519-signed command frames. The oven, not the relay, decides authorization, and it exempts a few codes, including unpair, from the signature check. Exact algorithms are in protocol_details.pairing and messaging.\n",
       "pin": {
         "length": 8,
         "notes": "The server returns a FIVE-digit pin.code. The client appends two random decimal digits and one Damm check digit to construct the eight-digit PIN shown to the user. The user enters that shown value on the oven's Connect screen; the complete eight digits, including the Damm digit, are the SRP password. The five-digit server code is used only in the companion route. The local pairing session lasts about five minutes.\n",
@@ -161,6 +161,7 @@
       "security_mode": "app_layer",
       "unpair": {
         "clears": "One companion's trusted entry; other phones and Home Assistant remain paired.",
+        "notes": "There is also a protocol route. Message 11012 with data.companion_id makes the oven delete that companion, and the oven accepts it without a signature (protocol_details.messaging.signature_exempt).\n",
         "procedures": [
           {
             "basis": "Project July local-client unpair flow and the existing June connected-devices procedure; not replayed here.",
@@ -196,7 +197,7 @@
           "oven_id from GET /2/devices/{device_id}/associated",
           "Public install CA certificate (trust material, not a private key)"
         ],
-        "notes": "The Ed25519 seed and bearer material authorize cook commands; store them in platform key storage. The per-install update token authorizes update controls but is not the release signing key. Keep both out of logs and fixtures. Never disable TLS verification as a substitute for installing the CA. Plain HTTP exposes camera and telemetry traffic to the LAN even though SRP pairing and frame signatures still apply.\n",
+        "notes": "The Ed25519 seed authorizes cook commands, because the oven checks the signature. The bearer token does not: July's relay checks neither the registration password nor any bearer token, and clients send the header only by convention (protocol_details.relay_access). Store both in platform key storage all the same, and keep the oven on a trusted LAN or VLAN. The per-install update token authorizes update controls but is not the release signing key. Keep both out of logs and fixtures. Never disable TLS verification as a substitute for installing the CA. Plain HTTP exposes camera and telemetry traffic to the LAN even though SRP pairing and frame signatures still apply.\n",
         "stored_on_device": [
           "Wi-Fi credentials entered on the oven touchscreen",
           "Per-oven local identity and trusted companion roster",
@@ -652,7 +653,7 @@
       "verification": "reported"
     },
     {
-      "description": "Original June status route served locally. Send Authorization: Bearer {access_token} from registration and substitute the associated oven_id returned by /2/devices/{device_id}/associated. Credential mappings are in protocol_details.status.authentication. Parse cloud and July aliases using protocol_details.status, never first-key-wins without precedence.\n",
+      "description": "Original June status route served locally. Clients send Authorization: Bearer {access_token} from registration by convention; the July server does not check it and answers without it. Do not treat the route as protected, and substitute the associated oven_id returned by /2/devices/{device_id}/associated. Credential mappings are in protocol_details.status.authentication. Parse cloud and July aliases using protocol_details.status, never first-key-wins without precedence.\n",
       "method": "GET",
       "name": "Full Oven Status",
       "path": "/1/messaging/device/{oven_id}/status",
@@ -1105,7 +1106,7 @@
         "11006": "SetTimer — {plan_id: ACTUAL id, duration ms}; after start, wait for the new plan rather than naming the old one.",
         "11007": "SetTemperatureTargetProbe",
         "11011": "Ping/keepalive about every 7 s — {}",
-        "11012": "Unpair",
+        "11012": "Unpair — {companion_id}. The oven deletes that companion. Not signature-checked (signature_exempt).",
         "11013": "KeepCooking",
         "11015": "SetCookMode",
         "11016": "StartCookPlan (guided cook; requires installed preset content)",
@@ -1122,12 +1123,23 @@
         "verification": "reported"
       },
       "signature": "72 bytes: base64( BLAKE2b(ed25519_pubkey, digest_size=8) || Ed25519_sign(privkey, canonical_json) ), computed over the envelope with the signature field set to \"\". The 8-byte prefix is crypto_generichash with an 8-byte OUTPUT LENGTH, not a truncated BLAKE2b-512. Standard base64, not url-safe. A wrong signature is SILENTLY DROPPED — no ack, no error — so a client must treat absence of an ack as a distinct, timeout-bounded state rather than a hang.\n",
+      "signature_exempt": {
+        "codes": [
+          11012,
+          11025,
+          11027,
+          11030,
+          12001
+        ],
+        "notes": "The oven accepts these codes without checking a signature: unpair, pairing key exchange, pairing code cancelled, feature update and log upload. From static analysis of stock firmware; the relay forwards them unchanged.\n",
+        "verification": "reported"
+      },
       "transport": "wss://<oven>/1/messaging/websocket/companion on 443; ws://<oven>/1/messaging/websocket/companion on explicit plaintext HTTP/80",
       "units": "Signed-frame temperatures are integer milli-degrees Celsius: milliC = round((F - 32) * 5/9 * 1000); 350 F = 176667. Durations are milliseconds. /local/cook instead reports JSON numbers in degrees Celsius and remaining_seconds in seconds; do not carry milli-units into that API.\n",
       "verification": "reported"
     },
     "pairing": {
-      "bearer": "After registration, every pairing REST call and the companion WSS handshake carries Authorization: Bearer <token.access_token>. Registration itself has no bearer header.",
+      "bearer": "After registration, every pairing REST call and the companion WSS handshake carries Authorization: Bearer <token.access_token>. Registration itself has no bearer header. This is client convention: the July server does not check the token (relay_access).",
       "cautions": "Never DELETE the pairing session before the second 10026 arrives — the oven answers with 10027 PairingSessionInvalidated and the exchange must restart. Conformance vectors for SRP, Damm, the secretbox seal and the frame signature live in mvanhorn/printing-press-library (internal/june/testdata/vectors.json); implement against those first, hardware never. These are the same stock signed vectors, not replacements.\n",
       "companion_info_fields": [
         "companion_id",
@@ -1147,8 +1159,10 @@
         "required": true,
         "source": "Pinned prj-july/project-july-app src/api/protocol.ts and prj-july/ha-june-oven custom_components/june_oven/protocol.py. These are published companion interoperability identifiers, not per-user secrets."
       },
+      "key_custody": "The phone generates a new Ed25519 signing key and a new Curve25519 encryption key for each pairing. The sealed blobs carry public keys only. No SRP evidence messages (M1/M2) are exchanged: opening the sealed box is what confirms that both sides hold the same secret. Static analysis of stock firmware shows the oven's own keypairs generated in software and stored in a database on its data partition. Comments in July's source instead place the signing key in the board's ATECC508A chip; neither claim has been checked on hardware.\n",
       "password": "the displayed 8-digit PIN, INCLUDING its Damm check digit; x = SHA1(salt || SHA1('user:' + PIN))",
       "protocol": "SRP-6a with inverted roles: the companion is the SRP SERVER, the oven is the client",
+      "roster_sync": "Each time the oven's messaging socket connects, the oven requests its own GET /2/devices/{oven_id}/associated list. If the call succeeds, it deletes every stored companion that is not in the reply; if the call fails it changes nothing. July's server therefore answers the oven with every registered companion; its source records that returning only the newest one locked out the other phones after a reboot.\n",
       "salt": "16 random bytes",
       "seal": "K = BLAKE2b-256(S); companion_info = base64(nonce(24) || crypto_secretbox_xsalsa20poly1305(json, nonce, K))",
       "sequence": [
@@ -1196,6 +1210,12 @@
       "shown_pin": "five-digit server pin.code + two random decimal digits + one Damm check digit = eight digits; the complete shown PIN is the SRP password",
       "verification": "reported"
     },
+    "relay_access": {
+      "checks": "July's server reads no Authorization header on any pairing, status, media or WebSocket route. It registers any device_id, ignores the registration password, and decides whether a socket belongs to the oven or to a companion from the URL path alone. It listens on all interfaces, ports 443 and 80, by default. Only the wireless-update controls check a token.\n",
+      "client_behaviour": "Maintained clients send Authorization: Bearer <access_token> anyway. Keep sending it, but do not rely on it.",
+      "consequence": "Cook commands are still protected by the oven's own signature check. Status and camera are open to anyone who can reach the oven, and the frames in messaging.signature_exempt, including unpair, need no signature. Keep the oven on a trusted LAN or VLAN and never expose these ports to the internet. That a stranger on the LAN could unpair a companion this way is inferred from source and has not been tested.\n",
+      "verification": "reported"
+    },
     "status": {
       "authentication": {
         "credentials": {
@@ -1209,7 +1229,7 @@
           }
         },
         "header": "Authorization: Bearer {access_token}",
-        "notes": "The Full Oven Status request substitutes oven_id in its path and sends this bearer header; local status/cook discovery does not imply those routes are unauthenticated.",
+        "notes": "The Full Oven Status request substitutes oven_id in its path and sends this bearer header; the header is client convention only. The July server does not check it, so this route, like local status and cook, is readable by anyone who can reach the oven (relay_access).",
         "verification": "reported"
       },
       "connection_precedence": [

@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -4641,6 +4641,15 @@
   <a href="#notifications-generalplus-listen" class="md-nav__link">
     <span class="md-ellipsis">
       Notifications (GeneralPlus listen)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sensor-report-21" class="md-nav__link">
+    <span class="md-ellipsis">
+      Sensor report (21)
     </span>
   </a>
   
@@ -12097,6 +12106,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sensor-report-21" class="md-nav__link">
+    <span class="md-ellipsis">
+      Sensor report (21)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#dlc-upload-structure-only" class="md-nav__link">
     <span class="md-ellipsis">
       DLC upload (structure only)
@@ -12177,15 +12195,19 @@ RGB and also works as a joystick, tickle and pet sensors, an accelerometer, a
 speaker and motors. The Furby Connect World app controlled it directly over
 Bluetooth LE. The app also downloaded "DLC" packs of new songs, eye
 animations and reactions from Hasbro's servers and flashed them into the toy.
-That app is now deprecated. PyFluff's README calls the toy "now unsupported",
-and neither source gives a date.</p>
+That app is now deprecated. PyFluff's README calls the toy "now unsupported".
+The instruction sheet says "App available through June 30, 2018", which is a
+stated commitment and not an observed shutdown date.</p>
 <p>Everything the app did locally can be done without it. You can play any
 built-in action sequence, set the antenna colour, set the mood meters, switch
 the eye backlight, set the Furby's name, receive sensor reports and upload
 DLC files. This page and the spec consolidate
 <a href="https://github.com/Jeija/bluefluff">bluefluff</a>, the original reverse
 engineering, with <a href="https://github.com/martinwoodward/PyFluff">PyFluff</a>, a
-modern Python port of it.</p>
+modern Python port of it. It adds sensor, DLC slot and reset facts from
+<a href="https://github.com/pdjstone/furby-web-bluetooth">FurBLE</a>, the DLC file layout
+from <a href="https://github.com/ctxis/Furby">ctxis/Furby</a>, and packet formats read from
+the vendor app by static analysis.</p>
 <div class="admonition note">
 <p class="admonition-title">Hasbro content is out of scope</p>
 <p>The spec describes how a DLC file is uploaded and what is known about the
@@ -12216,7 +12238,11 @@ what the Furby says for each action.</p>
 </tr>
 <tr>
 <td>FCC ID</td>
-<td>Not recorded</td>
+<td>RS4-B6083A (Hasbro Far East Ltd.)</td>
+</tr>
+<tr>
+<td>Assortment numbers</td>
+<td>B6083, B7150 (printed on the instruction sheet)</td>
 </tr>
 <tr>
 <td>Category / hierarchy</td>
@@ -12273,15 +12299,26 @@ the Fluff service. PyFluff reports that a Furby busy playing with another
 Furby (F2F) can stop advertising. Touching or shaking it brings advertising
 back.</p>
 <p>While a client is connected it must keep the Furby busy, or the toy chats and
-moves on its own. Both open clients write <code>00</code> every 3 seconds. The vendor app
-wrote <code>20 06</code> instead.</p>
-<p><strong>Factory reset</strong>: unknown. Neither source describes one, and no instruction
-sheet was fetched for this spec. <code>delete_dlc_slot</code> clears downloaded content
-but is not a reset.</p>
+moves on its own. bluefluff and PyFluff write <code>00</code> every 3 seconds. The vendor
+app wrote <code>20 06</code> instead. FurBLE also sends <code>20 06</code>, but only after more than
+3 seconds with nothing else sent.</p>
+<p><strong>Factory reset</strong> (reported by FurBLE only, not tested here):</p>
+<ol>
+<li>Wake the Furby.</li>
+<li>Hold it upside down.</li>
+<li>Push the tongue in and hold it.</li>
+<li>Pull the tail for about 10 seconds, until the eyes go dark. A couple of
+   quiet pops from the speaker follow.</li>
+</ol>
+<p>This clears the DLC storage area. FurBLE does not say whether the name is
+cleared too. Official DLC erased this way cannot be downloaded again.</p>
 <p><strong>Rebinding to a new phone</strong>: nothing to rebind. There is no bond. A client
 that crashes without disconnecting can leave the Furby refusing connections
-(bluefluff). The sources give no recovery. Removing the batteries is the
-obvious thing to try, but it is not documented.</p>
+(bluefluff). FurBLE's remedy is to push the antenna down for about 5 seconds
+until the Furby sleeps, then wake it. The sleep mask does not restart it. You
+can also press the refresh button beside the battery compartment. The
+instruction sheet says Furby will not forget anything when you do. Using it for
+refused connections is our suggestion, not the sheet's.</p>
 <h2 id="pairing">Pairing<a class="headerlink" href="#pairing" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -12455,13 +12492,23 @@ opcode-first shape.</p>
 </tr>
 <tr>
 <td>Announce DLC upload</td>
-<td><code>50 00 size(3, BE) slot name(12, NUL-padded) 00 00</code></td>
-<td><strong>Advanced</strong>. Exactly 20 bytes</td>
+<td><code>50 size(4, BE) attribute name(12, NUL-padded) 00 00</code></td>
+<td><strong>Advanced</strong>. Attribute 1 overwrites, 2 appends or resumes. It is not a slot number</td>
 </tr>
 <tr>
 <td>Load / activate / deactivate DLC</td>
 <td><code>60 slot</code> / <code>61</code> / <code>62 slot</code></td>
 <td></td>
+</tr>
+<tr>
+<td>DLC slot table</td>
+<td><code>72</code></td>
+<td>Reply gives the slots in use and the active slots</td>
+</tr>
+<tr>
+<td>DLC slot info</td>
+<td><code>73 slot</code> or <code>73 slot 01</code></td>
+<td>Reply gives name, length and Adler-32. The vendor app uses the longer form</td>
 </tr>
 <tr>
 <td>Delete DLC slot</td>
@@ -12471,8 +12518,9 @@ opcode-first shape.</p>
 </tbody>
 </table>
 <p>bluefluff's opcode table lists the mood meter command as <code>0x24</code>. Its own
-client and PyFluff both send <code>0x23</code>, so the spec uses <code>0x23</code> and records the
-conflict.</p>
+client, PyFluff and the vendor app all send <code>0x23</code>, so <code>0x23</code> is right. In the
+vendor app <code>0x24</code> is a separate "set state" command.</p>
+<p>Slots are numbered 0–31. FurBLE only uses 0–13.</p>
 <p>The names are 13 first syllables combined with 10 second syllables, in a fixed
 order, without "Tay-Tah": 129 in total. Index 0 is Ah-Bay and index 128 is
 Way-Toh. The spec carries the syllables and the rule.</p>
@@ -12491,7 +12539,7 @@ Way-Toh. The spec carries the syllables and the rule.</p>
 </tr>
 <tr>
 <td><code>21</code> + 7 bytes</td>
-<td>Sensor report covering the antenna joystick, tickle/pet sensors and accelerometer. <strong>The 7 bytes are not decoded by any source</strong></td>
+<td>Sensor report. See below</td>
 </tr>
 <tr>
 <td><code>22</code> + 18 bytes</td>
@@ -12502,28 +12550,85 @@ Way-Toh. The spec carries the syllables and the rule.</p>
 <td>DLC transfer status: <code>02</code> ready, <code>05</code> OK, <code>06</code> error, <code>03</code> timeout, <code>01</code> exists</td>
 </tr>
 <tr>
+<td><code>72</code> + 8 bytes</td>
+<td>DLC slot table: slots in use (4 bytes), then active slots (4 bytes), both big-endian masks with bit n = slot n</td>
+</tr>
+<tr>
+<td><code>73</code> + 16 bytes</td>
+<td>One DLC slot: slot, name (8 characters), length (3 bytes, BE), Adler-32 (4 bytes, BE)</td>
+</tr>
+<tr>
 <td><code>fe xx</code></td>
 <td>GeneralPlus firmware version</td>
 </tr>
 </tbody>
 </table>
+<h3 id="sensor-report-21">Sensor report (<code>21</code>)<a class="headerlink" href="#sensor-report-21" title="Permanent link">&para;</a></h3>
+<p>Bit 0 is the least significant. The bits marked * come from the vendor app
+alone. The others are in both FurBLE and the vendor app.</p>
+<table>
+<thead>
+<tr>
+<th>Byte</th>
+<th>Bits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>0–1 antenna sideways, 2–3 unknown, 4 low voice<em>, 5 high voice</em>, 6 sharp sound<em>, 7 music</em></td>
+</tr>
+<tr>
+<td>2</td>
+<td>0 head, 1 tummy, 2–3 sides, 4 tail pulled, 5 tongue pushed, 6 antenna forward, 7 antenna back (both 6 and 7: antenna pushed down)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>1 shaken<em>, 2 righted after upside down</em>, 3 rocking on back<em>, 4 righted after rocking</em>, 5 jolted<em>, 6 picked up</em>, 7 thrown*</td>
+</tr>
+<tr>
+<td>4</td>
+<td>0 upright, 1 upside down, 2–3 lying on a side, 4 on face*, 5 on back, 6–7 tilted sideways</td>
+</tr>
+<tr>
+<td>5–7</td>
+<td>Accelerometer, three raw signed bytes. The scale and axes are unknown</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Left and right are not settled</p>
+<p>For the antenna, the side sensors, lying and tilt, the vendor app calls the
+lower bit left and FurBLE calls it right. One may mean the toy's own side
+and the other the viewer's. Check on a real Furby before you label them.</p>
+</div>
 <h3 id="dlc-upload-structure-only">DLC upload (structure only)<a class="headerlink" href="#dlc-upload-structure-only" title="Permanent link">&para;</a></h3>
 <ol>
 <li>Enable Nordic packet acks (<code>09 01 00</code>).</li>
-<li>Send the announce frame with the file size, the slot and the name.</li>
+<li>Send the announce frame with the file size, the file attribute and the name.
+   The Furby picks the slot. The vendor app sends attribute 1 for a new file and
+   2 to resume. The open clients always send 2.</li>
 <li>Wait for <code>24 02</code>.</li>
 <li>Write the file raw to File write in 20-byte pieces, about 5 ms apart. There
    is no header and no sequence number. Watch for <code>09 xx</code> acks. A <code>0a</code> reply
    means the writes are too fast.</li>
 <li>Wait for <code>24 05</code>. This takes 3–5 minutes.</li>
+<li>Read the slot table (<code>72</code>). The new file is in the slot that is in use but
+   not active. Deactivate the old active slot, if there is one.</li>
+<li>Read the slot info (<code>73 slot</code>). Compare the length and Adler-32 with your
+   file, and stop if they differ.</li>
 <li>Send Load (<code>60 slot</code>), then Activate (<code>61</code>). The content plays as action
    input 75.</li>
 </ol>
 <p>The sixth debug screen shows each slot's state: <code>0</code> empty, <code>1</code> partial,
-<code>2</code> downloaded, <code>3</code> active. The container format itself has not been
-reversed. Only two facts about it are published: the audio uses the GeneralPlus
-A1800 codec in 40-byte, 20 ms blocks, and the Furby does not checksum a file
-it receives.</p>
+<code>2</code> downloaded, <code>3</code> active.</p>
+<p>A DLC file is a 648-byte header followed by its sections. The header is a
+40-byte preamble and a table of 16 entries of 38 bytes, each with a section name
+and length. The spec has the full layout. ctxis/Furby, which its authors call
+"pretty alpha", can modify and rebuild an existing file. Nobody has shown one
+built from scratch. Audio uses the GeneralPlus A1800 codec in 40-byte, 20 ms
+blocks. The Furby does not reject a modified file, but it reports the checksum of
+what it stored, so the client can check it.</p>
 <h3 id="firmware-update">Firmware update<a class="headerlink" href="#firmware-update" title="Permanent link">&para;</a></h3>
 <p>The Nordic SoC carries the stock nRF5 SDK legacy DFU service. The spec
 declares the stack's default entry command (<code>01 04</code> to the control point) as
@@ -12533,12 +12638,16 @@ over BLE.</p>
 <h2 id="tools-used">Tools Used<a class="headerlink" href="#tools-used" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Source reading only: bluefluff documentation and Node.js client, PyFluff
-  Python client and tests. No hardware session.</li>
+  Python client and tests, FurBLE, ctxis/Furby, and the instruction sheet filed
+  with the FCC.</li>
+<li>Static analysis of the vendor app's packet formats. No hardware session.</li>
 </ul>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="https://github.com/Jeija/bluefluff">Jeija/bluefluff</a> (MIT, © 2017 Florian Euchner). See <code>doc/bluetooth.md</code>, <code>doc/generalplus.md</code>, <code>doc/nordic.md</code>, <code>doc/flashdlc.md</code>, <code>doc/dlcformat.md</code> and <code>fluffd/fluffaction.js</code></li>
 <li><a href="https://github.com/martinwoodward/PyFluff">martinwoodward/PyFluff</a> (MIT, © Martin Woodward). See <code>pyfluff/protocol.py</code>, <code>pyfluff/dlc.py</code> and <code>docs/f2f-connectivity.md</code></li>
+<li><a href="https://github.com/pdjstone/furby-web-bluetooth">pdjstone/furby-web-bluetooth</a> (FurBLE, MIT, © 2017 Paul Stone). See <code>furble.js</code> and <code>README.md</code></li>
+<li><a href="https://github.com/ctxis/Furby">ctxis/Furby</a> (GPL-2.0-or-later, © 2017 Ed Locard). Cited for facts only</li>
 <li>Spec: <code>device-specs/devices/hasbro-furby-connect.yaml</code></li>
 <li>Tests: <code>tests/test_hasbro_furby_connect_spec.py</code></li>
 </ul>

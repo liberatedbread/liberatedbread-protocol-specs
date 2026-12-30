@@ -3681,7 +3681,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4311,7 +4311,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12305,15 +12305,18 @@ third-party client ready to connect. After a measurement, <strong>remove your
 finger</strong>: the PO60 enters <code>SYNC</code> and tries to connect for approximately ten
 seconds. To transfer stored measurements later, hold the function button for
 five seconds while the PO60 is switched off until <code>SYNC</code> appears. The
-device's Bluetooth setting must be <code>ON</code> for either route.</p>
+device's Bluetooth setting must be <code>ON</code> for either route: switch the PO60 on,
+hold the function button for five seconds to open the setting, press briefly to
+toggle <code>ON</code> / <code>OFF</code>, and hold for five seconds again to return. <code>OFF</code> shown
+after a measurement means Bluetooth is disabled.</p>
 <ol>
 <li>Scan for the exact name <code>PO60</code> and connect during the <code>SYNC</code> window.</li>
 <li>On first pairing, enter the random six-digit PIN shown on the <strong>PO60
    display</strong>, not a fixed PIN from the manual. Reuse a valid existing bond
    on later transfers.</li>
 <li>Enable notifications on the FF02 characteristic.</li>
-<li>Set the clock (command <code>0x83</code>); the device acks with <code>F3 00</code>.</li>
-<li>Query the stored-record count (<code>90 05 15</code>), then page the history log
+<li>Set the clock (command <code>0x83</code>); the device acks with <code>F3 00 73</code>.</li>
+<li>Optionally query the stored-record count (<code>90 05 15</code>), then page the history log
    (see below) through its end marker. The PO60 transfers all stored
    measurements and switches off automatically.</li>
 </ol>
@@ -12322,7 +12325,8 @@ a third-party central can reuse the bond, and whether an unbonded client can
 write the time-set command, remain open.</p>
 <p><strong>Factory reset / memory clearing</strong>: no owner-accessible procedure to clear
 the stored measurements is documented, and no reset procedure was found in
-either app or the examined manuals. The device holds measurement history plus
+the examined manuals. The current app declares a delete-records option but
+never sends it, and its effect is untested. The device holds measurement history plus
 BLE bonding state. Don't guess one — to move the device to a new phone,
 remove the old bond in the previous phone's OS Bluetooth settings and re-pair
 using the newly displayed PIN; measurement history survives.</p>
@@ -12343,7 +12347,7 @@ base.</p>
 <tr>
 <td><code>0xFF12</code></td>
 <td>Pulse Oximeter service</td>
-<td>The only application service</td>
+<td>The only service the apps use</td>
 </tr>
 <tr>
 <td><code>0xFF01</code></td>
@@ -12355,18 +12359,30 @@ base.</p>
 <td>Response / data</td>
 <td>Acks and measurement data, as notifications</td>
 </tr>
+<tr>
+<td><code>0x180A</code></td>
+<td>Device Information</td>
+<td>Standard identity strings; not used by the apps</td>
+</tr>
+<tr>
+<td><code>0xFF00</code></td>
+<td>Second vendor service</td>
+<td>One characteristic, <code>0xFF03</code>; purpose unknown, do not write</td>
+</tr>
 </tbody>
 </table>
-<p>Full GATT discovery in the reviewed capture found no standard BLE Pulse
-Oximeter profile (0x1822 PLX), agreeing with both apps. No application-layer
+<p>Full GATT discovery in the reviewed capture (one unit) found no standard BLE
+Pulse Oximeter profile (0x1822 PLX) and no battery service (0x180F). The
+captured app sent its commands as Write Without Response. No application-layer
 encryption was found: BLE bonding is the only protection, and all numeric
 fields are 7-bit-masked integers.</p>
 <h3 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h3>
 <h4 id="command-read-storage-info">Command: Read storage info<a class="headerlink" href="#command-read-storage-info" title="Permanent link">&para;</a></h4>
 <p><strong>Request</strong> (write to FF01): <code>90 05 15</code></p>
-<p><strong>Response</strong> (notify on FF02): carries the number of stored measurement
-records. Exact length/offset of the count byte is <strong>not yet pinned down</strong>
-(open question).</p>
+<p><strong>Response</strong> (notify on FF02): 7 bytes. Byte 0 is <code>0xE0</code>, the record count is
+the low 7 bits of byte 4 (byte 3 is its high part), and byte 6 is the 7-bit sum
+of bytes 0–5. This comes from the current app and has never been captured. The
+query is optional: the older app never sends it.</p>
 <h4 id="command-set-datetime">Command: Set date/time<a class="headerlink" href="#command-set-datetime" title="Permanent link">&para;</a></h4>
 <p><strong>Request</strong> (write to FF01):</p>
 <table>
@@ -12425,17 +12441,23 @@ records. Exact length/offset of the count byte is <strong>not yet pinned down</s
 </tr>
 </tbody>
 </table>
-<p><strong>Response</strong>: ack <code>F3 00</code> on FF02. (The legacy app wrote placeholder
+<p><strong>Response</strong>: ack <code>F3 00 73</code> on FF02; the last byte is the 7-bit checksum. (The legacy app wrote placeholder
 <code>05 05 05</code> in the seconds/pad positions; the Pro app sends real seconds —
 send real time.)</p>
 <h4 id="command-get-measurements-page">Command: Get measurements page<a class="headerlink" href="#command-get-measurements-page" title="Permanent link">&para;</a></h4>
 <p><strong>Request</strong> (write to FF01): <code>99 pp CKS</code> — <code>pp</code> = <code>0x00</code> START / <code>0x01</code> NEXT;
-for this command the checksum is <code>(pp - 0x67) &amp; 0x7F</code>, giving the observed
-wire bytes <code>99 00 19</code> and <code>99 01 1A</code>.</p>
+for this command the checksum is <code>(pp - 0x67) &amp; 0x7F</code>, giving the wire
+bytes <code>99 00 19</code> and <code>99 01 1A</code>.</p>
+<p>The current app also declares <code>0x02</code> (resend last page, <code>99 02 1B</code>), <code>0x7E</code>
+(save records, sent after the last page, <code>99 7E 17</code>) and <code>0x7F</code> (delete
+records, never sent, <code>99 7F 18</code>). Their effects are untested. Do not send
+<code>99 7F 18</code> to a unit whose readings matter: it may erase them.</p>
 <p><strong>Response</strong> (notify on FF02): measurement records stream as 20-byte
 notification chunks; concatenate and slice into 24-byte records. The app
-issues <code>99 01 1A</code> every 12 records (page size 12 inferred, not confirmed)
-until the end-of-transfer record arrives, then disconnects ~3 s later.</p>
+issues <code>99 01 1A</code> after every 10 records (12 notifications of 20 bytes; from
+both apps, not seen on hardware) until the end-of-transfer record arrives, then
+disconnects ~3 s later. The end-of-transfer record is itself a measurement:
+keep it.</p>
 <p><strong>Record layout</strong> (24 bytes, after reassembly):</p>
 <table>
 <thead>
@@ -12469,12 +12491,12 @@ until the end-of-transfer record arrives, then disconnects ~3 s later.</p>
 <tr>
 <td>14</td>
 <td>1</td>
-<td>Pulse-rate escape flags: bit 2 → +128 to PR max, bit 3 → PR min, bit 4 → PR avg</td>
+<td>Pulse-rate escape flags: bit 5 (<code>0x20</code>) → +128 to PR max, bit 4 (<code>0x10</code>) → PR min, bit 3 (<code>0x08</code>) → PR avg. Bits 0–2: top of the storage period</td>
 </tr>
 <tr>
 <td>15–16</td>
 <td>2</td>
-<td>Unknown</td>
+<td>Storage period, 7 bits per byte: <code>(b14 &amp; 7) &lt;&lt; 14 \| (b15 &amp; 0x7F) &lt;&lt; 7 \| (b16 &amp; 0x7F)</code>; unit inferred to be seconds</td>
 </tr>
 <tr>
 <td>17</td>
@@ -12509,7 +12531,7 @@ until the end-of-transfer record arrives, then disconnects ~3 s later.</p>
 <tr>
 <td>23</td>
 <td>1</td>
-<td>Unknown</td>
+<td>Checksum: (sum of bytes 0–22) &amp; 0x7F</td>
 </tr>
 </tbody>
 </table>
@@ -12541,15 +12563,15 @@ the record parser still needs validation against annotated real readings.</p>
 trigger comes from the vendor/PLUX workflow, not from the capture.</p>
 <h2 id="open-questions-need-hardware">Open Questions (need hardware)<a class="headerlink" href="#open-questions-need-hardware" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Does the PO60 expose a battery service alongside FF12? Full GATT discovery
-  in the reviewed capture found no PLX service, agreeing with the app analysis.</li>
-<li>Exact format of the storage-info response to <code>90 05 15</code>, and the real page
-  size of the <code>99</code> command (12 records/page is inferred).</li>
+<li>What is the second vendor service (<code>FF00</code> / <code>FF03</code>) for?</li>
+<li>The storage-info response to <code>90 05 15</code> and paging past 10 records have not
+  been captured; both come from app analysis.</li>
+<li>What do page options <code>0x02</code>, <code>0x7E</code> and <code>0x7F</code> actually do?</li>
 <li>How reliably can a third-party central reuse the bond? Can an unbonded
   client write time-set?</li>
 <li>Behavior of other firmware/app versions, including any live-streaming path.</li>
 <li>FCC ID from the device label.</li>
-<li>Record bytes 15, 16 and 23.</li>
+<li>Unit of the storage period in record bytes 14–16 (inferred to be seconds).</li>
 </ul>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>

@@ -3501,7 +3501,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4131,7 +4131,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12181,19 +12181,28 @@ are authoritative.</p>
    address at the router and open <code>http://&lt;rabbit-address&gt;/</code>.</li>
 </ol>
 <p>The setup page is plain HTTP, so any Wi-Fi passphrase or settings entered there
-have no TLS protection. No mDNS or SSDP discovery mechanism is documented for a
+have no TLS protection. <code>XX</code> is the last two characters of the serial number
+printed under the rabbit. Violet's documentation offers only open, WEP or WPA
+networks; WPA2 needs the community 0.0.0.13 native firmware, which is separate
+from ServerlessNabaztag. No mDNS or SSDP discovery mechanism is documented for a
 provisioned rabbit.</p>
 <p><strong>Rebinding to another network:</strong> repeat the head-button setup sequence and
 change the settings. The published flow does not require a factory reset.</p>
 <p><strong>Factory reset:</strong> unknown. The head-button sequence enters setup mode; the
 sources do not prove that it erases Wi-Fi settings, scripts, or client state.</p>
 <h2 id="pairing-and-access-control">Pairing and access control<a class="headerlink" href="#pairing-and-access-control" title="Permanent link">&para;</a></h2>
-<p>OpenAPI declares no security scheme, but the README also mentions optional
-simple password protection for web and Telnet without defining its HTTP
-exchange. Therefore this spec does <strong>not</strong> claim either that every installation
-is open or that a particular header, cookie, or pairing token works. Check the
-owner's configuration and do not invent credentials. Telnet on port 22 and its
-login settings are outside the HTTP OpenAPI surface.</p>
+<p>The API is open by default. An owner can set a password, and then every route
+needs HTTP Basic authentication: realm <code>Nabaztag</code>, user name <code>nabaztag</code> unless
+changed, and a 401 on failure. This was read from the firmware source and has
+not been tried on a rabbit; OpenAPI declares no security scheme.</p>
+<p>The login is not stored on the rabbit. It is loaded at each boot from
+<code>vl/config.forth</code> on the platform host, over plain HTTP, as an unsalted MD5.
+Anyone who can fetch that file can read the hash, and the API is open until the
+file has loaded. To revoke access, change or remove the hash and reboot.</p>
+<p>Every reply allows any web origin. Without a password, any web page open in a
+browser on the same LAN can drive the rabbit and read <code>/status</code>.</p>
+<p>Telnet gives a Forth prompt on port 23 (the README says 22, but the firmware
+listens on 23). It asks for the same login when a password is set.</p>
 <h2 id="rabbit-local-api-versus-vl">Rabbit-local API versus <code>/vl</code><a class="headerlink" href="#rabbit-local-api-versus-vl" title="Permanent link">&para;</a></h2>
 <p>This distinction is load-bearing:</p>
 <ul>
@@ -12202,9 +12211,10 @@ login settings are outside the HTTP OpenAPI surface.</p>
 <li>The rabbit fetches resources from that platform host. It is not the same
   server, and <code>/vl</code> is not a prefix for <code>/status</code>, <code>/left</code>, or other local API
   routes.</li>
-<li>The README also exposes <code>/openapi.json</code> on the rabbit and a hosted Swagger UI.
-  Those are documentation routes, not additional operations in the OpenAPI
-  <code>paths</code> object.</li>
+<li>The rabbit also serves <code>/openapi.yaml</code>, fetched from the platform host, and
+  the project hosts a Swagger UI. Those are documentation routes, not additional
+  operations in the OpenAPI <code>paths</code> object. The README names <code>/openapi.json</code>,
+  which the firmware does not serve.</li>
 </ul>
 <p>Paths and single-letter parameters are case-sensitive. Percent-encode query and
 form values once. A color such as <code>#ff0000</code> is <code>%23ff0000</code> inside an
@@ -12282,10 +12292,12 @@ form values once. A color such as <code>#ff0000</code> is <code>%23ff0000</code>
 <tr>
 <td>GET</td>
 <td><code>/say</code></td>
-<td>Required <code>t</code> text; 204</td>
+<td>Required <code>t</code> text, sent to Google Translate over plain HTTP; 204</td>
 </tr>
 </tbody>
 </table>
+<p>While the rabbit is asleep, the ear, Tai Chi, <code>/play</code>, <code>/say</code> and four named
+sound routes do nothing but still answer 204.</p>
 <p><code>/stop</code> stops current movement and sound. <code>/abort</code> names a sound effect. Do not
 treat either as a universal emergency stop for external tools or AI-invoked
 actions.</p>
@@ -12357,7 +12369,8 @@ fields are optional, although the request body itself is required. Example:</p>
 </code></pre></div>
 <p>OpenAPI does not assign human labels to the numeric service codes. Preserve the
 numbers rather than inventing names. Ear positions are device positions, not
-angles, and no ear-position read-back field is published.</p>
+angles. OpenAPI publishes no read-back field, but the firmware returns the last
+known position in <code>/status</code>.</p>
 <h2 id="status-and-settings">Status and settings<a class="headerlink" href="#status-and-settings" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -12381,7 +12394,7 @@ angles, and no ear-position read-back field is published.</p>
 <tr>
 <td>GET</td>
 <td><code>/tasks</code></td>
-<td>200 JSON object with task state</td>
+<td>200 JSON array of tasks (OpenAPI says object)</td>
 </tr>
 <tr>
 <td>GET</td>
@@ -12403,9 +12416,15 @@ angles, and no ear-position read-back field is published.</p>
 <p><code>/setup</code> accepts optional <code>j</code> latitude, <code>k</code> longitude, <code>l</code> language (<code>uk</code>, <code>it</code>,
 <code>fr</code>, <code>es</code>, <code>de</code>), <code>c</code> timezone city code, <code>d</code> DST (0/1), <code>w</code> wake hour (0-23),
 <code>b</code> sleep hour (0-23), and <code>t</code> Tai Chi frequency (0, 40, 80, or 255).</p>
-<p>The three JSON GET responses and <code>/forth</code> declare only <code>type: object</code>; their
-property names are not published. Do not invent status entities from guessed
-fields. The README says no AI API credential is exposed through <code>/status</code>.</p>
+<p>OpenAPI declares only <code>type: object</code> for the three JSON GET responses and
+<code>/forth</code>. The firmware source shows more: <code>/status</code> returns sleep state
+(<code>sleep_state</code>), ear positions (<code>ears.left.last_position</code> and
+<code>ears.right.last_position</code>), the nose value (<code>info.messages</code>), and time, LED,
+network, Wi-Fi and AI settings. The full field list is in the spec under
+<code>protocol_details.firmware_source</code>. No password or API key is included, but
+location, SSID, MAC address and the AI prompt are, so do not share a raw reply.</p>
+<p>The firmware also answers <code>/arp</code>, <code>/timezones</code>, <code>/dns?d=</code>, <code>/mp3?v=</code>, <code>/</code> and
+<code>*.html</code>, none of which are in OpenAPI. An unknown path returns 404.</p>
 <h2 id="advanced-operations">Advanced operations<a class="headerlink" href="#advanced-operations" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>GET <code>/reboot</code></strong> restarts the rabbit and interrupts activity and network
@@ -12451,9 +12470,14 @@ an API-key parameter to either AI route.</p>
 <td>Rabbit uses open-meteo per README; direct <code>/weather</code> and <code>/pollution</code> LED writes remain separate</td>
 </tr>
 <tr>
+<td>Text to speech</td>
+<td><code>/say</code></td>
+<td>Rabbit sends the text to translate.google.com over plain HTTP; self-hosters can replace the Forth <code>say</code> word</td>
+</tr>
+<tr>
 <td>NTP</td>
 <td><code>/update-time</code>, time-related behavior</td>
-<td>Configured time server; its default host is not specified in the reviewed sources</td>
+<td><code>pool.ntp.org</code> by default, UDP 123, every 24 hours; change it with the Forth <code>ntp-server</code> variable</td>
 </tr>
 <tr>
 <td>AI</td>
@@ -12475,9 +12499,8 @@ optional features should not be advertised as offline guarantees.</p>
 response. It also checks percent encoding, range/pattern examples, advanced
 markers, setup/rejoin, dependency separation, and the absence of relay-key
 fields. No hardware calls are made.</p>
-<p>Remaining unknowns include the optional web/Telnet auth exchange, JSON response
-properties, numeric code labels, factory-reset scope, NTP defaults, <code>/say</code>'s
-speech backend, and live compatibility of every operation.</p>
+<p>Remaining unknowns include the <code>/animations</code> response properties, numeric code
+labels, factory-reset scope, and live compatibility of every operation.</p>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="https://github.com/andreax79/ServerlessNabaztag">ServerlessNabaztag project and setup README</a></li>

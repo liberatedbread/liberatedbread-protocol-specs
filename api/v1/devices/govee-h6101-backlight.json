@@ -57,7 +57,7 @@
     "manufacturer": "Govee (Shenzhen Intellirocks Tech / iHoment)",
     "manufacturer_status": "active",
     "name": "Govee H6101/H6104 TV Backlight",
-    "notes": "Early BLE-only TV backlight strips (both discontinued; the app still carries their modules). This is the ONLY Govee light family on the legacy 0xFFE0/0xFFE1 GATT profile — every other family, from the H6001 bulb to current RGBIC strips, uses service 00010203-0405-0607-0809- 0a0b0c0d1910 with characteristic …2b11. The wire protocol itself is the same 20-byte fixed packet as the rest of the family: byte 0 = 0x33 (control) / 0xAA (query), byte 19 = XOR of bytes 0-18. GROUP CONTROL: the app's group-control helper writes to 0xFFE1 under 0xFFE0 for these two models specifically; for all other families it uses the standard …2b11 characteristic, falling back to FFE0/FFE1 only when the 1910 service is absent. COMMAND SET: power (33 01), brightness (33 04), color/mode (33 05) with the legacy sub-modes (0x02 manual RGB, 0x04 scene, 0x0A DIY, 0x11 music). Query variants under 0xAA. Keep-alive AA 01 every ~2 s while connected, as on all Govee BLE lights. CONFIDENCE: MEDIUM. The GATT profile and framing are app-confirmed; no independent on-device capture of this pair is known to us, and the advertised name form is unconfirmed (contemporary Govee gear advertises ihoment_<model>_<hex>; Minger-branded units exist).\n",
+    "notes": "Early camera-driven TV backlights: a strip behind the set follows the picture that a camera sees (video mode), and can also show a fixed colour or follow music. Both are discontinued; the app still carries their modules. The H6101 is controlled over BLE only. The H6104 has BLE plus 2.4 GHz Wi-Fi with a cloud path, which this spec does not document. This is the ONLY Govee light family on the legacy 0xFFE0/0xFFE1 GATT profile — every other family, from the H6001 bulb to current RGBIC strips, uses service 00010203-0405-0607-0809- 0a0b0c0d1910 with characteristic …2b11. The wire protocol itself is the same 20-byte fixed packet as the rest of the family: byte 0 = 0x33 (control) / 0xAA (query), byte 19 = XOR of bytes 0-18. GROUP CONTROL: the app's group-control helper writes to 0xFFE1 under 0xFFE0 for these two models specifically; for all other families it uses the standard …2b11 characteristic, falling back to FFE0/FFE1 only when the 1910 service is absent. COMMAND SET: power (33 01), brightness (33 04), color/mode (33 05). Sub-modes of 33 05 on both models: 0x00 video, 0x01 music, 0x02 manual RGB. The H6104 also has 0x04 scene and 0x0A DIY (followed by a 16-bit little-endian DIY code). An earlier version of this spec gave music as 0x11, which is the number some other Govee lights use; neither model has it. Camera calibration (33 08) is H6101 only. Query variants under 0xAA. Keep-alive AA 01 every ~2 s while connected, as on all Govee BLE lights. H6101 FIRMWARE (hardware 1.00.00, software 1.01.17, static analysis of the update package only): Linux on a HiSilicon Hi3518E camera chip, with what appears to be a separate BLE co-processor on a serial port. Its boot script starts telnet and loads a Wi-Fi driver; nothing shows that either can be reached on a real unit. Updates are described under features. CONFIDENCE: MEDIUM. The GATT profile and framing are app-confirmed; no independent on-device capture of this pair is known to us, and the advertised name form is unconfirmed (contemporary Govee gear advertises ihoment_<model>_<hex>; Minger-branded units exist).\n",
     "pairing": {
       "bonding": "none",
       "confidence": "medium",
@@ -72,15 +72,17 @@
       "confidence": "medium",
       "credentials": {
         "issued_to_client": [],
-        "notes": "BLE-only; no WiFi passphrase crosses the link. Open writes from any connected central are accepted.\n",
-        "stored_on_device": [],
-        "wifi_passphrase_protection": "not_applicable"
+        "notes": "H6101: no Wi-Fi passphrase crosses the link. H6104: the app sends the SSID and password over BLE as a multi-packet write. The payload itself shows no encryption; whether a lower layer adds any was not traced. Open writes from any connected central are accepted.\n",
+        "stored_on_device": [
+          "H6104 only: Wi-Fi SSID and password"
+        ],
+        "wifi_passphrase_protection": "unknown"
       },
       "factory_reset": {
         "applicable": true,
         "confidence": "medium",
         "description": "The same power-cycle gesture Govee use across their lighting range, and the confirmation is the same: the light flashes and then settles into the slow breathing pattern the app looks for.\nOn a backlight strip that means cycling whatever it is plugged into — the switched outlet or the controller's own inline switch — rather than looking for a button on the strip, which does not have one.\n",
-        "effect": "Clears the pairing and returns the strip to its advertising state so it can be added again as a new device. Nothing else is stored on it.\n",
+        "effect": "Returns the strip to its advertising state so it can be added again as a new device. What else the gesture clears is not known. H6101 firmware 1.01.17 also stores power, brightness, mode, colour, video and music settings and a camera-initialisation flag, and the H6104 holds Wi-Fi credentials; do not assume that any of these is erased.\n",
         "procedures": [
           {
             "basis": "Govee's published user documentation for the lighting range.",
@@ -121,10 +123,10 @@
           "verified": false
         }
       ],
-      "notes": "No pairing or bonding required. BLE-only devices; they advertise on power-up and accept open writes from any connected central.\n",
+      "notes": "No pairing or bonding required for BLE control; both models advertise on power-up and accept open writes from any connected central. The H6101 has nothing else to set up. The H6104 can also join a 2.4 GHz Wi-Fi network: the app asks for the SSID and password and sends them to the light over BLE. That is needed for the app's Wi-Fi control and for calibrating the H6104 camera, and is not documented here.\n",
       "rejoin": {
         "in_place_supported": true,
-        "notes": "BLE-only; joins no network. No bond is held: any central may connect once the previous one disconnects.\n",
+        "notes": "H6101: controlled over BLE only, so there is no network to rejoin. H6104: after a router change its Wi-Fi settings must be sent again from the app; BLE control does not depend on them. Neither holds a bond: any central may connect once the previous one disconnects.\n",
         "requires_factory_reset": false
       },
       "required": false
@@ -171,7 +173,39 @@
       "platform": "light"
     }
   ],
-  "features": [],
+  "features": [
+    {
+      "dfu": {
+        "dfu_mode": {
+          "notes": "Not established."
+        },
+        "enter": {
+          "how": "unknown",
+          "notes": "The transfer protocol is not documented here, so no entry command is declared."
+        },
+        "image": {
+          "encrypted": false,
+          "format": "gzip-compressed tar archive of the application files, not a full flash image",
+          "notes": "The firmware compares an MD5 of the received file, which is an integrity check and not a signature. No signature check was seen, but its absence is not established.\n",
+          "signing": "unknown",
+          "source": "unknown"
+        },
+        "mechanisms": [
+          "vendor_ble"
+        ],
+        "notes": "From static analysis of one H6101 update package (hardware 1.00.00, software 1.01.17). Nothing is known about H6104 updates.\n",
+        "recovery": {
+          "interrupted": "unknown"
+        },
+        "transport": "ble",
+        "verification": "reported"
+      },
+      "type": "firmware_update",
+      "variants": [
+        "H6101"
+      ]
+    }
+  ],
   "helpful_urls": [
     {
       "description": "Community protocol notes for Govee devices; the shared 20-byte framing and mode sub-commands this spec relies on are documented there per model.",
@@ -208,6 +242,34 @@
       "characteristics": [
         {
           "commands": {
+            "calibrate_camera": {
+              "description": "H6101 only. Start camera calibration. Packet: [0x33, 0x08, 0x00*17, 0x3B]",
+              "encoding": "bytes",
+              "notes": "Interrupts the current effect. Firmware 1.01.17 acknowledges the frame before calibration ends, so the ACK does not mean it worked, and no command that reads the result is known. AA 08 starts a calibration too on that firmware: do not use it as a query. The app has no such command for the H6104 and calibrates it over Wi-Fi instead.\n",
+              "value": [
+                51,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                59
+              ],
+              "verification": "reported"
+            },
             "get_brightness": {
               "description": "Query brightness; response payload byte 0 = 20-254. Packet: [0xAA, 0x04, 0x00*17, <xor>]",
               "encoding": "bytes",
@@ -407,6 +469,7 @@
             "set_color": {
               "description": "Set RGB colour (mode byte 0x02 = manual). Packet: [0x33, 0x05, 0x02, <R>, <G>, <B>, 0x00*13, <xor>]",
               "encoding": "bytes",
+              "notes": "Bytes 6-9 are a flag and a second R, G, B, all zero for a plain colour. On the H6104, flag 0x01 selects colour temperature: bytes 3-5 are FF FF FF and bytes 7-9 are the RGB rendering of the chosen white. H6101 firmware 1.01.17 ignores bytes 6-9.\n",
               "parameters": {
                 "blue": {
                   "max": 255,
@@ -453,9 +516,81 @@
                 "{checksum}"
               ]
             },
-            "set_scene": {
-              "description": "Apply a built-in scene. Packet: [0x33, 0x05, 0x04, <id_lo>, <id_hi>, 0x00*14, <xor>] — 16-bit little-endian scene id.\n",
+            "set_music_mode": {
+              "description": "Follow music, on both models. Packet: [0x33, 0x05, 0x01, <effect>, <sensitivity>, <R>, <G>, <B>, 0x00*11, <xor>]\n",
               "encoding": "bytes",
+              "notes": "The colour applies to spectrum and rolling only; send zeros with energic and rhythm.",
+              "parameters": {
+                "blue": {
+                  "default": 0,
+                  "max": 255,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "checksum": {
+                  "auto": "xor_checksum",
+                  "checksum_start": 0,
+                  "description": "XOR of the preceding 19 frame bytes; encoder-filled, never a control.",
+                  "type": "uint8"
+                },
+                "effect": {
+                  "labels": [
+                    "energic",
+                    "spectrum",
+                    "rolling",
+                    "rhythm"
+                  ],
+                  "max": 3,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "green": {
+                  "default": 0,
+                  "max": 255,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "red": {
+                  "default": 0,
+                  "max": 255,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "sensitivity": {
+                  "max": 255,
+                  "min": 0,
+                  "notes": "The accepted range is not established; 0-255 is only what the byte can hold. The app starts at 0 for the H6101 and 99 for the H6104.",
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                51,
+                5,
+                1,
+                "{effect}",
+                "{sensitivity}",
+                "{red}",
+                "{green}",
+                "{blue}",
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                "{checksum}"
+              ],
+              "verification": "reported"
+            },
+            "set_scene": {
+              "description": "H6104 only. Apply a built-in scene. Packet: [0x33, 0x05, 0x04, <id>, 0x00*15, <xor>], with a one-byte scene id.\n",
+              "encoding": "bytes",
+              "notes": "Do not send this to an H6101. Its firmware 1.01.17 has no scenes: it acknowledges the frame as a success, stops the current effect and starts nothing. Send another mode to bring the light back. The id is one byte, not the 16-bit id that other Govee lights use and that this spec once gave.\n",
               "parameters": {
                 "checksum": {
                   "auto": "xor_checksum",
@@ -463,16 +598,28 @@
                   "description": "XOR of the preceding 19 frame bytes; encoder-filled, never a control.",
                   "type": "uint8"
                 },
-                "scene_hi": {
-                  "max": 255,
-                  "min": 0,
-                  "notes": "High byte of the 16-bit scene id (0 for all built-in scenes).",
-                  "type": "uint8"
-                },
-                "scene_lo": {
-                  "max": 255,
-                  "min": 0,
-                  "notes": "Low byte of the 16-bit scene id.",
+                "scene_id": {
+                  "allowed": [
+                    0,
+                    1,
+                    4,
+                    5,
+                    7,
+                    8,
+                    9,
+                    15
+                  ],
+                  "labels": [
+                    "morning",
+                    "sunset",
+                    "film",
+                    "date",
+                    "romantic",
+                    "blinking",
+                    "candlelight",
+                    "snow"
+                  ],
+                  "notes": "The app offers snow only on firmware 1.01.35 or later.",
                   "type": "uint8"
                 }
               },
@@ -480,8 +627,8 @@
                 51,
                 5,
                 4,
-                "{scene_lo}",
-                "{scene_hi}",
+                "{scene_id}",
+                0,
                 0,
                 0,
                 0,
@@ -497,7 +644,117 @@
                 0,
                 0,
                 "{checksum}"
-              ]
+              ],
+              "verification": "reported"
+            },
+            "set_video_mode_h6101": {
+              "description": "H6101 only. Follow the picture seen by the camera. Packet: [0x33, 0x05, 0x00, <style>, <area>, 0x00*14, <xor>]\n",
+              "encoding": "bytes",
+              "notes": "The H6104 uses a different layout; see set_video_mode_h6104.",
+              "parameters": {
+                "area": {
+                  "description": "How much of the picture drives the light.",
+                  "labels": [
+                    "part",
+                    "all"
+                  ],
+                  "max": 1,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "checksum": {
+                  "auto": "xor_checksum",
+                  "checksum_start": 0,
+                  "description": "XOR of the preceding 19 frame bytes; encoder-filled, never a control.",
+                  "type": "uint8"
+                },
+                "style": {
+                  "allowed": [
+                    0,
+                    2
+                  ],
+                  "labels": [
+                    "soft",
+                    "dynamic"
+                  ],
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                51,
+                5,
+                0,
+                "{style}",
+                "{area}",
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                "{checksum}"
+              ],
+              "verification": "reported"
+            },
+            "set_video_mode_h6104": {
+              "description": "H6104 only. Follow the picture seen by the camera. Packet: [0x33, 0x05, 0x00, 0x00, <area>, <sensitivity>, 0x00*13, <xor>]\n",
+              "encoding": "bytes",
+              "notes": "The H6101 uses a different layout; see set_video_mode_h6101.",
+              "parameters": {
+                "area": {
+                  "description": "How much of the picture drives the light.",
+                  "labels": [
+                    "part",
+                    "all"
+                  ],
+                  "max": 1,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "checksum": {
+                  "auto": "xor_checksum",
+                  "checksum_start": 0,
+                  "description": "XOR of the preceding 19 frame bytes; encoder-filled, never a control.",
+                  "type": "uint8"
+                },
+                "sensitivity": {
+                  "max": 99,
+                  "min": 0,
+                  "notes": "The range of the app's slider.",
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                51,
+                5,
+                0,
+                0,
+                "{area}",
+                "{sensitivity}",
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                "{checksum}"
+              ],
+              "verification": "reported"
             }
           },
           "name": "Control Write/Notify",

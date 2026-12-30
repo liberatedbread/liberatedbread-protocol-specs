@@ -97,13 +97,13 @@
       "factory_reset": {
         "applicable": true,
         "confidence": "medium",
-        "description": "Two different pieces of hardware with two different buttons, and it is worth being clear which one is being reset: the hub is the thing that holds the WiFi credentials and emits the UDP broadcasts this spec documents, while the sensors only talk to the hub. A sensor whose observations have stopped appearing needs the sensor procedure; a hub that needs to move to a new network needs the first one.\n",
+        "description": "Two different pieces of hardware with two different buttons, and it is worth being clear which one is being reset: the hub is the thing that holds the WiFi credentials and emits the UDP broadcasts this spec documents, while the sensors only talk to the hub. A sensor whose observations have stopped appearing needs the sensor procedure; a hub that needs to move to a new network needs the first one. Older hubs have a single LED and newer ones separate BLE, WiFi and status LEDs; cellular versions of both exist, and whether those broadcast on UDP 50222 is not established.\n",
         "effect": "On the hub, clears the saved WiFi connection and returns it to onboarding. On a Tempest or SKY sensor, drops its association with the hub and puts it back into pairing mode. Neither clears the observation history, which lives in the vendor's cloud rather than on the hardware.\n",
         "procedures": [
           {
-            "basis": "WeatherFlow's Tempest instruction manual.",
+            "basis": "WeatherFlow's setup, WiFi, hub and Tempest troubleshooting article.",
             "glyph": "generic/pinhole-reset.svg",
-            "indicator": "The LED flashes.",
+            "indicator": "The LED flashes (the WiFi LED on newer hubs with separate LEDs).",
             "indicator_glyph": "generic/led-flashing.svg",
             "name": "Hub: clear the saved WiFi connection",
             "power_state": "on",
@@ -113,7 +113,7 @@
                 "actor": "user"
               },
               {
-                "action": "Release when the LED flashes.",
+                "action": "Release when the LED flashes (the WiFi LED on newer hubs with separate LEDs).",
                 "actor": "user",
                 "expect": "The saved WiFi connection is cleared and the hub returns to onboarding."
               }
@@ -121,7 +121,7 @@
             "verified": false
           },
           {
-            "basis": "WeatherFlow's Tempest instruction manual, listed under sensors not reporting.",
+            "basis": "WeatherFlow's setup, WiFi, hub and Tempest troubleshooting article, under a Tempest that has disconnected from the hub.",
             "glyph": "generic/hold-button-while-powering-on.svg",
             "indicator": "The blue LED on the back of the hub.",
             "indicator_glyph": "generic/led-flashing.svg",
@@ -153,23 +153,24 @@
               "Tempest",
               "SKY"
             ],
-            "basis": "WeatherFlow's Tempest instruction manual.",
+            "basis": "WeatherFlow's setup, WiFi, hub and Tempest troubleshooting article for the Tempest; the Tempest instruction manual for the SKY and the five-second hold.\n",
             "glyph": "generic/hold-button.svg",
             "hold_seconds": 5,
-            "indicator": "The LED flashes green.",
+            "indicator": "The LED flashes, then after a few seconds blinks green slowly.",
             "indicator_glyph": "generic/led-flashing.svg",
             "name": "Tempest or SKY sensor: back to pairing mode",
             "power_state": "on",
             "steps": [
               {
-                "action": "Press and hold the clear LED button on the base of the unit, next to the battery door, for about five seconds.",
+                "action": "Press and hold the clear LED button on the base of the unit, next to the power switch on a Tempest or next to the battery door on a SKY, for about five seconds.",
                 "actor": "user",
                 "notes": "On a SKY with the solar panel accessory fitted, reach the same button with a thin tool through the slot in the panel rather than removing it.\n"
               },
               {
-                "action": "Release when the LED flashes green.",
+                "action": "Release when the LED flashes.",
                 "actor": "user",
-                "expect": "LED flashes green — the device is in pairing mode and can be re-added to the station."
+                "expect": "After a few seconds the LED blinks green slowly — the device is in pairing mode and can be re-added to the station.",
+                "notes": "Do not keep holding until the slow blink; it only starts after release. On a Tempest the LED otherwise stays dark until the button is pressed, and then shows green for paired, purple for not successfully paired (needs this reset) or red for a possibly non-responsive sensor, which overrides the other states. Quick green flashing after a power cycle means it has reconnected to the hub.\n"
               }
             ],
             "verified": false
@@ -194,7 +195,7 @@
           "verified": false
         }
       ],
-      "notes": "Initial station claiming and Wi-Fi onboarding use the WeatherFlow app, its account flow and Bluetooth; that provisioning exchange is not part of the local UDP API. Once the hub is on the LAN, current observations arrive by unauthenticated broadcast with no cloud connection or account needed for ongoing local reads.\n",
+      "notes": "Initial station claiming and Wi-Fi onboarding use the WeatherFlow app, its account flow and Bluetooth; that provisioning exchange is not part of the local UDP API. Once the hub is on the LAN, current observations arrive by unauthenticated broadcast with no cloud connection or account needed for ongoing local reads.\nA hub and its Tempest can be configured to only one station on one account at a time. A second-hand hub still attached to another account is locked until that station is deleted from the original account. That is the only release route WeatherFlow documents; no source says a reset releases it.\n",
       "rejoin": {
         "in_place_supported": true,
         "notes": "Wi-Fi is reconfigured through the app; local broadcasts resume once the hub rejoins.",
@@ -240,7 +241,7 @@
       "url": "https://weatherflow.github.io/Tempest/api/udp/v171/"
     },
     {
-      "description": "Vendor manual covering the hub and sensor resets in this spec, plus the LED status indicators.\n",
+      "description": "Quick instruction manual, apparently distributor-compiled rather than a WeatherFlow original, covering the hub and sensor resets in this spec, plus the LED status indicators.\n",
       "kind": "manual",
       "title": "WeatherFlow Tempest quick instruction manual",
       "url": "https://www.manualslib.com/manual/2595260/Weatherflow-Tempest.html"
@@ -256,6 +257,59 @@
     }
   ],
   "payload_formats": {
+    "device_status": {
+      "description": "Per-sensor health: named top-level keys of the message, not a positional array. The vendor gives no units for uptime, voltage, rssi or hub_rssi; those here come from the third-party pyweatherflowudp client.",
+      "example": "{\"serial_number\":\"AR-00004049\",\"type\":\"device_status\",\"hub_sn\":\"HB-00000001\",\"timestamp\":1510855923,\"uptime\":2189,\"voltage\":3.50,\"firmware_revision\":17,\"rssi\":-17,\"hub_rssi\":-87,\"sensor_status\":0,\"debug\":0}",
+      "fields": [
+        {
+          "description": "Status epoch seconds; distinct from observation timestamps.",
+          "name": "timestamp",
+          "unit": "s"
+        },
+        {
+          "name": "uptime",
+          "unit": "s"
+        },
+        {
+          "name": "voltage",
+          "unit": "V"
+        },
+        {
+          "description": "Integer here and in the obs_* messages; a string in hub_status.",
+          "name": "firmware_revision"
+        },
+        {
+          "description": "Negative number.",
+          "name": "rssi",
+          "unit": "dB"
+        },
+        {
+          "description": "Negative number.",
+          "name": "hub_rssi",
+          "unit": "dB"
+        },
+        {
+          "description": "Integer bit flags; see protocol_details.device_status_bits. Zero means all sensors OK.",
+          "name": "sensor_status"
+        },
+        {
+          "description": "0 debugging disabled, 1 enabled.",
+          "name": "debug"
+        }
+      ]
+    },
+    "evt_precip": {
+      "description": "Rain-start event in the evt array.",
+      "example": "[1493322445]",
+      "fields": [
+        {
+          "description": "Event epoch seconds.",
+          "index": 0,
+          "name": "timestamp",
+          "unit": "s"
+        }
+      ]
+    },
     "evt_strike": {
       "description": "Lightning event in the evt array. Energy is an opaque number without a documented physical unit.",
       "example": "[1493322445,27,3848]",
@@ -279,6 +333,50 @@
       ],
       "parse_rules": [
         "Require three elements. Emit only newer events and preserve energy as a number without assigning it a unit."
+      ]
+    },
+    "hub_status": {
+      "description": "Hub health: named top-level keys of the message. There is no hub_sn; serial_number is the hub's own. The vendor gives no units for uptime or rssi; those here come from the third-party pyweatherflowudp client.",
+      "example": "{\"serial_number\":\"HB-00000001\",\"type\":\"hub_status\",\"firmware_revision\":\"35\",\"uptime\":1670133,\"rssi\":-62,\"timestamp\":1495724691,\"reset_flags\":\"BOR,PIN,POR\",\"seq\":48,\"fs\":[1,0,15675411,524288],\"radio_stats\":[2,1,0,3,2839],\"mqtt_stats\":[1,0]}",
+      "fields": [
+        {
+          "description": "String here (\"35\"), an integer in the other messages; convert before comparing.",
+          "name": "firmware_revision"
+        },
+        {
+          "name": "uptime",
+          "unit": "s"
+        },
+        {
+          "description": "Negative number.",
+          "name": "rssi",
+          "unit": "dB"
+        },
+        {
+          "description": "Status epoch seconds.",
+          "name": "timestamp",
+          "unit": "s"
+        },
+        {
+          "description": "Comma-separated string; the flags are listed in protocol_details.hub_status.reset_flags.",
+          "name": "reset_flags"
+        },
+        {
+          "description": "Integer; the vendor does not describe it.",
+          "name": "seq"
+        },
+        {
+          "description": "Array, for the vendor's internal use.",
+          "name": "fs"
+        },
+        {
+          "description": "Five-element array; see the radio_stats layout.",
+          "name": "radio_stats"
+        },
+        {
+          "description": "Array, for the vendor's internal use.",
+          "name": "mqtt_stats"
+        }
       ]
     },
     "obs_air": {
@@ -443,7 +541,7 @@
           "unit": "deg"
         },
         {
-          "description": "3/6/60/300 maps to power-save modes 0/1/2/3; other values are unknown.",
+          "description": "Before Tempest firmware 175, 3/6/60/300 maps to power-save modes 0/1/2/3. Firmware 175 and newer replaces those modes with dynamic sampling at 3, 6 or 15 s by wind speed, active below about 2.65 V, so the value no longer identifies a mode. Other values are unknown.",
           "index": 5,
           "name": "wind_sample_interval",
           "unit": "s"
@@ -519,7 +617,37 @@
         "Preserve null measurements as unavailable. Do not replace them with zero.",
         "Index 12 can derive an instantaneous rain rate in mm/h by multiplying by 60; it is not a trustworthy daily total.",
         "Rapid wind is instantaneous and distinct from index 2's report-interval average; do not overwrite one with the other.",
+        "Do not map index 5 to a power-save mode without checking the message's firmware_revision: the 3/6/60/300 mapping holds only below 175. In legacy mode 3 (300 s) the other sensors also drop to five-minute sampling and rain sensing is disabled.",
         "Station pressure is local measured pressure. Sea-level pressure requires a separate altitude-aware calculation."
+      ]
+    },
+    "radio_stats": {
+      "description": "The radio_stats array inside hub_status.",
+      "example": "[2,1,0,3,2839]",
+      "fields": [
+        {
+          "index": 0,
+          "name": "version"
+        },
+        {
+          "index": 1,
+          "name": "reboot_count",
+          "unit": "count"
+        },
+        {
+          "index": 2,
+          "name": "i2c_bus_error_count",
+          "unit": "count"
+        },
+        {
+          "description": "0 off, 1 on, 3 active, 7 BLE connected.",
+          "index": 3,
+          "name": "radio_status"
+        },
+        {
+          "index": 4,
+          "name": "radio_network_id"
+        }
       ]
     },
     "rapid_wind": {

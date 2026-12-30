@@ -3501,7 +3501,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4131,7 +4131,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -8309,6 +8309,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#firmware-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      Firmware updates
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#verification" class="md-nav__link">
     <span class="md-ellipsis">
       Verification
@@ -12045,6 +12054,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#firmware-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      Firmware updates
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#verification" class="md-nav__link">
     <span class="md-ellipsis">
       Verification
@@ -12129,8 +12147,8 @@ for a GET or <code>SETACK</code> for a SET. Only then verify its signature and b
 and only after those checks consume its payload. A stale reply with a valid
 signature still fails.</p>
 <p>Handle <code>ERROR</code> separately: correlate its ID/namespace, verify signature/UUID,
-then surface <code>payload.error.code</code> instead of treating it as an ACK or normal
-payload. Handle <code>PUSH</code> separately as an unsolicited state notification, never as
+then surface <code>payload.error.code</code> (5001 is a sign error) instead of treating it
+as an ACK or normal payload. Handle <code>PUSH</code> separately as an unsolicited state notification, never as
 completion of an in-flight command. If the exact ID is missing or no matching
 request is outstanding, reject the reply and serialize the next request with a
 fresh ID rather than matching by arrival order. HTTP success alone is not command
@@ -12160,13 +12178,21 @@ than assuming success.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span><span class="nt">"state"</span><span class="p">:{</span><span class="nt">"channel"</span><span class="p">:</span><span class="mi">0</span><span class="p">,</span><span class="nt">"open"</span><span class="p">:</span><span class="mi">1</span><span class="p">,</span><span class="nt">"uuid"</span><span class="p">:</span><span class="s2">"&lt;device-uuid&gt;"</span><span class="p">}}</span>
 </code></pre></div>
 <p>Use <code>open=0</code> to request close. The acknowledgement is not proof of physical
-completion; monitor the actual contact state and the door itself. Never use this
-surface for unattended closing.</p>
+completion: its <code>open</code> value is the state <strong>before</strong> the move, so closing an open
+door is acknowledged with <code>open: 1</code>. Newer firmware may also return <code>state</code> as a
+one-item list. Poll the actual contact state and watch the door itself. Never use
+this surface for unattended closing.</p>
+<p>The MSG200 is a different shape: a third-party dump shows door channels 1, 2 and
+3, never 0, always returned as a list. The channel-0 commands above are wrong for
+it. The MSG150 uses the same messages according to the vendor app, but its channel
+numbering is unknown. Neither has been tested.</p>
 <h2 id="credentials-and-provisioning">Credentials and provisioning<a class="headerlink" href="#credentials-and-provisioning" title="Permanent link">&para;</a></h2>
 <p>There are two legitimate but different paths:</p>
 <ol>
 <li><strong>Stock account setup.</strong> Add the device in the Meross app and retain the
-   account user ID/key. Established LAN requests need no cloud round trip.</li>
+   account user ID/key. Established LAN requests need no cloud round trip. The key
+   comes only from account sign-in, so export it once with MerossIot or meross_lan
+   while sign-in still works.</li>
 <li><strong>Owner-selected Config.Key on supported legacy setup AP firmware.</strong> Choose a
    new user ID/key and a compatible owner-controlled MQTT broker, then provision
    <code>Appliance.Config.Key</code> before Wi-Fi. That selected key subsequently signs LAN
@@ -12176,14 +12202,47 @@ surface for unattended closing.</p>
 device, or work universally on hardware that requires setup-side ECDHE. It is a
 deliberate rebind that requires updating every client. <code>Config.Key</code> also does not
 set the Wi-Fi SSID; <code>Config.Wifi</code>/<code>Config.WifiX</code> is a separate step.</p>
+<p><code>Config.WifiX</code> encrypts the Wi-Fi password and is used when <code>System.All</code> reports
+<code>system.firmware.encrypt == 1</code> and the network has a password. The key is the MD5
+hex of type, UUID and MAC. The password is zero-padded (always at least one byte)
+and then PKCS#7-padded, so this is not the same transform as Encrypt.Suite. The
+spec has a test vector. <code>Config.Wifi</code> sends the password as plain base64; do not
+fall back to it silently.</p>
+<p>An owner broker that uses authentication must accept the device's own login: its
+MAC as username, and <code>&lt;userid&gt;_</code> plus <code>MD5(mac || key)</code> as password. Port 443 is
+what the vendor app sends, not a proven device limit.
+The broker must be running during setup: arandall/meross reports that a device
+restarts into setup mode if its clock request goes unanswered 10 times.</p>
+<p>Some models also offer setup over Bluetooth, carrying the same JSON in framed GATT
+writes. The spec has the framing, but not which models have it, and the encrypted
+variant is unresolved.</p>
 <h2 id="reset-and-changing-networks">Reset and changing networks<a class="headerlink" href="#reset-and-changing-networks" title="Permanent link">&para;</a></h2>
-<p>No single physical factory-reset procedure or state-survival rule is asserted
-across MSS switches and MSG100. Use the exact model's linked guide. Setup/pairing
-mode is not automatically a full reset, and a short relay press is not a reset.</p>
+<p>The vendor manuals give two button holds. Neither has been tried here:</p>
+<ul>
+<li><strong>MSS110:</strong> hold the power button for 5 seconds until the LED flashes between
+  amber and green. The manual calls this a factory reset.</li>
+<li><strong>MSG100:</strong> hold the Reset button for 5 seconds until the LED flashes slowly
+  between amber and green. The manual calls this Wi-Fi configuration mode, so it
+  may not be a full reset.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">The MSG100 Reset button also moves the door</p>
+<p>Pressing it once opens or closes the door. Keep the doorway clear and in view,
+and do not let go early.</p>
+</div>
+<p>What a reset erases is not stated. Other MSS and MSG models may differ, so check
+the exact model's guide. A short press is not a reset.</p>
 <p>For a router change, enter the model's setup flow and provision Wi-Fi again.
 Retain verified stock account material, or deliberately choose replacement
 <code>Config.Key</code> material only on a supported legacy AP. Rediscover by UUID/MAC and
 update clients if the shared key changed.</p>
+<h2 id="firmware-updates">Firmware updates<a class="headerlink" href="#firmware-updates" title="Permanent link">&para;</a></h2>
+<p>Updates normally come from the cloud: the app sends <code>Appliance.Control.Upgrade</code>
+with a URL and MD5 over MQTT, and the device downloads the image. The app can also
+upload a vendor image over the setup AP to rescue old stock. Whether devices check
+a signature is unknown, a failed upload can brick the device, and no recovery has
+been shown. The chip varies by hardware revision, so read
+<code>system.hardware.chipType</code> before choosing any image.</p>
 <h2 id="verification">Verification<a class="headerlink" href="#verification" title="Permanent link">&para;</a></h2>
 <p><code>tests/test_meross_wifi_appliances_spec.py</code> reconstructs the MD5 signature,
 AES-256-CBC/zero-padding vector, UDP probe and identity binding, Config.Key

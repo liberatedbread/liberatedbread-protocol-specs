@@ -3726,7 +3726,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4356,7 +4356,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12309,12 +12309,16 @@ cannot be recovered once the account is gone. See
 from the stated rules.</p>
 <div class="admonition note">
 <p class="admonition-title">Out of scope: the Wi-Fi path</p>
-<p>Cync Wi-Fi ("Direct Connect") products also have the BLE radio and join
-the same mesh, and that BLE side <strong>is</strong> covered here. Their Wi-Fi path is
-not covered. It talks TLS to the Cync cloud, and replacing it locally
-needs a LAN server that impersonates the cloud and a DNS override (see
-<a href="https://github.com/baudneo/cync-lan">cync-lan</a>). That needs its own
-spec.</p>
+<p>The older Cync Wi-Fi ("Direct Connect") products pair a Telink radio with
+a Wi-Fi chip, and that BLE side <strong>is</strong> covered here. Newer single-chip
+Wi-Fi products may not be: the vendor app marks nearly all of them as
+Bluetooth SIG mesh, and nobody has established whether they join the
+Telink mesh.</p>
+<p>The Wi-Fi path is not covered. It talks TLS to the Cync cloud (the vendor
+app is configured with <code>cm.gelighting.com</code>, TCP port 23779), and replacing
+it locally needs a LAN server that impersonates the cloud and a DNS
+override (see <a href="https://github.com/baudneo/cync-lan">cync-lan</a>). That needs
+its own spec.</p>
 </div>
 <h2 id="hardware">Hardware<a class="headerlink" href="#hardware" title="Permanent link">&para;</a></h2>
 <table>
@@ -12327,11 +12331,15 @@ spec.</p>
 <tbody>
 <tr>
 <td>Models</td>
-<td>C by GE / Cync Bluetooth bulbs (soft white, tunable white, full colour), plugs, in-wall switches; Cync Wi-Fi products on their BLE side</td>
+<td>C by GE / Cync Bluetooth bulbs (soft white, tunable white, full colour), plugs, in-wall switches; older two-chip Cync Wi-Fi products on their BLE side</td>
 </tr>
 <tr>
 <td>Chipset</td>
-<td>Telink (OUI <code>A4:C1:38</code> seen on bulbs; not on every node)</td>
+<td>As the vendor app declares it, not a teardown. Bluetooth-only: Telink TLSR8269 or TLSR8258. Two-chip Wi-Fi: one of those plus Realtek RTL8711AM, RTL8710BX or RTL8720. Newer single-chip Wi-Fi: Realtek RTL8720CM or ESP32-C3. C-Reach and Sol: Telink TLSR8267 plus MediaTek MT7688AN</td>
+</tr>
+<tr>
+<td>Address prefix</td>
+<td><code>A4:C1:38</code> (Telink) seen on bulbs; not on every node</td>
 </tr>
 <tr>
 <td>Radio</td>
@@ -12343,7 +12351,7 @@ spec.</p>
 </tr>
 <tr>
 <td>Companion app</td>
-<td>Cync (<code>com.ge.cbyge</code>), formerly C by GE</td>
+<td>Cync (Android <code>com.ge.cbyge</code>, iOS <code>com.ge.cbyge1</code>), formerly C by GE</td>
 </tr>
 </tbody>
 </table>
@@ -12746,11 +12754,38 @@ The spec records this route so it is not lost. It does not apply it to Cync.</p>
 colour-temperature, RGB, group and broadcast commands, and one decrypted
 <code>0xdc</code> report.</p>
 <h2 id="firmware-update">Firmware update<a class="headerlink" href="#firmware-update" title="Permanent link">&para;</a></h2>
-<p>The Cync app pushes firmware, and no source describes how. The Telink mesh
-service has an OTA characteristic, <code>…1913</code>. The AwoX client writes images to
-it, but nobody has shown that Cync uses it. The spec marks the mechanism,
-signing and entry as unknown. A control client must never write <code>…1913</code> or
-send opcode <code>0xc6</code>.</p>
+<p>This comes from a static reading of the Cync Android app. No update was run
+or captured here.</p>
+<p>For Bluetooth-only products, the app logs in to the node and writes the image
+to <code>…1913</code> without response, while the node keeps running:</p>
+<table>
+<thead>
+<tr>
+<th>Packet</th>
+<th>Bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data</td>
+<td>index (uint16 little-endian, from 0), 16 image bytes, CRC-16 (little-endian)</td>
+</tr>
+<tr>
+<td>End</td>
+<td>index = number of data packets, no data, CRC-16</td>
+</tr>
+</tbody>
+</table>
+<p>The CRC covers everything before it (reflected polynomial <code>0xa001</code>, initial
+value <code>0xffff</code>). A short last chunk is padded with <code>00</code>; the AwoX client uses
+the same framing but pads with <code>ff</code>. Wi-Fi products are updated another way,
+which is not described here.</p>
+<p>The app gets the image address, size and MD5 from Cync's cloud. The reply has
+no signature field, and the app checks only the size of the download. Whether
+the node checks more is unknown.</p>
+<p>A control client must never write <code>…1913</code> or send opcode <code>0xc6</code>. No stock image
+is available to restore a node, and no replacement firmware is known to work on
+any Cync board.</p>
 <h2 id="sources">Sources<a class="headerlink" href="#sources" title="Permanent link">&para;</a></h2>
 <p>All facts were derived from these sources. No code was copied.</p>
 <ul>
@@ -12766,8 +12801,8 @@ send opcode <code>0xc6</code>.</p>
   notification MAC check, set-mesh records and OTA packets.</li>
 <li><a href="https://github.com/vpaeder/telinkpp">vpaeder/telinkpp</a> (GPL-3.0, facts
   only): service UUID, group and connected-node addressing, generic opcodes.</li>
-<li>Cync Android app 6.20.0.54634, static reading: advertisement layout and
-  default login.</li>
+<li>Cync Android app 6.20.0.54634, static reading: advertisement layout,
+  default login, chips per device type and firmware packets.</li>
 <li><a href="https://cyncsupport.gelighting.com/factory-reset-your-device">Cync factory reset instructions</a>.</li>
 </ul>
 <h2 id="open-questions">Open questions<a class="headerlink" href="#open-questions" title="Permanent link">&para;</a></h2>
@@ -12778,7 +12813,9 @@ send opcode <code>0xc6</code>.</p>
 <li>What Cync's group ids are, and whether <code>0xffff</code> and <code>0x0000</code> behave as they
   do on generic Telink meshes.</li>
 <li>Whether a reset bulb takes the app's default login.</li>
-<li>How firmware is delivered.</li>
+<li>Whether a node verifies a firmware image beyond the packet CRC, and what it
+  does after an interrupted transfer.</li>
+<li>Whether the newer single-chip Wi-Fi products join or relay the Telink mesh.</li>
 <li>Which opcodes sensors, fans, multi-element switches and scenes use.</li>
 </ul>
 

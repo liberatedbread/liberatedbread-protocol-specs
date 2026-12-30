@@ -112,24 +112,24 @@
         "wifi_passphrase_protection": "device_encrypted"
       },
       "factory_reset": {
-        "applicable": true,
-        "confidence": "medium",
-        "description": "The touchscreen reset is hidden behind a developer-mode gesture — five taps on the image in the About Machine page — which is worth knowing because nothing on the visible menu leads there.\nTwo different things are called a reset on this printer and they clear different state. The screen path resets the interface's preferences. M502 followed by M500 over USB restores the firmware's own settings and writes them to EEPROM, which is what a printer with bad motion configuration needs. Neither is documented as touching network credentials.\n",
-        "effect": "Returns the touchscreen's preferences to defaults. The controller's own motion and machine settings are a separate reset, done over serial with the standard Marlin restore-and-save pair rather than from the screen.\n",
+        "applicable": "unknown",
+        "confidence": "low",
+        "description": "No U1 document consulted (quick start guide, user manual, firmware update page) describes a factory reset. The one procedure listed is borrowed from the vendor's page for the older Snapmaker 2.0 machines, which hides the reset behind a developer-mode gesture. The U1 runs different software and its documents name the menu page \"About\", not \"About Machine\", so the steps may not match what is on the screen. If they do not, stop there rather than hunting for a near equivalent.\nAn earlier version of this spec also gave a serial-console settings reset. That was wrong for this printer: the U1 runs Klipper, its documented USB use is flash drives (files and firmware), and no host serial console is documented.\n",
+        "effect": "Not established for the U1. On the Snapmaker 2.0 machines the candidate below comes from, it returns the touchscreen's preferences to defaults; what it would clear on a U1, if it exists there at all, is unknown.\n",
         "procedures": [
           {
-            "basis": "Snapmaker's wiki page on resetting the touchscreen or controller.",
+            "basis": "Snapmaker's wiki page on resetting the touchscreen or controller, which is written for the Snapmaker 2.0 machines. Not confirmed for the U1, whose own documents call the menu page \"About\".\n",
             "glyph": "generic/on-screen-menu.svg",
-            "name": "Touchscreen: Reset All from developer mode",
+            "name": "Touchscreen: Reset All from developer mode (Snapmaker 2.0 procedure, untested on the U1)",
             "power_state": "on",
             "press_count": 5,
             "steps": [
               {
-                "action": "Tap Settings, then About Machine.",
+                "action": "Tap Settings, then About Machine (the U1's documents call this page About).",
                 "actor": "user"
               },
               {
-                "action": "Tap the image at the top of the About Machine page five times, then confirm entering developer mode.",
+                "action": "Tap the image at the top of that page five times, then confirm entering developer mode if the prompt appears.",
                 "actor": "user"
               },
               {
@@ -138,28 +138,12 @@
               }
             ],
             "verified": false
-          },
-          {
-            "basis": "Snapmaker's wiki page on resetting the touchscreen or controller.",
-            "name": "Controller: restore firmware defaults over USB",
-            "power_state": "on",
-            "steps": [
-              {
-                "action": "Connect the printer over USB and open a serial console to it.",
-                "actor": "client"
-              },
-              {
-                "action": "Send M502 to load firmware defaults, then M500 to write them to EEPROM.",
-                "actor": "client"
-              }
-            ],
-            "verified": false
           }
         ]
       },
       "methods": [
         {
-          "description": "Join the U1 to Wi-Fi (or Ethernet) from its touchscreen; it then advertises _snapmaker._tcp and serves Moonraker on port 80.\n",
+          "description": "Join the U1 to 2.4 GHz Wi-Fi from its touchscreen; it then advertises _snapmaker._tcp and serves Moonraker on port 80. The vendor's specification table lists only 802.11b/g/n at 2.4 GHz and USB flash drive for data transfer; no Ethernet port is documented.\n",
           "steps": [
             {
               "action": "Connect the printer to the network from its touchscreen (LAN mode keeps it cloud-free).",
@@ -175,11 +159,11 @@
               "expect": "state 'ready' and klippy_connected true, unauthenticated."
             }
           ],
-          "type": "wired",
+          "type": "device_ui",
           "verified": true
         }
       ],
-      "notes": "No provisioning is needed to control an already-networked U1: browse _snapmaker._tcp, read the TXT ip/sn (or resolve the U1-<SN>.local hostname), and hit Moonraker on http://<ip>/ — no auth on the LAN. Confidence high: verified live here, and matched by the ha-snapmaker-u1 integration which connects to port 80 with no key. IMPORTANT: the mDNS answer advertises port 1884 (the plain-MQTT LAN broker), NOT the HTTP port — a consumer must ignore the advertised port for REST/WebSocket and use 80 (fallback 8080 for uploads). Initial Wi-Fi onboarding is done at the printer's own touchscreen; there is no app-only step for local control.\n",
+      "notes": "No provisioning is needed to control an already-networked U1: browse _snapmaker._tcp, read the TXT ip/sn (or resolve the U1-<SN>.local hostname), and hit Moonraker on http://<ip>/ — no auth on the LAN. Confidence high: verified live here, and matched by the ha-snapmaker-u1 integration which connects to port 80 with no key. IMPORTANT: the mDNS answer advertises port 1884 (the plain-MQTT LAN broker), NOT the HTTP port — a consumer must ignore the advertised port for REST/WebSocket and use 80 (fallback 8080 for uploads). Initial Wi-Fi onboarding is done at the printer's own touchscreen; there is no app-only step for local control. Firmware updates (vendor documentation, not exercised here): the vendor's Wi-Fi update procedure requires LAN mode to be turned off; the documented alternative is a USB flash drive, via Settings > About > Firmware Version > Local Update.\n",
       "rejoin": {
         "in_place_supported": true,
         "notes": "Rejoin from the touchscreen. Clients should rediscover by mDNS TXT sn, not by cached IP, since DHCP may move the printer.\n",
@@ -189,7 +173,7 @@
     },
     "testing": {
       "detail": "minimally-verified",
-      "notes": "Read/monitor path verified live 2026-08-14 against a real U1 (Moonraker hostname \"lava\", software_version 1.5.1.2_20260703125508, Buildroot 2024.02, Klipper state ready) discovered by its _snapmaker._tcp mDNS advertisement and reached on plain HTTP port 80 with NO authentication (GET /server/files/list returned 200 without any API key, confirming the LAN-trusted-clients posture). Exercised as documented: GET /printer/info (state ready), GET /server/info (klippy_connected true), GET /printer/objects/list — which showed the four independent toolheads extruder/extruder1/extruder2/extruder3 plus per-nozzle heater fans, confirming the quad-hotend architecture — and GET /printer/objects/query returned live telemetry (heater_bed 27.0 C, extruder 29.0 C, print_stats.state \"complete\", display_status.progress 1.0: a finished print resting on the bed). The CAMERA was verified live: GET /server/webcams/list is empty (the stock camera is not a registered Moonraker webcam), but the daemon path works — camera.start_monitor over ws://<ip>/websocket returned notify_camera_status_change {monitoring:true}, after which GET /server/files/camera/monitor.jpg returned changing ~93 KB image/jpeg frames (a real interior view of the four toolheads). The REPRINT read path was verified too: /server/history/list returned 3 completed jobs (each with 3 thumbnails) and /server/files/list returned 7 gcode files whose paths feed /printer/print/start?filename=. NOT exercised (someone else's printer, left untouched): the print-control WRITES themselves — print/cancel, print/start, pause/resume, gcode/script, upload — and the secure-MQTT / cert-pairing channel (documented from the vendor forks only).\n",
+      "notes": "Read/monitor path verified live 2026-08-14 against a real U1 (Moonraker hostname \"lava\", software_version 1.5.1.2_20260703125508, Buildroot 2024.02, Klipper state ready) discovered by its _snapmaker._tcp mDNS advertisement and reached on plain HTTP port 80 with NO authentication (GET /server/files/list returned 200 without any API key, confirming the LAN-trusted-clients posture). Exercised as documented: GET /printer/info (state ready), GET /server/info (klippy_connected true), GET /printer/objects/list — which showed the four independent toolheads extruder/extruder1/extruder2/extruder3 plus per-nozzle heater fans, confirming the quad-hotend architecture — and GET /printer/objects/query returned live telemetry (heater_bed 27.0 C, extruder 29.0 C, print_stats.state \"complete\", display_status.progress 1.0: a finished print resting on the bed). The CAMERA was verified live: GET /server/webcams/list is empty (the stock camera is not a registered Moonraker webcam), but the daemon path works — camera.start_monitor over ws://<ip>/websocket returned notify_camera_status_change {monitoring:true}, after which GET /server/files/camera/monitor.jpg returned changing ~93 KB image/jpeg frames (a real interior view of the four toolheads). The REPRINT read path was verified too: /server/history/list returned 3 completed jobs (each with 3 thumbnails) and /server/files/list returned 7 gcode files whose paths feed /printer/print/start?filename=. NOT exercised (someone else's printer, left untouched): the print-control WRITES themselves — print/cancel, print/start, pause/resume, gcode/script, upload — and the secure-MQTT / cert-pairing channel (documented from the vendor forks only). FIRMWARE CURRENCY: the live check was on 1.5.1.2 only. The vendor's release-notes index, read 2026-09-28, lists V2.0.0 (2026-09-15) as the latest version; unauthenticated LAN access has not been tested on any firmware later than 1.5.1.2.\n",
       "status": "verified"
     },
     "transport": "http"
@@ -236,6 +220,16 @@
       "unit": "%"
     }
   ],
+  "evidence": {
+    "artifacts": [
+      {
+        "artifact": "2AVDG-U1",
+        "description": "Granted 2025-11-24 to Shenzhen Snapmaker Technologies Co., Ltd. as a DTS transmitter, 2412-2462 MHz. The label exhibit prints model U1 with this FCC ID. The rear-panel photo shows one USB-A receptacle, an \"Add-on\" connector and the mains inlet, with no Ethernet jack.\n",
+        "type": "fcc_filing",
+        "url": "https://fccid.co/fcc/2AVDG-U1"
+      }
+    ]
+  },
   "helpful_urls": [
     {
       "description": "Vendor's GPL Moonraker fork: mDNS advertisement (zeroconf.py), moonraker.conf trusted_clients, the LAN cert-pairing flow (client_manager.py) and on-device MQTT topic scheme (mqtt.py).",
@@ -258,9 +252,9 @@
       "url": "https://moonraker.readthedocs.io/en/latest/external_api/introduction/"
     },
     {
-      "description": "Source for both reset routes in this spec — the developer-mode touchscreen path and the M502/M500 serial pair.\n",
+      "description": "Written for the older Snapmaker 2.0 machines, not the U1. Source of the unconfirmed touchscreen reset candidate in this spec; its controller reset over serial does not carry over to the U1.\n",
       "kind": "vendor_support",
-      "title": "Snapmaker Wiki: reset the touchscreen or controller",
+      "title": "Snapmaker Wiki: reset the touchscreen or controller (Snapmaker 2.0)",
       "url": "https://wiki.snapmaker.com/en/Snapmaker_2/troubleshooting/reset"
     }
   ],

@@ -15,7 +15,7 @@
     "manufacturer": "PicoBrew Inc.",
     "manufacturer_status": "shutdown",
     "name": "PicoBrew PicoStill (direct read-only telemetry)",
-    "notes": "SCOPE: only the PicoStill's direct, read-only GET /data telemetry route is declared as an appliance-local request. It returns nine comma-separated fields inside #...#. All fields remain raw strings: units, scaling, and conversion rules are not established. No temperature or pressure unit is assigned and no unit-bearing entity is declared.\nCommunity replacement servers also implement PicoStill and other PicoBrew routes. Those routes run on the trusted replacement server and the appliance calls them; they are NOT endpoints on the PicoStill and are not appliance-local control. protocol_details.replacement_server_routes records this direction without making the routes executable.\n",
+    "notes": "SCOPE: only the PicoStill's direct, read-only GET /data telemetry route is declared as an appliance-local request. It returns nine comma-separated fields inside #...#. All fields remain raw strings. t1-t4 are degrees Fahrenheit and pres is absolute psi (reported): the still's own data page reads this same route and prints the values with those units and no conversion. Precision, ranges and sentinel values are not established, so no unit-bearing entity is declared.\nCommunity replacement servers also implement PicoStill and other PicoBrew routes. Those routes run on the trusted replacement server and the appliance calls them; they are NOT endpoints on the PicoStill and are not appliance-local control. protocol_details.replacement_server_routes records this direction without making the routes executable.\n",
     "openness": {
       "license": "MIT",
       "notes": "The direct endpoint is reconstructed from a community replacement server's polling client, not from a published PicoBrew API document.\n",
@@ -47,22 +47,53 @@
       "confidence": "medium",
       "credentials": {
         "issued_to_client": [],
-        "notes": "The community direct poller sends no HTTP credential. Initial Wi-Fi provisioning and original server authorization are not established. A UID or registration token used by other PicoBrew routes is an identifier, not evidence of cryptographic authentication.\n",
+        "notes": "The community direct poller sends no HTTP credential. On the access-point route the home Wi-Fi password is an ordinary form field over plain HTTP; the access point has a password, but it is the same published one on every unit. How a Pico or Z passes the details on is unknown. Original server authorization is not established. A UID or registration token used by other PicoBrew routes is an identifier, not evidence of cryptographic authentication.\n",
         "stored_on_device": [
-          "Appliance network and service configuration, if present; exact provisioning is outside this spec"
+          "Home Wi-Fi name and password, until a factory reset",
+          "Service configuration, if present; not reconstructed"
         ],
-        "wifi_passphrase_protection": "unknown"
+        "wifi_passphrase_protection": "plaintext"
       },
       "factory_reset": {
-        "applicable": "unknown",
-        "confidence": "low",
-        "description": "Do not factory-reset an appliance to obtain telemetry or to end a distillation session. Physical safety and power isolation are separate.\n",
-        "effect": "Not established for the direct telemetry surface. No reset procedure or erase scope is inferred from server-side session cleanup, firmware replacement, or a closed log.\n"
+        "applicable": true,
+        "confidence": "medium",
+        "description": "Do not factory-reset an appliance to obtain telemetry or to end a distillation session. Physical safety and power isolation are separate. The effect is the wording on the still's own network page, which also offers a reset. Whether anything else is erased is not established.\n",
+        "effect": "Deletes the Wi-Fi credentials and cancels any ongoing session.",
+        "procedures": [
+          {
+            "basis": "PicoStill instruction manual, page 69; the vendor's troubleshooting guide gives the same steps.",
+            "indicator": "All LEDs flash once, go off for about 4 seconds, then green and yellow turn on and stay on.",
+            "name": "Hold Power while plugging in",
+            "power_state": "off",
+            "steps": [
+              {
+                "action": "Unplug the PicoStill.",
+                "actor": "user"
+              },
+              {
+                "action": "Press and hold the Power button.",
+                "actor": "user"
+              },
+              {
+                "action": "Plug the PicoStill back in while still holding the button.",
+                "actor": "user",
+                "expect": "All LEDs flash once, go off for about 4 seconds, then green and yellow stay on."
+              },
+              {
+                "action": "Release the button.",
+                "actor": "user",
+                "expect": "Green and yellow stay on: the still is waiting for Wi-Fi details."
+              }
+            ],
+            "verified": false
+          }
+        ]
       },
       "methods": [
         {
           "description": "Obtain the PicoStill's LAN address and issue read-only GET /data on port 80. If using a trusted replacement server for other features, keep its registration and DNS configuration on that server role and do not redirect direct telemetry requests to it.\n",
           "name": "Read an already networked still",
+          "role": "primary",
           "steps": [
             {
               "action": "Find the PicoStill's assigned address at the router or trusted replacement-server registration.",
@@ -77,12 +108,126 @@
           ],
           "type": "none",
           "verified": false
+        },
+        {
+          "description": "For a still that is not on the network yet. Needs no Pico, Z or vendor service. From the vendor's troubleshooting guide; the form fields are from the web page embedded in the still's firmware. The same page holds a factory-reset box, so submit only the Wi-Fi form.\n",
+          "name": "Join Wi-Fi through the still's own access point",
+          "role": "alternative",
+          "softap": {
+            "gateway_ip": "192.168.4.1",
+            "open_network": false,
+            "passphrase_source": "Fixed for every unit: 12345678",
+            "port": 80,
+            "ssid_examples": [
+              "PicoStill_XXXXXXXXXXXX"
+            ],
+            "ssid_prefix": "PicoStill_"
+          },
+          "steps": [
+            {
+              "action": "Turn on the PicoStill and wait for all three LEDs to stop blinking.",
+              "actor": "user",
+              "expect": "Solid green and yellow: waiting for Wi-Fi details. Solid green alone: the still already has them, so skip the credentials step."
+            },
+            {
+              "action": "Join the access point PicoStill_ followed by 12 characters, password 12345678.",
+              "actor": "user"
+            },
+            {
+              "action": "Open http://192.168.4.1, choose the home network, enter its password and press Submit.",
+              "actor": "client",
+              "expect": "Within a couple of minutes, solid green means accepted. Red then yellow blinks mean the join failed.",
+              "notes": "Form POST. The still drops the browser's connection while it checks the details, so read the result from the LEDs. On failure press the power button and start again.",
+              "request": {
+                "action": "/configure",
+                "arguments": [
+                  {
+                    "description": "Home network name, as an HTML form field.",
+                    "name": "ssid",
+                    "required": true,
+                    "role": "ssid",
+                    "type": "string"
+                  },
+                  {
+                    "description": "Home network password, as an HTML form field.",
+                    "name": "pass",
+                    "required": true,
+                    "role": "passphrase",
+                    "type": "string"
+                  }
+                ],
+                "protocol": "http"
+              }
+            },
+            {
+              "action": "Join the still's access point again, reopen http://192.168.4.1 and note the LAN address it shows.",
+              "actor": "user",
+              "expect": "The page shows the home network name and the still's address on it."
+            },
+            {
+              "action": "Press Connect, then return the phone or computer to the home network.",
+              "actor": "user",
+              "expect": "The still's access point disappears and the still answers at the noted address."
+            }
+          ],
+          "troubleshooting": [
+            {
+              "causes": [
+                "The network name was not found."
+              ],
+              "symptom": "One red blink, then one yellow"
+            },
+            {
+              "causes": [
+                "The Wi-Fi name or password is wrong."
+              ],
+              "symptom": "One red blink, then two yellow"
+            },
+            {
+              "causes": [
+                "The connection attempt timed out."
+              ],
+              "symptom": "One red blink, then three yellow"
+            },
+            {
+              "causes": [
+                "The still joined Wi-Fi but cannot reach the internet. Whether this affects local GET /data is not established."
+              ],
+              "symptom": "One red blink, then four yellow"
+            }
+          ],
+          "type": "softap_http",
+          "verified": false
+        },
+        {
+          "description": "For owners who also have a working Pico or Z on the home network. It passes its own Wi-Fi details to the still. From the vendor manual and troubleshooting guide; how the details are transferred is not established.\n",
+          "name": "Set up from a Pico or Z",
+          "role": "variant",
+          "steps": [
+            {
+              "action": "Turn on the Pico or Z and connect it to the home Wi-Fi network.",
+              "actor": "user"
+            },
+            {
+              "action": "Turn on the PicoStill and wait for the green and yellow LEDs to stay on.",
+              "actor": "user",
+              "expect": "Solid green and yellow: the still is waiting for Wi-Fi details."
+            },
+            {
+              "action": "On the Pico or Z choose Utilities, then PicoStill, and follow the prompts.",
+              "actor": "user",
+              "expect": "Solid green once the still has joined, then blinking green when it is ready.",
+              "notes": "The prompts lead into manual distillation. Stop there if you only want the still on the network."
+            }
+          ],
+          "type": "device_ui",
+          "verified": false
         }
       ],
-      "notes": "A networked PicoStill can be read directly by address; no client onboarding is implemented by the community poller. Initial Wi-Fi join and appliance-to-vendor/replacement-server binding are separate and are not reconstructed here. A replacement server is not required merely to issue GET /data.\n",
+      "notes": "A networked PicoStill can be read directly by address; no client onboarding is implemented by the community poller. A still that is not on the network yet joins through its own setup access point, or is set up from a Pico or Z; both routes come from vendor documents and neither has been run here. Appliance-to-vendor/replacement-server binding is separate and is not reconstructed. A replacement server is not required merely to issue GET /data.\n",
       "rejoin": {
         "in_place_supported": false,
-        "notes": "The appliance's Wi-Fi rejoin procedure is not established by the reviewed source. Changing a replacement server's DNS or registration does not prove an in-place Wi-Fi rejoin. No factory reset is advised.\n",
+        "notes": "The vendor's guidance when the still cannot join is to factory-reset it and set it up again. Whether the form on the still's own access point accepts new details without a reset is untested, so neither answer above is proven. Changing a replacement server's DNS or registration does not prove an in-place Wi-Fi rejoin.\n",
         "requires_factory_reset": false
       },
       "required": false
@@ -104,8 +249,8 @@
         "url": "https://github.com/chiefwigms/picobrew_pico/tree/36acae3003845b72568ef5f7d6cf168acb6f9b69"
       }
     ],
-    "documentation_review": "Read the maintained replacement server's direct still poller and model routes at commit 36acae3003845b72568ef5f7d6cf168acb6f9b69, plus the existing PicoBrew research notes. The poller issues GET /data, strips the response, removes the outer characters, and unpacks nine comma-separated values. Its mapping labels t1-t4/pres but supplies no defensible units for this spec. The Pico S/C/Pro picoChangeState handler was checked separately and is a no-op beyond a blank response.\n",
-    "open_questions": "Source-based parsing is not an appliance capture. Unit semantics, firmware coverage, fault behavior, and every state-changing operation remain open.\n"
+    "documentation_review": "Read the maintained replacement server's direct still poller and model routes at commit 36acae3003845b72568ef5f7d6cf168acb6f9b69, plus the existing PicoBrew research notes. The poller issues GET /data, strips the response, removes the outer characters, and unpacks nine comma-separated values. Its mapping labels t1-t4/pres but gives no units. The Pico S/C/Pro picoChangeState handler was checked separately and is a no-op beyond a blank response. Units come from the web page embedded in firmware images 0.0.30-0.0.35: it fetches /data and prints fields 0-3 as degrees Fahrenheit and field 4 as psi, unconverted unless the user ticks Metric. The page was read in full in 0.0.30 only; the parsing and unit text are in all six. Its own comment calls Fahrenheit an assumption, but screenshots of the page agree: about 62 F with Metric off and 16.7 C with it on, in the same room. Pressure near 14.5 psi at rest is atmospheric, so the reading is absolute, not gauge. Field meanings, the pump cut-out, LED codes, Wi-Fi setup and factory reset come from the vendor's instruction manual and troubleshooting guide.\n",
+    "open_questions": "Source-based parsing is not an appliance capture. Value ranges, firmware coverage, fault behavior, and every state-changing operation remain open.\n"
   },
   "helpful_urls": [
     {
@@ -126,7 +271,7 @@
   ],
   "http_endpoints": [
     {
-      "description": "Read-only appliance-local route on the PicoStill itself. Response is a #...# record with exactly nine comma-separated raw fields in the order t1,t2,t3,t4,pres,ok,d1,d2,errmsg. No units or conversions are declared.\n",
+      "description": "Read-only appliance-local route on the PicoStill itself. Response is a #...# record with exactly nine comma-separated raw fields in the order t1,t2,t3,t4,pres,ok,d1,d2,errmsg. t1-t4 are degrees Fahrenheit and pres is absolute psi, with no conversion (reported).\n",
       "method": "GET",
       "name": "PicoStill direct telemetry",
       "path": "/data",
@@ -134,29 +279,34 @@
         "example": "#01.20,02.30,03.40,04.50,05.60,1,07.80,08.90,OK#",
         "fields": [
           {
-            "description": "Reported coil-inlet-related reading; raw value with unknown unit/scaling.",
+            "description": "Coil inlet: vapor temperature at the top of the condenser column.",
             "name": "t1",
-            "type": "string"
+            "type": "string",
+            "unit": "F"
           },
           {
-            "description": "Reported coil-outlet-related reading; raw value with unknown unit/scaling.",
+            "description": "Coil outlet: distillate temperature leaving the condenser coil.",
             "name": "t2",
-            "type": "string"
+            "type": "string",
+            "unit": "F"
           },
           {
-            "description": "Reported pot-related reading; raw value with unknown unit/scaling.",
+            "description": "Pot: temperature of the wash.",
             "name": "t3",
-            "type": "string"
+            "type": "string",
+            "unit": "F"
           },
           {
-            "description": "Reported ambient-related reading; raw value with unknown unit/scaling.",
+            "description": "Ambient temperature.",
             "name": "t4",
-            "type": "string"
+            "type": "string",
+            "unit": "F"
           },
           {
-            "description": "Pressure-related raw value; unit/scaling unknown.",
+            "description": "Internal pressure, absolute: about 14.5 at rest, normally 4 or less when running.",
             "name": "pres",
-            "type": "string"
+            "type": "string",
+            "unit": "psi"
           },
           {
             "description": "Opaque status value; vocabulary unknown, not coerced to boolean.",
@@ -185,13 +335,13 @@
   "local_access": {
     "covers": [
       "Read-only GET /data on a networked PicoStill",
-      "Nine-field delimiter parsing with no unit or conversion claim"
+      "Nine-field delimiter parsing, with reported units for the temperatures and pressure"
     ],
     "not_covered": [
       "Heating, pumping, distillation, recipe, or emergency-stop operations",
       "Firmware selection, download, upload, or activation",
       "Replacement-server APIs presented as appliance-local endpoints",
-      "Automatic discovery and initial Wi-Fi provisioning"
+      "Automatic discovery"
     ],
     "status": "native",
     "summary": "The direct /data endpoint offers read-only telemetry on the appliance's LAN address without vendor cloud access. A trusted replacement server can separately provide recipe/session/firmware services to an appliance, but those are appliance-to-server roles and are not direct local control.\n"
@@ -199,33 +349,38 @@
   "payload_formats": {
     "PicoStillData": {
       "delimiter": ",",
-      "description": "One direct /data record. Numeric-looking values stay strings because units, scale, precision, and valid ranges are unknown. No entity or conversion consumes this format.\n",
+      "description": "One direct /data record. t1-t4 are degrees Fahrenheit and pres is absolute psi, both unscaled decimal text (reported). The still's own data page prints the raw values with those units and converts to Celsius only on request; it never converts pressure. Numeric-looking values stay strings because wire precision, valid ranges and sentinel values are unknown. No entity consumes this format.\n",
       "example": "#01.20,02.30,03.40,04.50,05.60,1,07.80,08.90,OK#",
       "fields": [
         {
-          "description": "Raw reported coil-inlet-related value; unit unknown.",
+          "description": "Coil inlet: vapor temperature at the top of the condenser column.",
           "index": 0,
-          "name": "t1"
+          "name": "t1",
+          "unit": "F"
         },
         {
-          "description": "Raw reported coil-outlet-related value; unit unknown.",
+          "description": "Coil outlet: distillate temperature leaving the condenser coil.",
           "index": 1,
-          "name": "t2"
+          "name": "t2",
+          "unit": "F"
         },
         {
-          "description": "Raw reported pot-related value; unit unknown.",
+          "description": "Pot: temperature of the wash.",
           "index": 2,
-          "name": "t3"
+          "name": "t3",
+          "unit": "F"
         },
         {
-          "description": "Raw reported ambient-related value; unit unknown.",
+          "description": "Ambient temperature.",
           "index": 3,
-          "name": "t4"
+          "name": "t4",
+          "unit": "F"
         },
         {
-          "description": "Raw pressure-related value; unit unknown.",
+          "description": "Internal pressure, absolute: about 14.5 at rest, normally 4 or less when running.",
           "index": 4,
-          "name": "pres"
+          "name": "pres",
+          "unit": "psi"
         },
         {
           "description": "Opaque status string, not a proven boolean.",
@@ -249,7 +404,7 @@
         }
       ],
       "parse_rules": [
-        "Strip surrounding HTTP whitespace only. Require both the leading and trailing # delimiters, then remove exactly those two characters.",
+        "Strip surrounding HTTP whitespace only. Require both the leading and trailing # delimiters, then remove exactly those two characters. Requiring the trailing # is this spec's choice; the reference poller checks only the leading one and drops the last character whatever it is.",
         "Split the interior on every comma and require exactly nine fields. Do not silently accept missing or additional fields.",
         "Preserve every field as a string, including leading zeros, empty errmsg, ok, and numeric-looking values. Perform no numeric conversion, unit conversion, rounding, or safety inference.",
         "A comma inside errmsg has no documented escaping and makes the record invalid under the nine-field parser. Do not join fields to rescue it."
@@ -265,11 +420,14 @@
         "GET"
       ],
       "record_encoding": "Parse the response as text independently of the HTTP Content-Type header; the actual MIME type is unestablished.",
+      "reference_poll_interval_s": 60,
+      "reference_poll_notes": "Default of the community poller, which gives up after three consecutive failures. Not a limit set by the appliance.",
       "role": "read-only monitoring",
       "server": "PicoStill appliance on port 80",
       "verification": "reported"
     },
     "excluded_control_surfaces": {
+      "appliance_local_routes": "The still itself also answers unauthenticated plain-GET routes that start and stop a program, switch the fan and erase its settings (reported, from the web pages in its firmware). They are deliberately not declared here. Never probe or crawl unknown paths on the still: a stray GET may start a program or erase the Wi-Fi settings.\n",
       "omitted": [
         "heater control",
         "pump control",
@@ -296,8 +454,17 @@
         {
           "method": "GET",
           "path": "/API/PicoStill/getFirmwareAddress",
+          "query_arguments": {
+            "uid": "Appliance identifier, required",
+            "version": "Current firmware version such as 0.0.30, required"
+          },
+          "replies": {
+            "no_update": "#-1#",
+            "update": "#<firmware URL>#"
+          },
           "role": "Appliance asks replacement server for a firmware address; not a route on the still",
-          "safe_binding": false
+          "safe_binding": false,
+          "side_effect": "The replacement server learns the still's LAN address from this request and polls it there"
         },
         {
           "method": "GET",
@@ -314,14 +481,62 @@
       ],
       "server": "A user-operated picobrew_pico instance reached through scoped DNS/network configuration",
       "trust_boundary": "Scope any picobrew.com/www.picobrew.com DNS override to the appliance and trusted LAN. Do not expose the replacement server's unauthenticated admin/restart/shutdown routes. UIDs, registration tokens, and recipe IDs are identifiers, not proof of secure authentication.\n"
+    },
+    "status_leds": {
+      "patterns": [
+        {
+          "meaning": "Booting",
+          "pattern": "All three blinking"
+        },
+        {
+          "meaning": "Waiting for Wi-Fi details",
+          "pattern": "Green and yellow solid"
+        },
+        {
+          "meaning": "Joined Wi-Fi, waiting for a Pico or Z",
+          "pattern": "Green solid"
+        },
+        {
+          "meaning": "Ready",
+          "pattern": "Green blinking"
+        },
+        {
+          "meaning": "Updating firmware",
+          "pattern": "Yellow blinking"
+        },
+        {
+          "meaning": "Wi-Fi network name not found",
+          "pattern": "One red blink, then one yellow"
+        },
+        {
+          "meaning": "Wrong Wi-Fi credentials",
+          "pattern": "One red blink, then two yellow"
+        },
+        {
+          "meaning": "Wi-Fi connection timed out",
+          "pattern": "One red blink, then three yellow"
+        },
+        {
+          "meaning": "No internet; whether local GET /data still works is unknown",
+          "pattern": "One red blink, then four yellow"
+        }
+      ],
+      "source": "Vendor instruction manual, troubleshooting guide and LED chart",
+      "verification": "reported"
+    },
+    "vacuum_pump_cutout": {
+      "notes": "Appliance behaviour described in the vendor manual, not a command. A client must not rely on it, or on a t2 reading, for safety.",
+      "restarts_below_t2_f": 90,
+      "stops_above_t2_f": 95,
+      "verification": "reported"
     }
   },
   "remaining_unknowns": [
-    "Units, scaling, precision, valid ranges, sentinel values, and conversion rules for t1-t4 and pres; no Celsius, Fahrenheit, or pressure unit is established.",
+    "Wire precision, valid ranges and sentinel values for t1-t4 and pres. Their units (degrees Fahrenheit, absolute psi) are reported, not checked against a live reading.",
     "Meaning and vocabulary of ok and errmsg, and assignments of d1/d2.",
     "Whether any firmware escapes commas in errmsg; the recovered nine-way parser does not support them.",
-    "Supported PicoStill firmware versions and response/content-type variations on real appliances.",
-    "Initial Wi-Fi provisioning, rejoin, factory reset, original service authorization, and automatic discovery.",
+    "Supported PicoStill firmware versions and response/content-type variations on real appliances. Images 0.0.30-0.0.35 are preserved and 0.0.30 is the replacement server's default minimum; that does not show which versions shipped or were tested.",
+    "How a Pico or Z hands Wi-Fi details to the still, whether the still accepts new Wi-Fi details without a reset, original service authorization, and automatic discovery.",
     "Actual heater/pump stop and fault behavior; replacement-server host tests and blank/no-op responses establish none."
   ]
 }

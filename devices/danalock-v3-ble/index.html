@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -4332,6 +4332,15 @@
   <a href="#factory-reset" class="md-nav__link">
     <span class="md-ellipsis">
       Factory reset
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-pinhole-clicks" class="md-nav__link">
+    <span class="md-ellipsis">
+      Other pinhole clicks
     </span>
   </a>
   
@@ -12094,6 +12103,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#other-pinhole-clicks" class="md-nav__link">
+    <span class="md-ellipsis">
+      Other pinhole clicks
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#rejoining" class="md-nav__link">
     <span class="md-ellipsis">
       Rejoining
@@ -12330,10 +12348,71 @@ authority the lock already trusts. App-less Danapad pairing is different: it
 deletes existing PINs and prevents later addition to the Danalock app.</p>
 <h3 id="factory-reset">Factory reset<a class="headerlink" href="#factory-reset" title="Permanent link">&para;</a></h3>
 <p>The official click-command guide assigns <strong>ten pinhole-button clicks</strong> to factory
-reset. It deletes all user settings and is not a way to obtain an independent
+reset. Wait five seconds after the last click; a red blink acknowledges it. It
+deletes all user settings, on the HomeKit variant also removes the lock from
+Apple Home, and is not a way to obtain an independent
 login token. Re-enrollment still needs the vendor signing service or a supported
 radio-specific controller. Check dual-radio pairing/calibration effects before
 resetting. This procedure is official-source-backed but was not run here.</p>
+<h3 id="other-pinhole-clicks">Other pinhole clicks<a class="headerlink" href="#other-pinhole-clicks" title="Permanent link">&para;</a></h3>
+<p>From Salto's click-command page, not run here. Wait five seconds after the last
+click. The HomeKit variant has its own table.</p>
+<table>
+<thead>
+<tr>
+<th>Clicks</th>
+<th>BT / Z-Wave / Zigbee</th>
+<th>HomeKit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Z-Wave include or exclude; Zigbee join</td>
+<td>—</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Manual calibration</td>
+<td>Manual calibration</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Semi-automatic calibration</td>
+<td>Automatic calibration</td>
+</tr>
+<tr>
+<td>4</td>
+<td>—</td>
+<td>Hold-back latch: off / 5 s / 15 s</td>
+</tr>
+<tr>
+<td>5</td>
+<td>—</td>
+<td>Auto-lock: off / 15 s / 60 s</td>
+</tr>
+<tr>
+<td>6</td>
+<td>—</td>
+<td>End-to-end on / off</td>
+</tr>
+<tr>
+<td>7</td>
+<td>App-less keypad pairing (Z-Wave and Zigbee only)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Zigbee leave</td>
+<td>—</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Reset</td>
+<td>Reset</td>
+</tr>
+</tbody>
+</table>
 <h3 id="rejoining">Rejoining<a class="headerlink" href="#rejoining" title="Permanent link">&para;</a></h3>
 <p>A client with an accepted unexpired token reconnects without cloud access. Start
 a fresh RPD/TLS session, validate the certificate, repeat AFI login and use
@@ -12347,7 +12426,7 @@ needs the preserved pairing code and accounts for single-controller pairing.</p>
 structure). It identifies the broader DMI family, including devices that are not
 this lock. Do not auto-activate lock control from it, from the DMI UART service,
 or from an encrypted broadcast. Manually select the exact model/radio variant.</p>
-<p>A normal manufacturer payload is 24 bytes:</p>
+<p>A normal (version 2) manufacturer payload is 24 bytes:</p>
 <table>
 <thead>
 <tr>
@@ -12379,6 +12458,9 @@ or from an encrypted broadcast. Manually select the exact model/radio variant.</
 </tr>
 </tbody>
 </table>
+<p>In a version-3 payload bytes 8, 9 and 10 are instead the bootloader version
+(major, minor, revision, one byte each, not encrypted). Its total length is not
+established.</p>
 <p>The decrypted 16-byte block starts with CRC-16/CCITT-FALSE over bytes 2–15,
 stored little-endian. Then come a little-endian update counter and device flags,
 a raw battery byte, and little-endian lock flags. Lock bit 0 means locked; other
@@ -12545,8 +12627,18 @@ and start with read-only calls:</p>
 <p>Device information returns seven varints (product, three hardware and three
 firmware components) followed by a NUL-terminated UTF-8 firmware identifier.
 Power Source returns TLV data; validate actual members before assigning units.
-Status <code>0x41</code> means not logged in and <code>0x5E..0x73</code> covers token-validity
-failures. Expiry requires a fresh grant.</p>
+Status 65 means not logged in; 74, 75, 84–90 and 94–115 are login-token
+failures, which need a fresh grant. For 94 (not yet valid) and 95 (expired),
+check the clock first. The spec lists every known status.</p>
+<p>Settings are TLV members: 1 speed, 2 auto-lock time, 3 brake-and-go-back time
+(both in seconds, 0 = off), 4 twist assist (unsupported, never write it) and
+5 end-to-end mode (0 off, 1 or 2). Class 4, function 7 writes exactly one member;
+auto-lock 60 s is <code>01 04 07 02 01 3c</code>. Status 7 there means it was already set.</p>
+<p>Class 4, function 2 stores the lock's current position as a calibration point:
+<code>01 04 02 00</code> for the unlocked end and <code>01 04 02 01</code> for the locked end. Allow
+30 seconds; the motor may move. Both writes are attended and never bound to a
+generic entity. The library author reports live BTZE runs of the auto-lock write
+and of both calibration points.</p>
 <p><code>LockOperate</code> is class 4, function 1: varint 2 unlocks and 3 locks. It is
 <strong>attended</strong>, never bound to a generic entity. Send one intentional
 operation only after manual selection, full validation and successful login;
@@ -12568,9 +12660,17 @@ require its result/state and never auto-replay.</p>
 <h2 id="firmware-updates">Firmware updates<a class="headerlink" href="#firmware-updates" title="Permanent link">&para;</a></h2>
 <p>Public Nordic secure-DFU packages declare ECDSA-P256-SHA256 signatures and their
 init hashes match the images. Actual vendor signature verification, target
-bootloader enforcement, anti-downgrade behavior and interrupted-update recovery
-were not established. DFU advertisements use manufacturer payload version 3 and
+bootloader enforcement and anti-downgrade behavior were not established. DFU advertisements use manufacturer payload version 3 and
 retain the DMI serial; ordinary controls must stop. No uploader is provided.</p>
+<p>The vendor app enters update mode with an AFI request (<code>01 02 05</code>) inside the
+logged-in session, disconnects, waits for the version-3 advertisement and then
+runs Nordic Secure DFU. This is from static analysis and was never exercised.</p>
+<p>Salto documents that an interrupted update can leave the lock in update mode
+with a solid purple LED (solid red on a HomeKit unit without dual-mode firmware).
+Rerun a manual update with the Danalock Toolbox app, or the nRF Device Firmware
+Update app for that HomeKit unit; several attempts may be needed. If it stays
+stuck, remove one battery, press the pinhole button several times to free it, and
+refit the battery.</p>
 <h2 id="verification-and-remaining-work">Verification and remaining work<a class="headerlink" href="#verification-and-remaining-work" title="Permanent link">&para;</a></h2>
 <p>No lock, account, real credential or live operation was used. All protocol facts
 are <code>reported</code>; the spec is <code>testing: untested</code>. Independent tests cover DMI CRC

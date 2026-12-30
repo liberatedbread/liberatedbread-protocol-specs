@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12012,8 +12012,8 @@
 <blockquote>
 <p><strong>Status</strong>: Spec Available (unverified)
 <strong>Protocol</strong>: BLE
-<strong>Manufacturer</strong>: A-OK (Shenzhen); rebadged as Zemismart AM43 and others
-<strong>Manufacturer Status</strong>: Unsupported — vendor app status unclear, best-known Homebridge plugin archived 2025</p>
+<strong>Manufacturer</strong>: Guangdong A-OK Technology Development Co., Ltd. (Huizhou); rebadged as Zemismart AM43 and others
+<strong>Manufacturer Status</strong>: Unsupported — vendor app gone from Google Play and the US App Store (checked 2026-11-02), best-known Homebridge plugin archived 2025</p>
 </blockquote>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
 <p>A battery or solar-charged tubular motor that drops into a roller blind. The
@@ -12056,11 +12056,16 @@ are not covered here.</p>
 </tbody>
 </table>
 <p><strong>Travel limits</strong> — the fully-up and fully-down stops — must be set before
-positions mean anything. No public source documents a BLE command that sets
-them; status bits say whether each is set, and command <code>0x22</code> resets them.</p>
+positions mean anything; until then the motor reports position <code>0xff</code>. Set them
+with the buttons, or over BLE with command <code>0x22</code>, as the vendor app does: enter
+limit mode, jog with open / close / stop, save. Watch the blind while doing it.
+Status bits say whether each limit is set. The BLE sequence comes from the
+vendor app's code and has not been tried on hardware here.</p>
 <p><strong>Factory reset</strong>: hold <strong>SET</strong> on the motor head. The LED goes solid red after
 about 3 s; keep holding until it flashes red (about 10 s in total), then
-release. Limits and settings are cleared. From the A-OK manual; not replayed.</p>
+release. Limits and settings are cleared. From the A-OK manual; not replayed.
+The vendor app's factory-default reset does it over BLE (<code>0x22</code>, data
+<code>00 00 01</code>). Whether either clears a changed PIN is unknown.</p>
 <h2 id="pairing">Pairing<a class="headerlink" href="#pairing" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -12076,7 +12081,7 @@ release. Limits and settings are cleared. From the A-OK manual; not replayed.</p
 </tr>
 <tr>
 <td>Security mode</td>
-<td><code>app_layer</code> (optional PIN frame, default 8888)</td>
+<td><code>app_layer</code> (optional PIN frame; community clients report 8888 as the default)</td>
 </tr>
 <tr>
 <td>Bonding</td>
@@ -12116,7 +12121,8 @@ release. Limits and settings are cleared. From the A-OK manual; not replayed.</p
 </table>
 <p><strong>Request</strong>: <code>00 ff 00 00 | 9a | cmd | len | data | chk</code>, where <code>chk</code> is the XOR
 of every byte from <code>9a</code> on. <strong>Reply</strong>: <code>9a | cmd | len | data | chk</code>, XOR of all
-bytes = 0. For acting commands, reply byte 3 is <code>5a</code> (accepted) or <code>a5</code>
+bytes = 0. A reply can span notifications, so reassemble on <code>len</code> (total is
+<code>len</code> + 4), never on <code>9a</code>. For acting commands, reply byte 3 is <code>5a</code> (accepted) or <code>a5</code>
 (rejected).</p>
 <table>
 <thead>
@@ -12143,8 +12149,43 @@ bytes = 0. For acting commands, reply byte 3 is <code>5a</code> (accepted) or <c
 <td><code>00ff00009a170222b815</code> (8888)</td>
 </tr>
 <tr>
+<td><code>18</code></td>
+<td>Change PIN (advanced)</td>
+<td><code>00ff00009a180204d256</code> (1234)</td>
+</tr>
+<tr>
+<td><code>22</code></td>
+<td>Limits: <code>00</code> enter, <code>20</code> save, <code>40</code> exit; <code>000001</code> = factory reset (advanced)</td>
+<td><code>00ff00009a2203000100ba</code> (enter upper)</td>
+</tr>
+<tr>
+<td><code>11</code></td>
+<td>Write all settings (advanced; flags differ from the <code>a7</code> reply)</td>
+<td><code>00ff00009a1106361e00000012b7</code></td>
+</tr>
+<tr>
+<td><code>14</code></td>
+<td>Set clock: weekday (0 = Sunday), hour, minute, second</td>
+<td><code>00ff00009a140401071e0092</code></td>
+</tr>
+<tr>
+<td><code>15</code></td>
+<td>Timers: four slots</td>
+<td><code>00ff00009a1507010001643e071ecb</code></td>
+</tr>
+<tr>
+<td><code>16</code></td>
+<td>Summer / winter light-sensor program</td>
+<td><code>00ff00009a16080001113708001200b9</code></td>
+</tr>
+<tr>
+<td><code>35</code></td>
+<td>Rename</td>
+<td><code>00ff00009a3505426c696e64e7</code> ("Blind")</td>
+</tr>
+<tr>
 <td><code>a7</code></td>
-<td>Status: flags, rpm, position, length, diameter</td>
+<td>Status: flags, rpm, position, length, diameter; <code>a8</code> (timers) and <code>a9</code> (season programs) replies follow</td>
 <td><code>00ff00009aa701013d</code></td>
 </tr>
 <tr>
@@ -12154,8 +12195,13 @@ bytes = 0. For acting commands, reply byte 3 is <code>5a</code> (accepted) or <c
 </tr>
 <tr>
 <td><code>aa</code></td>
-<td>Light level (raw step at reply byte 4)</td>
+<td>Light level (raw step at reply byte 4; byte 3 = 1 when a sensor is fitted)</td>
 <td><code>00ff00009aaa010130</code></td>
+</tr>
+<tr>
+<td><code>a1</code></td>
+<td>Pushed by the motor on a position change (position at byte 4)</td>
+<td>no request</td>
 </tr>
 </tbody>
 </table>

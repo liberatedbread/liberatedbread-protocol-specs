@@ -53,7 +53,7 @@
           "type": "string"
         },
         {
-          "description": "Wi-Fi board firmware version.",
+          "description": "Wi-Fi board firmware version, dot-separated. First component 1 = Inventek module, anything else = ESP32.",
           "name": "mcu",
           "type": "string"
         },
@@ -143,7 +143,7 @@
     },
     "set_mode": {
       "body": "{\"cmd\":4,\"data\":{\"mode\":{mode}}}",
-      "description": "Set the operating mode: cmd 4 with data {\"mode\": N}. One caller parameter — the mode the user picked.\n",
+      "description": "Set the operating mode: cmd 4 with data {\"mode\": N}. One caller parameter — the mode the user picked. Do not offer Pollen (1) on the A3 (get_state `model` 3): the vendor-authored Home Assistant integration leaves it out there as unsupported.\n",
       "example_body": "{\"cmd\":4,\"data\":{\"mode\":2}}",
       "example_notes": "Manual mode, built from mode=2 substituted into the body.",
       "parameters": {
@@ -248,12 +248,11 @@
               "match": "prefix",
               "value": "RabbitAir"
             },
-            "require_name_and_service": true,
             "service_uuids": [
               "366048ae-9f36-43cf-8004-010c0c9fa52e"
             ]
           },
-          "notes": "The purifier advertises the Rabbit Air GATT service whenever its BLE radio is up — as \"RabbitAirSetup\" while unprovisioned (setup mode) and as \"RabbitAir\" once provisioned. A BLE scan match means \"Rabbit Air purifier\"; the advertised NAME tells you which mode it is in. BLE is a full alternate transport for the same command envelope (plaintext during setup, user-key-encrypted after) — see rabbit_air_ble.\n",
+          "notes": "The purifier advertises the Rabbit Air GATT service whenever its BLE radio is up — as \"RabbitAirSetup\" while unprovisioned (setup mode) and as \"RabbitAir\" once provisioned. A BLE scan match means \"Rabbit Air purifier\"; the advertised NAME tells you which mode it is in. Do not require the name: a provisioned unit's advertisement was observed to carry only the service UUID, so treat a service match with no name as a probably provisioned unit. BLE is a full alternate transport for the same command envelope (plaintext during setup, user-key-encrypted after) — see rabbit_air_ble.\n",
           "type": "ble_scan"
         }
       ],
@@ -266,7 +265,6 @@
         "RabbitAir"
       ],
       "mdns_service_type": "_rabbitair._udp.local.",
-      "require_name_and_service": true,
       "service_uuids": [
         "366048ae-9f36-43cf-8004-010c0c9fa52e",
         "53ef7d7d-c244-42bd-9064-a1569a521ca9"
@@ -274,8 +272,8 @@
     },
     "manufacturer": "Rabbit Air",
     "manufacturer_status": "active",
-    "name": "Rabbit Air MinusA2 (SPA-700A/SPA-780A) / A3 (SPA-1000N) / BioGS 2.0 (SPA-550A/SPA-625A)",
-    "notes": "Rabbit Air's Wi-Fi-enabled purifiers speak an encrypted JSON-over-UDP LAN protocol on port 9009. Rabbit Air is an ACTIVE company; the value of this spec is that the LAN protocol is fully local — no cloud account, no internet round-trip — and the vendor's own Apache-2.0 library implements it. The Home Assistant core integration (local_polling) drives the purifier entirely over this LAN protocol.\nCoverage: MinusA2 second generation (SPA-700A / SPA-780A Wi-Fi models), A3 (SPA-1000N) and BioGS 2.0 (SPA-550A / SPA-625A). The state model in the vendor library carries an explicit `model` field (1 = MinusA2, 2 = BioGS, 3 = A3). FIRST-GENERATION MinusA2 (older hardware revision, pre-\"Rabbit Air 2\" app) does NOT speak this protocol — the app reports \"your device is not supported\" and the HA integration cannot connect; that generation used a different, undocumented interface.\nSecurity model: all LAN traffic after provisioning is AES-128-CBC with a per-device 16-byte \"user key\" (access token). The key is generated on-device and revealed to the owner through the official app (Rename device screen, or by tapping \"Serial Number\" repeatedly on the edit screen in older app versions). A request carries a device-clock timestamp (anti-replay); the client learns the clock via cmd 9. Datagrams larger than one UDP payload are not used; the same protocol is also reachable over TCP 9009 with a 2-byte little-endian length prefix per message (vendor TcpClient).\nCloud dependency: none for control. The Rabbit Air 2 app additionally talks to Rabbit Air's cloud (AWS IoT Core device shadow over MQTTS, GraphQL account API, ota.rabbitair.com for firmware) for remote access, account features and OTA — see the `cloud` block. Local control keeps working if the cloud dies.\n",
+    "name": "Rabbit Air MinusA2 (SPA-700A/SPA-780A/SPA-780N) / A3 (SPA-1000N) / BioGS 2.0 (SPA-550A/SPA-625A)",
+    "notes": "Rabbit Air's Wi-Fi-enabled purifiers speak an encrypted JSON-over-UDP LAN protocol on port 9009. Rabbit Air is an ACTIVE company; the value of this spec is that the LAN protocol is fully local — no cloud account, no internet round-trip — and the vendor's own Apache-2.0 library implements it. The Home Assistant core integration (local_polling) drives the purifier entirely over this LAN protocol.\nCoverage: MinusA2 second generation (SPA-780N, whose vendor manual describes Wi-Fi and Bluetooth; SPA-700A / SPA-780A are also listed here, but no manual consulted shows either as a Wi-Fi model), A3 (SPA-1000N) and BioGS 2.0 (SPA-550A / SPA-625A). The state model in the vendor library carries an explicit `model` field (1 = MinusA2, 2 = BioGS, 3 = A3). FIRST-GENERATION MinusA2 (older hardware revision, pre-\"Rabbit Air 2\" app) does NOT speak this protocol — the app reports \"your device is not supported\" and the HA integration cannot connect; that generation used a different, undocumented interface.\nWi-Fi module: the A3 manual names an ESP32-WROOM-32D. MinusA2 and BioGS 2.0 units may carry either an ESP32 or an Inventek module. The first dot-separated component of `mcu` (cmd 255) tells them apart: exactly \"1\" is Inventek, anything else is ESP32 (static analysis of app 1.2.0-1.2.5). The hardware-verified MinusA2 reports 2.2.8, so it is an ESP32 unit; no Inventek unit has been tested.\nSecurity model: all LAN traffic after provisioning is AES-128-CBC with a per-device 16-byte \"user key\" (access token). The purifier does not make this key: whichever client provisions the unit generates it and pushes it during setup. If the official app did the setup, the owner can read the key there afterwards (Rename device screen, or by tapping \"Serial Number\" repeatedly on the edit screen in older app versions). A request carries a device-clock timestamp (anti-replay); the client learns the clock via cmd 9. Datagrams larger than one UDP payload are not used; the same protocol is also reachable over TCP 9009 with a 2-byte little-endian length prefix per message (vendor TcpClient).\nCloud dependency: none for control. The Rabbit Air 2 app additionally talks to Rabbit Air's cloud (AWS IoT Core device shadow over MQTTS, GraphQL account API, ota.rabbitair.com for firmware) for remote access, account features and OTA — see the `cloud` block. Local control keeps working if the cloud dies.\n",
     "openness": {
       "license": "Apache-2.0",
       "notes": "Unusual case: the vendor itself published the LAN client library (python-rabbitair, Apache-2.0) and wrote the Home Assistant integration, so the local protocol is documented_api-by-reference-implementation — the library source, not this file, is authoritative for constants. reverse_engineered is still true because the Wi-Fi provisioning flow (BLE-assisted / AP-mode) is NOT published — it was recovered here from static analysis of the Rabbit Air 2 app's Dart snapshot and is recorded in setup.methods, rabbit_air_protocol.setup_commands and rabbit_air_ble.\n",
@@ -287,15 +285,15 @@
       "bonding": "none",
       "confidence": "high",
       "enter_pairing_mode": {
-        "notes": "A client that already has the key needs nothing at the hardware. Minting a new key does need it: hold Speed/Wireless until the wireless LED blinks, so that the unit advertises \"RabbitAirSetup\" and accepts the cleartext setup commands (setup.methods).\n",
+        "notes": "A client that already has the key needs nothing at the hardware. Minting a new key does need it: hold the setup control until the LED blinks (MinusA2: Speed/Wireless button; A3: Wireless icon; BioGS 2.0: Power button), then wait 10-15 seconds for the MinusA2 wireless LED to blink more slowly, or for the second LED to blink on the other two. The unit then advertises \"RabbitAirSetup\" and accepts the cleartext setup commands (setup.methods). Only the MinusA2 action has been exercised on hardware; setup.factory_reset has the steps per model.\n",
         "required": false
       },
       "exclusivity": {
         "notes": "The single key slot is inferred: cmd 5 type 4 is one write and the unit is documented as holding one user key, but two keys have not been tried. UDP 9009 has no sessions, so any number of LAN clients can share the key at once.\n",
-        "recovery": "Share the existing key; don't mint a new one. Every client encrypts under the same single user key, so a second client that pushes a fresh key during a new setup locks out every client still holding the old one, the vendor app included.\n",
+        "recovery": "Share the existing key; don't mint a new one. Every client encrypts under the same single user key, so a second client that pushes a fresh key during a new setup locks out every client still holding the old one, the vendor app included. The vendor app does this too: every run of its setup generates and pushes a new key, even for a unit already in the account (static analysis of app 1.2.1), so update every other client after running it.\n",
         "single_bond": true
       },
-      "notes": "The gate is the AES-128-CBC user key. Every request on UDP/TCP 9009, and every post-setup BLE command, must be encrypted under it and carry a device-clock timestamp. A keyed unit gives nothing to a client without the key: verified here, it answers no cleartext and intermittently rejects BLE writes with ATT error 0x87. The vendor cloud plays no part. The key lives on the unit and in whoever holds it, so local control survives Rabbit Air's servers. Units whose Wi-Fi firmware predates user keys (mcu below 24 on ESP32, below 2.2 on Inventek) cannot take one. The vendor library's tokenless plaintext mode exists for them, but this project has not tested such a unit.\n",
+      "notes": "The gate is the AES-128-CBC user key. Every request on UDP/TCP 9009, and every post-setup BLE command, must be encrypted under it and carry a device-clock timestamp. A keyed unit gives nothing to a client without the key: verified here, it answers no cleartext and intermittently rejects BLE writes with ATT error 0x87. The vendor cloud is not needed to create or use a key, so local control survives Rabbit Air's servers. A unit set up by the vendor app also has its key stored in the owner's account (static analysis of app 1.2.1); a key made by a local-only client exists only on the unit and with that client. The vendor app does not send a key to a unit whose Wi-Fi firmware is below its gate (Inventek 1.x.y with y below 24, ESP32 below major 2 / minor 2; see setup.credentials). The vendor library's tokenless plaintext mode may be meant for such units, but this project has not tested one.\n",
       "pin": {
         "length": 32,
         "notes": "The 16-byte user key, written as 32 uppercase hex characters, is the only credential the LAN and encrypted-BLE surfaces accept. A client joining a unit that is already set up reads it out of the Rabbit Air app (device control page, three-dot menu, Rename, tap the device name; see setup.credentials). A client that provisions the unit itself mints the key and pushes it with cmd 5 type 4 during setup (setup method 'BLE setup peripheral (replayed on hardware)'), which needs nothing from the app or cloud. That second route is the one verified on hardware here. Per-unit; never record a value.\n",
@@ -304,7 +302,7 @@
       "required": true,
       "security_mode": "app_layer",
       "unpair": {
-        "notes": "Revoking a key means replacing it, and the only route to cmd 5 type 4 seen working is setup mode. On hardware here a keyed unit ignored all cleartext, and cmd 1 and cmd 2 sent after setup had ended returned an error. In practice that means the wireless-button hold in setup.factory_reset, then provisioning again. The app's \"Tap for setup user key\" entry pushes a key to units set up before user keys existed. Whether it can replace an existing key without setup mode has not been established.\n",
+        "notes": "Revoking a key means replacing it, and the only route to cmd 5 type 4 seen working is setup mode. On hardware here a keyed unit ignored all cleartext, and cmd 1 and cmd 2 sent after setup had ended returned an error. In practice that means the wireless-button hold in setup.factory_reset, then provisioning again; running the vendor app's setup again also pushes a new key. An older app had a \"Tap for setup user key\" entry (vendor library README) that is absent from 1.2.0, 1.2.1 and 1.2.5. Whether a keyed unit accepts a new key without setup mode has not been established.\nThe vendor app has a removal path (static analysis of app 1.2.1): after deleting the unit from the account it writes `delete: true` as a state field, by cmd 4 for a unit it controls locally or through the device shadow for a cloud one, and tells the user the wireless settings will be reset. What the unit does with it, and whether it clears the user key, is untested; it is not offered as a command here.\n",
         "requires_factory_reset": true,
         "supported": false
       }
@@ -317,7 +315,7 @@
           "Thing ID (mDNS hostname)",
           "user key / access token (32 hex chars = 16 bytes)"
         ],
-        "notes": "The LAN credential is a per-device 16-byte user key. The app settled how it is born: the APP generates it — 32 uppercase hex characters drawn from dart:math Random — and pushes it to the unit with cmd 5, data {\"type\":4,\"value\":\"<32 hex>\"} (feature-gated on firmware: mcu >= 24 on ESP32 units, >= 2.2 on Inventek; older units report \"User key write not supported\"). A third-party provisioner can therefore mint the key itself during setup and needs nothing from the vendor cloud. On units set up before user keys existed, the official app offers \"Tap for setup user key\" to run the same push after the fact. The owner can also READ an existing key out of the official app: device control page > three-dot menu > Rename > tap the device name to expand — the screen reveals Thing ID and User key (older app versions: Edit screen, tap \"Serial Number\" several times). Never record a real key in this repo — the spec documents the shape only.\n",
+        "notes": "The LAN credential is a per-device 16-byte user key. The app settled how it is born: the APP generates it — 32 uppercase hex characters drawn from dart:math Random — and pushes it to the unit with cmd 5, data {\"type\":4,\"value\":\"<32 hex>\"}. That generator is not cryptographically secure; a new client should draw the 16 bytes from the platform's secure random source instead. A third-party provisioner can mint the key itself during setup and needs nothing from the vendor cloud.\nFirmware gate (static analysis of app 1.2.0-1.2.5): the vendor app sends the key only if `mcu` (cmd 255) passes. Inventek modules report 1.x.y and need a third component of 24 or more; ESP32 modules report 2.x or later and need major >= 2 and minor >= 2 (two separate comparisons). The verified unit's 2.2.8 is therefore an ESP32 unit. The gate is the app's own check: below it the app silently skips the write and finishes setup, so a key shown in the app does not prove the unit has it; check with an encrypted cmd 9. How such a unit answers the write is unknown, since none has been tested.\nThe vendor library's README describes a \"Tap for setup user key\" entry for units set up before user keys existed. It belongs to an older app: it is absent from 1.2.0, 1.2.1 and 1.2.5, which show \"Not defined\" when no key is held. The owner can also READ an existing key out of the official app: device control page > three-dot menu > Rename > tap the device name to expand — the screen reveals Thing ID and User key (older app versions: Edit screen, tap \"Serial Number\" several times). Never record a real key in this repo — the spec documents the shape only.\n",
         "stored_on_device": [
           "Wi-Fi credentials",
           "user key (16-byte AES key, generated client-side and pushed via cmd 5 type 4)",
@@ -328,22 +326,85 @@
       "factory_reset": {
         "applicable": true,
         "confidence": "medium",
-        "description": "No hold time is published — the vendor's instruction is simply to hold the wireless button to initiate or reset wireless setup. Treat the purifier's own wireless indicator as the signal and expect to experiment a little.\nTwo things to have in place before starting, both of which the vendor calls out and both of which fail silently: the phone's Bluetooth has to be on, and the network has to be 2.4 GHz.\n",
+        "description": "The same gesture that starts wireless setup. Hold the model's setup control until the LED blinks, then wait 10-15 seconds for the second signal. No source gives the hold itself in seconds; the LED is the cue.\nSave the user key and Thing ID before starting. The vendor documents only the wireless settings as reset, and it is not known whether the user key, the Thing ID or the cloud binding survives.\nTwo things to have in place before starting, both of which the vendor calls out and both of which fail silently: the phone's Bluetooth has to be on, and the network has to be 2.4 GHz.\nHolding Mode/Filter Reset for about 3 seconds is unrelated: it clears the filter reminder, not the wireless settings.\n",
         "effect": "Clears the stored wireless configuration and restarts wireless setup. The vendor describes it as resetting the WIRELESS settings rather than the whole device, so filter counters and unit settings are not documented as being affected.\n",
         "procedures": [
           {
-            "basis": "Rabbit Air's wireless FAQ and the MinusA2 WiFi product page. No hold time is given by the vendor.\n",
+            "applies_to": [
+              "MinusA2"
+            ],
+            "basis": "Rabbit Air's wireless FAQ, the MinusA2 Wi-Fi manual and the vendor app. The hold was used on hardware to enter setup mode (2026-08-15); what it clears on a provisioned unit was not checked.\n",
             "glyph": "generic/hold-button.svg",
-            "name": "Hold the wireless button on the unit",
+            "indicator": "The wireless LED blinks more slowly.",
+            "name": "Hold Speed/Wireless (MinusA2)",
             "power_state": "on",
             "steps": [
               {
-                "action": "Press and hold the wireless button on the purifier.",
+                "action": "Press and hold the Speed/Wireless button on the purifier.",
                 "actor": "user",
-                "expect": "Wireless setup restarts and the unit is ready to be onboarded again."
+                "expect": "The LED starts blinking."
               },
               {
-                "action": "Re-run setup from the vendor app with phone Bluetooth on and a 2.4 GHz network selected.",
+                "action": "Wait 10-15 seconds.",
+                "actor": "user",
+                "expect": "The wireless LED blinks more slowly."
+              },
+              {
+                "action": "Run setup again, with phone Bluetooth on and a 2.4 GHz network selected.",
+                "actor": "user"
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "A3"
+            ],
+            "basis": "Rabbit Air's wireless FAQ and the vendor app. Not run on hardware.\n",
+            "glyph": "generic/hold-button.svg",
+            "indicator": "The second LED starts blinking.",
+            "name": "Hold the Wireless icon (A3)",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Tap and hold the Wireless icon on the purifier.",
+                "actor": "user",
+                "expect": "The LED starts blinking."
+              },
+              {
+                "action": "Wait 10-15 seconds.",
+                "actor": "user",
+                "expect": "The second LED starts blinking."
+              },
+              {
+                "action": "Run setup again, with phone Bluetooth on and a 2.4 GHz network selected.",
+                "actor": "user"
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "BioGS 2.0"
+            ],
+            "basis": "The vendor app's setup instructions alone (1.2.0-1.2.5); no BioGS 2.0 manual was available to check against. Not run on hardware.\n",
+            "glyph": "generic/hold-button.svg",
+            "indicator": "The second LED starts blinking.",
+            "name": "Hold the Power button (BioGS 2.0)",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Press and hold the Power button on the purifier.",
+                "actor": "user",
+                "expect": "The LED starts blinking."
+              },
+              {
+                "action": "Wait 10-15 seconds.",
+                "actor": "user",
+                "expect": "The second LED starts blinking."
+              },
+              {
+                "action": "Run setup again, with phone Bluetooth on and a 2.4 GHz network selected.",
                 "actor": "user"
               }
             ],
@@ -367,8 +428,10 @@
           "role": "primary",
           "steps": [
             {
-              "action": "Power the purifier and hold Speed/Wireless until the wireless LED blinks — it advertises 'RabbitAirSetup' over BLE.",
-              "actor": "user"
+              "action": "With the purifier powered, hold its setup control until the LED blinks — MinusA2: Speed/Wireless button; A3: Wireless icon; BioGS 2.0: Power button — then wait 10-15 seconds for the second signal.",
+              "actor": "user",
+              "expect": "MinusA2: the wireless LED blinks more slowly. A3 and BioGS 2.0: a second LED starts to blink. The unit then advertises 'RabbitAirSetup' over BLE. On the A3, once set up, 3 wireless LEDs = Wi-Fi and Bluetooth connected, 2 = Wi-Fi only, 1 = Bluetooth only.",
+              "notes": "Only the MinusA2 action has been exercised on hardware (2026-08-15). The A3 action is from the vendor FAQ and app; the BioGS 2.0 action is from the vendor app alone. No source gives the hold itself in seconds."
             },
             {
               "action": "Scan for service 366048ae-9f36-43cf-8004-010c0c9fa52e (name 'RabbitAirSetup'), connect, request MTU 515.",
@@ -393,7 +456,7 @@
             {
               "action": "Generate the user key client-side (32 uppercase hex chars = 16 bytes) and push it: cmd 5, data {\"type\":4,\"value\":\"<32 hex>\"}.",
               "actor": "client",
-              "notes": "Feature-gate on firmware: user-key write needs mcu >= 24 on ESP32 units / >= 2.2 on Inventek units — older firmware rejects it ('User key write not supported' in the app)."
+              "notes": "Use a cryptographically secure random source; the vendor app uses a general-purpose generator, which is not worth copying. Firmware gate (static analysis of app 1.2.0-1.2.5): the vendor app sends the key only if `mcu` (cmd 255) passes: Inventek modules report 1.x.y and need a third component of 24 or more; ESP32 modules report 2.x or later and need major >= 2 and minor >= 2. This is the app's own check, not an observed device refusal; see setup.credentials."
             },
             {
               "action": "Optional: cmd 3 set_module_name; cmd 5 types 0-3 push AWS IoT/HTTPS certificates (cloud binding only — skip for local-only use).",
@@ -420,14 +483,15 @@
           "troubleshooting": [
             {
               "causes": [
-                "Unit is not in setup mode — hold Speed/Wireless until the wireless LED blinks.",
+                "Unit is not in setup mode — hold the setup control until the LED blinks, then wait 10-15 seconds (MinusA2: Speed/Wireless button; A3: Wireless icon; BioGS 2.0: Power button).",
                 "Unit is already provisioned — it advertises as 'RabbitAir' (still matches service 366048ae-…); factory-reset to re-provision."
               ],
               "symptom": "BLE scan finds nothing"
             },
             {
               "causes": [
-                "The unit is NOT in setup mode (already keyed) — a provisioned unit drops all cleartext commands and intermittently 0x87s the writes. Hold the wireless button until the LED blinks.",
+                "The unit is NOT in setup mode (already keyed) — a provisioned unit drops all cleartext commands and intermittently 0x87s the writes. Hold the setup control until the LED blinks (MinusA2: Speed/Wireless button; A3: Wireless icon; BioGS 2.0: Power button).",
+                "Two more provisioned units, models not recorded, each refused a single cleartext cmd 255 with 0x87 on 2026-12-30.",
                 "Observed on keyed hardware 2026-08-15: no cleartext command (255/4/7/0/1) is answered or acted on in this state, and post-setup cmd 1/2 return {\"id\":…,\"error\":true} over the encrypted channel too."
               ],
               "symptom": "Writes are rejected with ATT application error 0x87, or accepted but never answered"
@@ -441,7 +505,7 @@
             },
             {
               "causes": [
-                "Firmware too old — user-key write requires mcu >= 24 (ESP32) / >= 2.2 (Inventek)."
+                "Firmware may be too old. The vendor app sends the key only when mcu is 1.x.y with a third component >= 24 (Inventek), or has major >= 2 and minor >= 2 (ESP32). How a unit below that answers the write is unknown."
               ],
               "symptom": "cmd 5 type 4 (user key) fails"
             },
@@ -458,7 +522,7 @@
           "verified": true
         },
         {
-          "description": "AP-mode fallback (the app's \"local\" connection method): the device hosts an open setup AP (SSID prefix \"rabbitair_\"); after joining it, the phone speaks the SAME cleartext setup command set as the BLE path — one JSON envelope per UDP datagram to 192.168.10.1:9009 (or TCP 9009 with the 2-byte little-endian length prefix). The app first resolves the fixed hostname rabbitair-setup.local via mDNS and falls back to the fixed gateway IP; the command sequence is identical to the BLE method (cmd 255/4 → 0 → 1 → 5 → 3 → 2), and cmd 2 \"leave AP mode\" closes the AP at the end. Transport confirmed from the app (wifi_iot joins the rabbitair_* SSID, then UDP/TCP 9009); 192.168.10.1:9009 independently corroborated by yepher/RabbiteAirProtocol's iOS research.\n",
+          "description": "AP-mode fallback of the app's phone-based (\"mobile\") connection method, used when BLE is not connected: the device hosts an open setup AP (SSID prefix \"rabbitair_\"); after joining it, the phone speaks the SAME cleartext setup command set as the BLE path — one JSON envelope per UDP datagram to 192.168.10.1:9009 (or TCP 9009 with the 2-byte little-endian length prefix). The app itself sends cmd 5 over TCP 9009 here, except the type 4 user-key write on Inventek modules, which goes over UDP; its other commands default to UDP (static analysis of app 1.2.1, not replayed). The app first resolves the fixed hostname rabbitair-setup.local via mDNS and falls back to the fixed gateway IP; the command sequence is identical to the BLE method (cmd 255/4 → 0 → 1 → 5 → 3 → 2), and cmd 2 \"leave AP mode\" closes the AP at the end. Transport confirmed from the app (wifi_iot joins the rabbitair_* SSID, then UDP/TCP 9009); 192.168.10.1:9009 independently corroborated by yepher/RabbiteAirProtocol's iOS research.\n",
           "name": "Setup AP, same commands over UDP or TCP",
           "role": "alternative",
           "softap": {
@@ -469,17 +533,19 @@
           },
           "steps": [
             {
-              "action": "Put the purifier in AP/setup mode (Wi-Fi button on the unit; app-guided).",
-              "actor": "user"
+              "action": "Put the purifier in setup mode: hold MinusA2 Speed/Wireless button, A3 Wireless icon or BioGS 2.0 Power button until the LED blinks, then wait 10-15 seconds.",
+              "actor": "user",
+              "expect": "MinusA2: the wireless LED blinks more slowly. A3 and BioGS 2.0: a second LED starts to blink."
             },
             {
               "action": "Join the open rabbitair_* AP from OS Wi-Fi settings.",
               "actor": "user"
             },
             {
-              "action": "Resolve rabbitair-setup.local via mDNS or use 192.168.10.1; run the same cleartext command sequence as the BLE method (cmd 255/4 → 0 → 1 → 5 type 4 → 3 → 2) over UDP 9009.",
+              "action": "Resolve rabbitair-setup.local via mDNS or use 192.168.10.1; run the same cleartext command sequence as the BLE method (cmd 255/4 → 0 → 1 → 5 type 4 → 3 → 2) over port 9009.",
               "actor": "client",
-              "expect": "cmd 2 leaves AP mode; the unit joins Wi-Fi and appears on the LAN advertising _rabbitair._udp.local."
+              "expect": "cmd 2 leaves AP mode; the unit joins Wi-Fi and appears on the LAN advertising _rabbitair._udp.local.",
+              "notes": "To match the vendor app, send cmd 5 over TCP (2-byte little-endian length prefix), except type 4 on an Inventek unit (mcu 1.x.y), which goes over UDP. Send the other commands over UDP. Unreplayed."
             }
           ],
           "type": "softap_udp",
@@ -493,17 +559,17 @@
           "verified": false
         }
       ],
-      "notes": "The purifier must be joined to Wi-Fi once. The full provisioning protocol is documented below — originally recovered by static analysis of the Rabbit Air 2 app's Dart snapshot, and since REPLAYED AGAINST HARDWARE (2026-08-15, MinusA2 gen2, Wi-Fi module mcu 2.2.8): the BLE method below ran end-to-end exactly as written and the unit came up on the LAN under a client-generated user key. The app offers three connection methods — BLE-assisted (\"mobile\"), AP-mode (\"local\") and WPS — and the first two converge on the SAME command channel: the JSON {id, cmd, data} envelope of the LAN protocol, sent in CLEARTEXT during setup (no `ts` field, no AES — encryption is only switched on afterwards, once a user key exists). Over BLE the envelope is framed and chunked per rabbit_air_ble; over the setup AP it is one datagram per message to 192.168.10.1:9009, byte-identical to the LAN protocol minus encryption.\nA local-only provisioner needs NO cloud: generate the 16-byte user key CLIENT-side (32 uppercase hex chars), push it with cmd 5 type 4, and the unit is fully controllable over LAN and BLE without any Rabbit Air account — VERIFIED: the unit provisioned this way answers encrypted cmd 9/255/4 over UDP 9009 and over BLE. Consequence of skipping the cloud flow: the unit has no Thing ID (cmd 255 data.name stays \"\"), and its mDNS hostname falls back to \"RabbitAir-<WIFI MAC>\" (see discovery). The vendor app's own flow additionally does cloud work (serial QR scan, GraphQL serialByMac / reserveThingNameV2, and pushing AWS IoT certificates with cmd 5 types 0-3) — that binds the unit to the vendor cloud and is optional for local control.\n",
+      "notes": "The purifier must be joined to Wi-Fi once. The full provisioning protocol is documented below — originally recovered by static analysis of the Rabbit Air 2 app's Dart snapshot, and since REPLAYED AGAINST HARDWARE (2026-08-15, MinusA2 gen2, Wi-Fi module mcu 2.2.8): the BLE method below ran end-to-end exactly as written and the unit came up on the LAN under a client-generated user key. The app offers three connection methods (static analysis of app 1.2.1): a phone-based one (\"mobile\"), which tries BLE first and falls back to the setup access point; a separate \"local\" option; and WPS. \"Local\" is not AP mode: it requires BLE and fails without it, skips the per-device cloud certificate, still pushes a user key, and still reserves a cloud name first, so it is not account-free. BLE and the setup AP share one command channel: the JSON {id, cmd, data} envelope of the LAN protocol, sent in CLEARTEXT during setup (no `ts` field, no AES — encryption is only switched on afterwards, once a user key exists). Over BLE the envelope is framed and chunked per rabbit_air_ble; over the setup AP it is one datagram per message to 192.168.10.1:9009, byte-identical to the LAN protocol minus encryption.\nA local-only provisioner needs NO cloud: generate the 16-byte user key CLIENT-side (32 uppercase hex chars, from a cryptographically secure random source), push it with cmd 5 type 4, and the unit is fully controllable over LAN and BLE without any Rabbit Air account — VERIFIED: the unit provisioned this way answers encrypted cmd 9/255/4 over UDP 9009 and over BLE. Consequence of skipping the cloud flow: the unit has no Thing ID (cmd 255 data.name stays \"\"), and its mDNS hostname falls back to \"RabbitAir-<WIFI MAC>\" (see discovery). The vendor app's own flow additionally does cloud work (serial QR scan, GraphQL serialByMac / reserveThingNameV2, and pushing AWS IoT certificates with cmd 5 types 0-3) — that binds the unit to the vendor cloud and is optional for local control.\n",
       "rejoin": {
         "in_place_supported": false,
-        "notes": "No documented in-place credential update; treat a router change as reset-and-reprovision through the app.\n",
+        "notes": "No documented in-place credential update; treat a router change as reset-and-reprovision. The vendor app has a removal path (static analysis of app 1.2.1): after deleting the unit from the account it writes `delete: true` as a state field, by cmd 4 for a unit it controls locally or through the device shadow for a cloud one, and tells the user the wireless settings will be reset. That has not been tested on a unit, so do not rely on it.\n",
         "requires_factory_reset": true
       },
       "required": true
     },
     "testing": {
       "detail": "minimally-verified",
-      "notes": "2026-08-15: the BLE provisioning flow was executed end-to-end against a real MinusA2 (model 1, Wi-Fi module mcu 2.2.8): cleartext cmd 255/4/7/0 reads, cmd 1 join, cmd 5 type 4 user-key push, cmd 2 leave — all answered as documented. Post-join, the LAN protocol was driven over UDP 9009 with the pushed key (cmd 9 clock sync, cmd 255 info, cmd 4 state) and the ENCRYPTED BLE control transport was exercised the same way. The softap_udp and WPS methods remain unreplayed; the LAN state-set surface is exercised only as far as reads. Join latency observation: after cmd 2 the unit held ip 0.0.0.0 for ~4 minutes before associating and taking a DHCP lease — a client should keep watching, not declare failure.\n",
+      "notes": "2026-08-15: the BLE provisioning flow was executed end-to-end against a real MinusA2 (model 1, Wi-Fi module mcu 2.2.8): cleartext cmd 255/4/7/0 reads, cmd 1 join, cmd 5 type 4 user-key push, cmd 2 leave — all answered as documented. Post-join, the LAN protocol was driven over UDP 9009 with the pushed key (cmd 9 clock sync, cmd 255 info, cmd 4 state) and the ENCRYPTED BLE control transport was exercised the same way. The softap_udp and WPS methods remain unreplayed; the LAN state-set surface is exercised only as far as reads. Join latency observation: after cmd 2 the unit held ip 0.0.0.0 for ~4 minutes before associating and taking a DHCP lease — a client should keep watching, not declare failure. 2026-12-30: two more already-provisioned units (models not recorded) were found over BLE by the service UUID, connected without bonding and exposed the command characteristic. Each was sent one cleartext cmd 255; both refused it with ATT application error 0x87 and sent no reply. An mDNS browse found no units. No pairing, key write, reset or setting change was tried in that session.\n",
       "status": "verified"
     },
     "transport": "udp"
@@ -528,6 +594,7 @@
         "select_option": "set_mode"
       },
       "name": "Mode",
+      "notes": "Hide Pollen on the A3 (the reply's `model` is 3): the vendor-authored Home Assistant integration does not offer it there.\n",
       "platform": "select",
       "state_command": "get_state",
       "state_mapping": {
@@ -677,7 +744,7 @@
         "summary": "During setup the framed payloads are the CLEARTEXT {\"id\",\"cmd\",\"data\"} envelopes of rabbit_air_protocol.setup_commands (no ts, no AES). Order in the app: cmd 255 + cmd 4 (info/state, 5 retries 1 s apart) → cmd 0 (network list; re-poll up to 15x until networks[] non-empty) → cmd 1 (join network) → cmd 5 type 4 (push client-generated user key) → cmd 3 (set name) → cmd 2 (leave setup mode). Cloud-only extras (cmd 5 types 0-3 certificates) can be skipped. Afterwards the unit joins Wi-Fi; verify over LAN with an encrypted cmd 9 + cmd 4 under the new key.\n"
       },
       "verification": "confirmed",
-      "verification_notes": "2026-08-15, MinusA2 gen2 (Wi-Fi module mcu 2.2.8): full cleartext provisioning conversation and the post-setup ENCRYPTED command set (cmd 9 clock sync, 255 info, 0 network, 4 state) both driven over this GATT channel as written. Hardware details the app code could not show: the characteristic's properties byte is 0x28 — write + INDICATE, so server→client messages are ATT Handle Value Indications (the client must confirm them), not notifications; the stack tolerates an unconfirmed-then-confirmed mix, and the CCCD reads 0x0002 on a fresh connection (indications on by default). GATT layout observed: service at handle 0x28, declaration 0x29, VALUE handle 0x2A, CCCD 0x2B. MTU 515 negotiates cleanly. A KEYED unit rejects cleartext writes with ATT application error 0x87 (intermittent, load-dependent) and never answers them.\n"
+      "verification_notes": "2026-08-15, MinusA2 gen2 (Wi-Fi module mcu 2.2.8): full cleartext provisioning conversation and the post-setup ENCRYPTED command set (cmd 9 clock sync, 255 info, 0 network, 4 state) both driven over this GATT channel as written. Hardware details the app code could not show: the characteristic's properties byte is 0x28 — write + INDICATE, so server→client messages are ATT Handle Value Indications (the client must confirm them), not notifications; the stack tolerates an unconfirmed-then-confirmed mix, and the CCCD reads 0x0002 on a fresh connection (indications on by default). GATT layout observed: service at handle 0x28, declaration 0x29, VALUE handle 0x2A, CCCD 0x2B. MTU 515 negotiates cleanly. A KEYED unit rejects cleartext writes with ATT application error 0x87 (intermittent, load-dependent) and never answers them. 2026-12-30: two more provisioned units (models not recorded) each refused a single cleartext cmd 255 with 0x87 and sent no reply; nothing else was written to them.\n"
     },
     "rabbit_air_protocol": {
       "client_rendering": {
@@ -732,7 +799,7 @@
         "wire_note": "On the wire each of these is AES-128-CBC(user_key) with PKCS7 padding and a random 16-byte IV appended after the ciphertext."
       },
       "handshake": {
-        "description": "No connection or session exists (UDP). The only required preamble when a user key is set is clock sync: send cmd 9, read data.ts (device time, seconds), compute the offset against the local monotonic clock, and stamp every subsequent request with the extrapolated device time. The vendor client re-syncs whenever the socket is re-created (any error closes and re-opens it).\n"
+        "description": "No connection or session exists (UDP). The only required preamble when a user key is set is clock sync: send cmd 9, read data.ts (device time, seconds), compute the offset against the local monotonic clock, and stamp every subsequent request with the extrapolated device time. The cmd 9 request is encrypted but needs no valid `ts`: the vendor library leaves the field out, and the vendor app fills it from the phone's clock. The vendor client re-syncs whenever the socket is re-created (any error closes and re-opens it).\n"
       },
       "message_envelope": {
         "format": "Minified JSON (json.dumps separators=(',',':')), UTF-8.",
@@ -740,7 +807,7 @@
           "cmd": "Command ID (see commands).",
           "data": "Object; present with fields on state-set, absent on state-get.",
           "id": "uint32-ish random client nonce, incremented per request (vendor client seeds from SystemRandom 0..0xFFFFFF); response echoes it.",
-          "ts": "Device-clock timestamp in seconds; REQUIRED when a user key is set. Learned via cmd 9, then extrapolated from the local clock (see handshake)."
+          "ts": "Device-clock timestamp in seconds; REQUIRED when a user key is set. Learned via cmd 9, then extrapolated from the local clock (see handshake). Optional on cmd 9 itself: the vendor library omits it there, the vendor app sends the phone's clock."
         },
         "response_fields": {
           "data": "Result object (cmd 4 / cmd 9 / cmd 255).",
@@ -772,7 +839,7 @@
           },
           {
             "cmd": 5,
-            "description": "Request data {\"type\": <int>, \"value\": \"<string>\"}. Types: 0 = AWS IoT root CA, 1 = device certificate, 2 = device private key, 3 = HTTPS root CA, 4 = USER KEY (32 uppercase hex chars, generated client-side). Types 0-3 are cloud binding (skip for local-only provisioning); type 4 is the one that matters locally — it lands the shared AES key for all later encrypted traffic. Firmware gate: type 4 needs mcu >= 24 (ESP32) / >= 2.2 (Inventek) — an mcu 2.2.8 unit accepted it (verified); the key it was pushed immediately drove encrypted LAN and BLE traffic.\n",
+            "description": "Request data {\"type\": <int>, \"value\": \"<string>\"}. Types: 0 = AWS IoT root CA, 1 = device certificate, 2 = device private key, 3 = HTTPS root CA, 4 = USER KEY (32 uppercase hex chars, generated client-side from a secure random source). Types 0-3 are cloud binding (skip for local-only provisioning); type 4 is the one that matters locally — it lands the shared AES key for all later encrypted traffic. Firmware gate, applied by the vendor app before sending (reported, static analysis of app 1.2.0-1.2.5): Inventek modules (mcu 1.x.y) need a third component >= 24; ESP32 modules (mcu 2.x or later) need major >= 2 and minor >= 2. An mcu 2.2.8 unit, so an ESP32 one, accepted it (verified); the key it was pushed immediately drove encrypted LAN and BLE traffic. No unit below the gate was tested.\n",
             "name": "set_certificate"
           },
           {
@@ -852,7 +919,7 @@
         "ionizer": "bool — negative ion generator",
         "lock": "bool — child lock",
         "lsens_ctl": "bool — enable/disable the light sensor (auto-dim)",
-        "mode": "0 Auto / 1 Pollen / 2 Manual",
+        "mode": "0 Auto / 1 Pollen / 2 Manual. The vendor-authored Home Assistant integration does not offer Pollen on the A3 (model 3).",
         "moodlight": "0 Off / 1 On / 2 Auto (alias Preset1) / 3 Preset2 / 4 Preset3 — MinusA2 mood light",
         "power": "bool — purifier on/off",
         "schedule": "24-char string, one per hour UTC, chars '1'-'5' (speed) or 'A' (auto); vendor client validation also admits '0'",

@@ -18,6 +18,11 @@
 # Devices:
 #   June Intelligent Oven (june-oven)
 #
+# Time sources. NOT blocked: a device that loses its clock loses its schedules.
+# Point these at a LAN NTP server (your router, or chrony on any always-on host),
+# or regenerate with --time-server <address> to have the redirect written for you:
+#   time.android.com  [june-oven | time | reported]
+#
 # Each rule below is preceded by: devices | roles | verification.
 # 'reported' and 'hypothesis' entries have not been observed by this project.
 
@@ -25,4 +30,5 @@
 remove [find where comment~"^liberatedbread:june-oven:"]
 add name=dev-devices-ota.junelife.com type=NXDOMAIN comment="liberatedbread:june-oven: june-oven"
 add name=devices-ota.walker-cloud.com type=NXDOMAIN comment="liberatedbread:june-oven: june-oven"
+add name=june-us-prod-devices-ota.junelife.com type=NXDOMAIN comment="liberatedbread:june-oven: june-oven"
 add name=messaging.junelife.com type=NXDOMAIN comment="liberatedbread:june-oven: june-oven"

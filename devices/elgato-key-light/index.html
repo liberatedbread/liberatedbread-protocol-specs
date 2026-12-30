@@ -3501,7 +3501,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4131,7 +4131,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -12121,7 +12121,7 @@
 <p>Classic Elgato lights can be controlled directly on the LAN without an account
 or cloud connection. The local API covers power, brightness, white-point
 temperature on CCT models, hue/saturation on Light Strips, identification, and
-battery telemetry on the Key Light Mini.</p>
+battery telemetry on battery-powered models such as the Key Light Mini.</p>
 <p>The <strong>Key Light Air MK.2 is different</strong> and is not covered by this guide. It
 uses mutual-TLS WebSocket JSON-RPC on the same port; see its
 <a href="../elgato-key-light-air-mk2/">separate Air MK.2 guide</a>. Do not send it plain
@@ -12161,8 +12161,12 @@ device type once, from <code>GET /elgato/lights/settings</code> (a strip reports
 (<code>productName</code> "Elgato Light Strip" or "Elgato Light Strip Pro"). Then the
 lights reply gives a strip's mode: <code>hue</code> means colour, <code>temperature</code> without
 <code>hue</code> means white, and <code>scene</code> means a running scene. Probe
-<code>GET /elgato/battery-info</code> once for the Mini's battery surface; a 404 means no
+<code>GET /elgato/battery-info</code> once for the battery surface; a 404 means no
 battery.</p>
+<p>The vendor app also knows two boards this spec's variants do not cover: Ring
+Light Air (204: colour, scenes and battery) and Eve Light Strip (54), which
+advertises under <code>_hap._tcp</code> instead of <code>_elg._tcp</code> but answers the same HTTP
+API. The spec's <code>board_ids</code> table lists model numbers and the FCC IDs found.</p>
 <h2 id="initial-setup">Initial Setup<a class="headerlink" href="#initial-setup" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -12196,8 +12200,16 @@ without the vendor app or cloud. This spec does not claim an independent
 implementation of the classic provisioning payload.</p>
 <h2 id="factory-reset-and-rebinding">Factory Reset and Rebinding<a class="headerlink" href="#factory-reset-and-rebinding" title="Permanent link">&para;</a></h2>
 <p>The documented route to a new network is a Wi-Fi reset, after which the light
-can be onboarded again. Two procedures have vendor citations:</p>
+can be onboarded again. These procedures have vendor citations; none has been
+replayed by this project:</p>
 <ul>
+<li><strong>Key Light (original)</strong>: power on, then hold RESET for at least 10 seconds
+  until the light flashes three times.</li>
+<li><strong>Key Light Air</strong>: hold the reset switch next to the power cord for 10
+  seconds until the light blinks three times. Release it, turn the light off
+  with its power button, wait 10 seconds, and switch it on again.</li>
+<li><strong>Ring Light</strong>: power on, then hold RESET for at least 10 seconds until the
+  light flashes three times.</li>
 <li><strong>Key Light Mini</strong>: power on, hold the recessed Reset button with a small
   tool for 10 seconds, and release when the light flashes three times. Let it
   restart. <a href="https://help.elgato.com/hc/en-us/articles/4424711679885-Elgato-Key-Light-Mini-Reset-Wi-Fi-Configurations">Vendor instructions</a>.</li>
@@ -12205,8 +12217,8 @@ can be onboarded again. Two procedures have vendor citations:</p>
   light flashes three times, then release and wait for the automatic restart.
   <a href="https://help.elgato.com/hc/en-us/articles/25947652898701-Elgato-Key-Light-Neo-Reset-Wi-Fi-Configuration">Vendor instructions</a>.</li>
 </ul>
-<p>Reset procedures for the other models are not asserted here. Do not assume the
-same button location or timing across the family.</p>
+<p>No timing is asserted for the Key Light MK.2, Light Strip or Light Strip Pro.
+Do not assume the same button location or timing across the family.</p>
 <h2 id="protocol-summary">Protocol Summary<a class="headerlink" href="#protocol-summary" title="Permanent link">&para;</a></h2>
 <h3 id="discovery">Discovery<a class="headerlink" href="#discovery" title="Permanent link">&para;</a></h3>
 <p>Browse <code>_elg._tcp.local.</code> on TCP 9123. Required TXT conditions for this spec:
@@ -12214,7 +12226,9 @@ same button location or timing across the family.</p>
 fetch <code>/elgato/accessory-info</code> and use <code>serialNumber</code> as the durable identity.
 An empty <code>displayName</code> should fall back to the mDNS instance name.</p>
 <p>The HTTP server is effectively single-threaded. Use one keep-alive connection
-per light and serialize requests.</p>
+per light and serialize requests. Never send an <code>Origin</code> header: the light
+answers HTTP 403, so a web page cannot drive it directly. Other statuses are 200,
+202 (firmware chunk accepted), 400, 404, 408 (retry) and 503.</p>
 <h3 id="endpoints">Endpoints<a class="headerlink" href="#endpoints" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -12231,6 +12245,11 @@ per light and serialize requests.</p>
 <td>Identity, model, firmware and Wi-Fi metadata</td>
 </tr>
 <tr>
+<td>PUT</td>
+<td><code>/elgato/accessory-info</code></td>
+<td>Rename: <code>{"displayName":"Desk light"}</code></td>
+</tr>
+<tr>
 <td>GET / PUT</td>
 <td><code>/elgato/lights</code></td>
 <td>Read state / apply a partial state update</td>
@@ -12241,14 +12260,39 @@ per light and serialize requests.</p>
 <td>Power-on defaults; <code>powerOnHue</code> marks a strip</td>
 </tr>
 <tr>
+<td>PUT</td>
+<td><code>/elgato/lights/settings</code></td>
+<td>Write power-on defaults, fade times, presets, indicator LEDs and battery options</td>
+</tr>
+<tr>
 <td>GET</td>
 <td><code>/elgato/battery-info</code></td>
-<td>Key Light Mini battery and charging data</td>
+<td>Battery and charging data</td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/elgato/identify</code></td>
 <td>Blink the selected light</td>
+</tr>
+<tr>
+<td>GET / PUT</td>
+<td><code>/elgato/ble/pairing</code></td>
+<td>Pair a Light Remote (Key Light MK.2 build 187+, Neo)</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/elgato/restart</code></td>
+<td>Restart (from firmware analysis; not in every model)</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/elgato/factory-reset</code></td>
+<td>Advanced: erases Wi-Fi credentials and settings</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/elgato/uart</code></td>
+<td>Advanced: raw AT-command console that can brick the light</td>
 </tr>
 <tr>
 <td>PUT</td>

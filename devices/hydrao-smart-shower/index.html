@@ -3503,7 +3503,7 @@
         
   
   <span class="md-ellipsis">
-    Braun Silk-expert Pro 5 IPL
+    Braun Skin i-expert (PL7xxx) IPL
   </span>
   
 
@@ -4133,7 +4133,7 @@
         
   
   <span class="md-ellipsis">
-    Renogy BT-1 / BT-2 Solar Controllers
+    Renogy BT-1 / BT-2 Bluetooth Modules
   </span>
   
 
@@ -6586,6 +6586,15 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#firmware-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      Firmware update
+    </span>
+  </a>
   
 </li>
       
@@ -12087,6 +12096,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#firmware-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      Firmware update
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#not-covered" class="md-nav__link">
     <span class="md-ellipsis">
       Not covered
@@ -12137,14 +12155,16 @@ volume thresholds, and it measures the shower's volume, water temperature and
 duration. The phone app read these values over Bluetooth and synced them to
 the vendor cloud.</p>
 <p>Smart &amp; Blue went into receivership in July 2025, and the court converted
-that to judicial liquidation on 2026-06-02. The app and cloud now have no
-maintainer. The head itself never needed either: every reading in this spec
+that to judicial liquidation on 2026-06-02. A separate app, Hydrao Eco, was
+still being released on 2026-05-26, shortly before that order; its future
+support is unknown. The head itself never needed an app or the cloud: every reading in this spec
 comes from an unbonded GATT read.</p>
-<p>The byte layouts come from three community projects that worked against real
+<p>The measurement layouts come from three community projects that worked against real
 hardware: the <code>adizanni/hydrao</code> Home Assistant integration (tested on an
 Aloe), the <code>kamaradclimber/hydrao-dump</code> capture dissector, and a Jeedom BLEA
-module plus gatttool reads posted to the Jeedom forum. The GATT table and
-role names come from static analysis of the vendor app 1.7.3.
+module plus gatttool reads posted to the Jeedom forum. The GATT table, role
+names, and the history, control and firmware-update layouts come from static
+analysis of the vendor app 1.7.3 and have not been tried on hardware.
 <code>tests/test_hydrao_smart_shower_spec.py</code> checks an independent decoder
 against the spec's vectors.</p>
 <h2 id="hardware">Hardware<a class="headerlink" href="#hardware" title="Permanent link">&para;</a></h2>
@@ -12182,7 +12202,7 @@ against the spec's vectors.</p>
 </tr>
 <tr>
 <td>Companion app</td>
-<td>HYDRAO (<code>com.smartandblue.hydrao</code>). It is not needed</td>
+<td>HYDRAO (<code>com.smartandblue.hydrao</code>); later, Hydrao Eco (<code>com.hydrao.offlineB2c</code>). Neither is needed</td>
 </tr>
 </tbody>
 </table>
@@ -12222,8 +12242,9 @@ every couple of seconds. When the water stops, the head loses power and the
 connection drops. That is the normal end of a session, not an error. Keep the
 last values you read, because they cannot be read once the head is off.</p>
 <p><strong>Factory reset</strong>: Unknown. The head has no buttons. The app's attribute
-table has two reset-related write characteristics (<code>ca1f</code>, <code>ca25</code>), but their
-payloads and effects are unknown, so leave them alone.</p>
+table has two reset-related write characteristics. It writes <code>ca1f</code> only to
+restart the head for a firmware update, and never writes <code>ca25</code>. Whether
+either clears anything is unknown, so leave them alone.</p>
 <p><strong>Rebinding</strong>: There is no bond or network binding. A new client connects the
 next time water runs, and the old phone is not needed.</p>
 <h2 id="pairing">Pairing<a class="headerlink" href="#pairing" title="Permanent link">&para;</a></h2>
@@ -12311,24 +12332,54 @@ devices advertise, the spec does not list it as an identification UUID; the
 <td>12 bytes; three byte-reversed 4-byte groups, hex, hyphen-joined</td>
 </tr>
 <tr>
-<td><code>0000ca21</code>/<code>ca22</code>/<code>ca23</code></td>
-<td>History index / request / record</td>
+<td><code>0000ca21-0000-1000-8000-00805f9b34fb</code></td>
+<td>History index range</td>
+<td><code>u16</code> oldest index, <code>u16</code> newest index</td>
+</tr>
+<tr>
+<td><code>0000ca22-0000-1000-8000-00805f9b34fb</code></td>
+<td>History request (W)</td>
+<td><code>u16</code> index of the shower to fetch</td>
+</tr>
+<tr>
+<td><code>0000ca23-0000-1000-8000-00805f9b34fb</code></td>
+<td>History record</td>
+<td><code>u16</code> index, <code>u16</code> volume L; more bytes may follow</td>
+</tr>
+<tr>
+<td><code>0000ca27-0000-1000-8000-00805f9b34fb</code></td>
+<td>Turbine voltage</td>
 <td>Unknown</td>
 </tr>
 <tr>
-<td><code>0000ca27</code>, <code>0000ca30</code></td>
-<td>Turbine voltage, calibration</td>
-<td>Unknown. Do not write calibration</td>
+<td><code>0000ca30-0000-1000-8000-00805f9b34fb</code></td>
+<td>Calibration</td>
+<td><code>u16</code>, unit unknown. Do not write it</td>
 </tr>
 <tr>
-<td><code>0000ca1e</code>, <code>ca1f</code>, <code>ca20</code>, <code>ca25</code></td>
-<td>OTA request, reset ×2, end shower</td>
-<td>Payloads unknown</td>
+<td><code>0000ca20-0000-1000-8000-00805f9b34fb</code></td>
+<td>End shower (W)</td>
+<td>One byte <code>01</code></td>
+</tr>
+<tr>
+<td><code>0000ca1e-0000-1000-8000-00805f9b34fb</code></td>
+<td>OTA request</td>
+<td>One byte <code>00</code>, followed by <code>00</code> to <code>ca1f</code></td>
+</tr>
+<tr>
+<td><code>0000ca1f-0000-1000-8000-00805f9b34fb</code></td>
+<td>Restart after the OTA request (W)</td>
+<td>One byte <code>00</code></td>
+</tr>
+<tr>
+<td><code>0000ca25-0000-1000-8000-00805f9b34fb</code></td>
+<td>Reset (W)</td>
+<td>Payload unknown</td>
 </tr>
 <tr>
 <td><code>8a97f7c0-8506-11e3-baa7-0800200c9a66</code></td>
-<td>OTA service (CSR uEnergy family)</td>
-<td>Update path only; the head advertises as <code>OTAServiceMgr</code> while updating</td>
+<td>OTA service</td>
+<td>Update path only, not a CSR mechanism as this page once said; the head advertises as <code>OTAServiceMgr</code> while updating</td>
 </tr>
 </tbody>
 </table>
@@ -12344,10 +12395,10 @@ current reading then shower average, and uses raw / 2. The spec adopts
 raw / 2.</p>
 <p><strong>Handles.</strong> Some community tools address attributes by ATT handle rather
 than by UUID: <code>0x0012</code> volumes, <code>0x0020</code> thresholds, <code>0x001a</code> temperature,
-<code>0x000e</code> firmware, <code>0x0032</code> hardware, <code>0x0010</code> device ID, <code>0x001e</code> flow. Only
-the volumes handle is tied to its UUID by two sources. The other pairings
-rest on the app's role names and value shapes and are marked as hypotheses
-in the YAML.</p>
+<code>0x000e</code> firmware, <code>0x0032</code> hardware, <code>0x0010</code> device ID, <code>0x001e</code> flow. The
+thresholds, hardware and device ID handles are paired with their UUIDs
+because the app uses the same layouts by UUID. The temperature pairing is
+still a hypothesis, and the flow handle has no known UUID.</p>
 <h3 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h3>
 <h4 id="set-led-thresholds-ca1d">Set LED thresholds (<code>ca1d</code>)<a class="headerlink" href="#set-led-thresholds-ca1d" title="Permanent link">&para;</a></h4>
 <p>Send all 16 bytes in one write request (with response). Read the current
@@ -12377,13 +12428,20 @@ value first and send back the entries you are not changing.</p>
 decodes as 8 L green, 16 L blue, 24 L magenta and 32 L red. To change the
 first threshold to 10 L, write
 <code>0a 00 ff 00 10 00 00 ff 18 ff 00 ff 20 ff 00 00</code>.</p>
-<p>The byte layout comes from a community client that wrote it. That the layout
-belongs to <code>ca1d</code> (the client used handle <code>0x0020</code>) is inferred, so the
-command is graded <code>hypothesis</code>.</p>
+<p>A community client wrote this layout at handle <code>0x0020</code>, and the vendor app
+writes the same layout to <code>ca1d</code> by UUID. The command keeps its cautious
+<code>hypothesis</code> grade because this project has not replayed it.</p>
+<h2 id="firmware-update">Firmware update<a class="headerlink" href="#firmware-update" title="Permanent link">&para;</a></h2>
+<p>Four firmware images (Intel HEX, Arm Cortex-M, linked at <code>0x08003000</code>) ship
+inside the vendor app 1.7.3: <code>20160126</code>, <code>20160920</code>, <code>20170201</code> and
+<code>20180413</code>. The app only ever sends the first. Which models each one fits is
+not established, and the later versions seen on Aloe units are not included.
+The YAML describes the block protocol as read from the app. Nobody has
+replayed it, and closing the tap cuts power in the middle of an update.</p>
 <h2 id="not-covered">Not covered<a class="headerlink" href="#not-covered" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>History download</strong> (<code>ca21</code>–<code>ca23</code>). The record format is unknown, and no
-  public client implements it.</li>
+<li><strong>History download</strong> (<code>ca21</code>–<code>ca23</code>). The layouts above come from the app
+  alone. No public client implements it, so the spec declares no command.</li>
 <li><strong>Water flow.</strong> The dissector decodes a <code>u16</code> / 100 L/min at handle
   <code>0x001e</code>. Its UUID is not established, so the spec declares no entity for
   it.</li>

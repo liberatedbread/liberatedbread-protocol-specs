@@ -29,7 +29,7 @@
                 50946
               ],
               "company_id": 711,
-              "description": "Company id alone; the payload after it is reported as a little-endian product id (0xa001 XW2, 0xa301 XW3), a brand byte (0x02 = Yummly) and bond/whitelist flags, but the byte order of the source's reading is ambiguous, so no pattern is declared. See protocol_details.advertisement_payload.\n"
+              "description": "Company id alone; the payload after it is reported as a product id (0xa001 XW2, 0xa301 XW3), a brand byte (0x02 = Yummly) and two remembered-phone bytes. The app reads the product id big-endian (a0 01 / a3 01 on air if that is right) but never checks the value, so the order is unproven and no pattern is declared. See protocol_details.advertisement_payload.\n"
             }
           },
           "notes": "The vendor app matched exact names: \"Yummly T1\", \"Yummly T3\", \"Meat D2\" for docks (and \"Yummly P1\", \"Yummly P3\", \"Meat X1\" for probes, plus \"DFU T3\"/\"DFU P3\" in update mode). Connect to the DOCK. The open-source client additionally accepts any name starting \"Yummly T\". The dock advertises only while awake: lift the probe out of the dock, or wait for the blue LED to blink.\n",
@@ -56,33 +56,33 @@
     "manufacturer": "Yummly (Whirlpool Corporation brand); hardware reported as a Mastrad Meat°it white-label",
     "manufacturer_status": "shutdown",
     "name": "Yummly Smart Thermometer (T1/T3 base, P1/P3 probe)",
-    "notes": "A wireless meat thermometer: a stainless probe (P1 or P3) with a core sensor in the tip and a second sensor in the body, charged in and relayed by a battery-powered dock (T1 or T3) that the phone talks to over BLE GATT. The probe never speaks to the phone directly in the documented flow; the dock is the peripheral and forwards probe frames wrapped in the probe's address.\nYummly was a Whirlpool brand. Whirlpool laid the team off in April 2024 and shut the website and apps down on 20 December 2024; the help centre said the thermometer function would stop on 18 December 2024, and owners report the app refusing to read the probe from then on. The hardware is unaffected: with the handshake below any BLE client reads it. The open-source client this spec rests on reports that the same hardware is sold by Mastrad as the Meat°it (the vendor app's scanner also accepts the legacy names \"Meat D2\" and \"Meat X1\", and the firmware bundle names a 74500-series model), so the Mastrad app may still drive a Yummly unit; none of that is confirmed here.\nTwo generations share this spec and differ in almost everything on the wire. XW2 (T1 base, P1 probe) carries TLV frames on one UART-style service, requires a one-byte challenge reply after connecting, and packs temperatures and battery in a bit-rotation obfuscation; it is the generation that has been run. XW3 (T3 base, P3 probe) exposes plain characteristics per reading with no challenge and is documented from the app alone. The XW2 wire unit is Fahrenheit; the XW3 wire unit is Celsius.\n",
+    "notes": "A wireless meat thermometer: a stainless probe (P1 or P3) with a core sensor in the tip and a second sensor in the body, charged in and relayed by a battery-powered dock (T1 or T3) that the phone talks to over BLE GATT. The probe never speaks to the phone directly in the documented flow; the dock is the peripheral and forwards probe frames wrapped in the probe's address.\nYummly was a Whirlpool brand. Whirlpool laid the team off in April 2024 and shut the website and apps down on 20 December 2024; the help centre said the thermometer function would stop on 18 December 2024, and owners report the app refusing to read the probe from then on. The hardware is unaffected: with the handshake below any BLE client reads it. The open-source client this spec rests on reports that the same hardware is sold by Mastrad as the Meat°it (the vendor app's scanner also accepts the legacy names \"Meat D2\" and \"Meat X1\"). For the T3 + P3 the firmware bears that out: the images the app bundles for Mastrad's 74500R dock and 74500P probe are byte-identical to the Yummly ones. The 74500 series is therefore XW3; earlier write-ups that pair it with the T1 + P1 are wrong. The Mastrad app may still drive a Yummly unit; that is not confirmed here. The vendor app took up to four thermometers, added one at a time with the others left in their docks.\nTwo generations share this spec and differ in almost everything on the wire. XW2 (T1 base, P1 probe) carries TLV frames on one UART-style service, requires a one-byte challenge reply after connecting, and packs temperatures and battery in a bit-rotation obfuscation; it is the generation that has been run. XW3 (T3 base, P3 probe) exposes plain characteristics per reading with no challenge and is documented from the app alone. The XW2 wire unit is Fahrenheit; the XW3 wire unit is Celsius.\nThe probe-to-dock link looks like BLE too, inferred from the firmware and not observed: dock and probe images share vendor UUID bases the phone-facing side never uses, e73c489a-b8bb-494e-86c5-01fd7341f217 on XW2, and e73c0000-b8bb-494e-86c5-01fd7341f217 with 5e1e0000-a6b6-4571-8bfd-5fe8a70600f0 on XW3. Their roles and characteristics are unmapped, so they are not listed under services.\n",
     "openness": {
-      "notes": "No vendor publication. One open-source client (MIT) recovered the protocol from the vendor Android app and verified the XW2 generation on a single unit; no second independent implementation was found (2026-10).\n",
+      "notes": "No vendor publication. One open-source client (MIT) recovered the protocol from the vendor Android app and verified the XW2 generation on a single unit; this project's own static analysis of app 8.14 agrees with it on the wire format. No second independent implementation was found (2026-10).\n",
       "reverse_engineered": true,
       "source_code": "https://github.com/DavisGoglin/yummly-thermometer",
       "status": "undocumented"
     },
     "pairing": {
-      "bonding": "none",
+      "bonding": "optional",
       "confidence": "medium",
       "enter_pairing_mode": {
         "required": false
       },
       "exclusivity": {
-        "notes": "A single-central peripheral is assumed from the chip and the app's behaviour; nobody has tried two centrals at once.\n",
-        "recovery": "Disconnect any other client (the vendor app, now defunct, or a bridge), lift the probe out to wake the dock, or remove and refit the AAA cells.",
-        "single_bond": false,
+        "notes": "A single-central peripheral is assumed from the chip and the app's behaviour; nobody has tried two centrals at once. A dock that remembers another phone may drop the link: the vendor app treats a disconnect with status 19 (0x13, remote user terminated connection) as \"reset needed\" when the advertisement says a phone is remembered and this phone holds no bond with the dock. How many phones the dock remembers is not known.\n",
+        "recovery": "Disconnect any other client (the vendor app, now defunct, or a bridge) and lift the probe out to wake the dock. If the dock still drops the link, forget it in the phone's Bluetooth settings and run the reset in setup.factory_reset; removing and refitting the AAA cells restarts the dock.",
+        "single_bond": "unknown",
         "single_connection": true
       },
-      "notes": "No link-layer pairing or bonding: the vendor app never bonded and the dock answered firmware, battery and probe queries to an unbonded client. The only gate on XW2 is the one-byte challenge reply (command auth_reply); XW3 is reported to have none. The Nordic buttonless-DFU characteristic the dock also carries is never used by the app.\n",
+      "notes": "Bonding is not required: the one unit tested answered firmware, battery and probe queries to an unbonded client. The vendor app never requests a bond, but it removes one when a thermometer is deleted, and its help text has users forget \"Yummly T1\" in the phone's Bluetooth settings, so bonds do occur. The only gate on XW2 is the one-byte challenge reply (command auth_reply); XW3 is reported to have none. The Nordic buttonless-DFU characteristic the XW2 dock also carries plays no part in normal operation; it belongs to the firmware-update path.\n",
       "required": false,
       "security_mode": "app_layer"
     },
     "protocol": "ble",
     "safety_advisory": {
       "advisory_url": "https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures",
-      "detail": "The core temperature leaves the probe as a bit-rotated 20-bit number whose rotation count rides in its own top four bits; a client that skips the un-rotation shows a conspicuous nonsense value, but one that mis-reads the selector or the field width shows a plausible wrong temperature. Firmware clamps the decoded core reading to 32.0-212.0 F and the body reading to 32-572 F, so a reading pinned at a limit may be hiding a fault rather than reporting a temperature. The second channel is the probe body, not the air of the oven or grill; the vendor app ran it through an estimation model before calling it \"ambient\". Confirm doneness with an instant-read thermometer against the published safe minimum internal temperatures (FoodSafety.gov), and keep the probe out of microwaves, pressure cookers, steam ovens and direct flame as the manual says. This document is unaffiliated with Yummly or Whirlpool.\n",
+      "detail": "The core temperature leaves the probe as a bit-rotated 20-bit number whose rotation count rides in its own top four bits; a client that skips the un-rotation shows a conspicuous nonsense value, but one that mis-reads the selector or the field width shows a plausible wrong temperature. The vendor app clamps the decoded XW2 core reading to 32.0-212.0 F and the body reading to 32-572 F, so in it, or in a client that copies it, a reading pinned at a limit may be hiding a fault rather than reporting a temperature. Keep the raw decoded value and flag one outside those ranges. The second channel is the probe body, not the air of the oven or grill; the vendor app ran it through an estimation model before calling it \"ambient\". Confirm doneness with an instant-read thermometer against the published safe minimum internal temperatures (FoodSafety.gov), and keep the probe out of microwaves, pressure cookers, steam ovens and direct flame as the manual says. This document is unaffiliated with Yummly or Whirlpool.\n",
       "severity": "warning",
       "summary": "Undercooked meat is a food-safety hazard: these readings come from an unofficial decode of an undocumented protocol and must not be the only check that food is done.\n"
     },
@@ -90,17 +90,68 @@
       "confidence": "medium",
       "credentials": {
         "issued_to_client": [],
-        "notes": "The challenge reply is derived from a public constant (brand id 2) and is one of three fixed bytes; it is an application-layer gate, not a secret. No bond, PIN or token exists.\n",
+        "notes": "The challenge reply is derived from a public constant (brand id 2) and is one of three fixed bytes; it is an application-layer gate, not a secret. No PIN or token is involved, and the app never asks for a bond, though a phone may hold one (see device.pairing).\n",
         "stored_on_device": [
-          "Dock-probe association (the probe address the dock reports on request 0x21)"
+          "Dock-probe association (the probe address the dock reports on request 0x21)",
+          "Remembered phone (two bytes in the dock's advertisement; see protocol_details.advertisement_payload)"
         ],
         "wifi_passphrase_protection": "not_applicable"
       },
       "factory_reset": {
-        "applicable": "unknown",
-        "confidence": "low",
-        "description": "Nothing published describes a factory reset. The dock has a pairing button (manual parts list) and two indicators (power, Bluetooth); the vendor's own setup never asked for a reset, and the protocol needs none: any client that answers the challenge is served. Removing the AAA cells is the only established way to restart the dock.\n",
-        "effect": "Unknown. No stored client credential or bond is known, so a reset would at most clear the dock-probe association (the advertisement carries \"bond/whitelist\" flags). The manual's parts list names a pairing button on the dock and never says what it does.\n"
+        "applicable": true,
+        "confidence": "medium",
+        "description": "The dock can remember a phone and then drop a different one. The vendor documents a reset for that case, and the procedure differs by generation: the T1 dock has a button to hold, while for the T3 the app only says to take the thermometer out of the dock and put it back. Neither has been run by this project. An unbonded client was served without any reset on the one T1 that has been tested, so try connecting first. On a T1, forget \"Yummly T1\" in the phone's Bluetooth settings as well.\n",
+        "effect": "Clears the phone the dock remembers (what the vendor's instructions imply; not observed).",
+        "procedures": [
+          {
+            "applies_to": [
+              "T1+P1 (XW2)"
+            ],
+            "basis": "Yummly Help Center article 360042260812, \"How do I reset the Smart Thermometer?\" (archived 11 September 2024), and the vendor app's own dock-reset text.\n",
+            "description": "The vendor's article on a connection lost mid-cook gives a 3-second hold of the same button to re-establish it: the green light comes on and the blue one pulses slowly until the phone reconnects.\n",
+            "hold_seconds": 5,
+            "indicator": "Both dock lights go off and come back on (the app's text says both lights blink).",
+            "name": "T1 dock: hold the button on top for 5 seconds",
+            "power_state": "on",
+            "steps": [
+              {
+                "action": "Make sure the dock has working batteries and lift the probe out of it.",
+                "actor": "user",
+                "expect": "The dock's green light comes on."
+              },
+              {
+                "action": "In the phone's Bluetooth settings, forget or unpair \"Yummly T1\" if it is listed.",
+                "actor": "user"
+              },
+              {
+                "action": "Hold the button on top of the dock for 5 seconds.",
+                "actor": "user",
+                "expect": "Both lights go off and come back on."
+              },
+              {
+                "action": "Reconnect to the dock.",
+                "actor": "client"
+              }
+            ],
+            "verified": false
+          },
+          {
+            "applies_to": [
+              "T3+P3 (XW3)"
+            ],
+            "basis": "The vendor app's dock-reset text for the T3 generation; no manual or help article found describes it.",
+            "description": "No button hold is documented for the T3; do not assume the T1 procedure applies.",
+            "name": "T3 dock: take the probe out and put it back",
+            "power_state": "any",
+            "steps": [
+              {
+                "action": "Take the probe out of the dock, then put it back in.",
+                "actor": "user"
+              }
+            ],
+            "verified": false
+          }
+        ]
       },
       "methods": [
         {
@@ -196,13 +247,13 @@
       "notes": "Nothing to provision. The vendor flow activated the dock through a web page and the Yummly account, both gone; the hardware never needed it. Charge the probe in the dock, wake the dock, connect, answer the one-byte challenge, and the temperature stream starts on its own.\n",
       "rejoin": {
         "in_place_supported": true,
-        "notes": "BLE only; there is no network to rejoin and no account binding on the device. Any central that connects and answers the challenge reads the probe. The vendor-account activation lived in the cloud and is irrelevant now.\n",
+        "notes": "BLE only; there is no network to rejoin and no account binding on the device. An unbonded central that connected and answered the challenge read the probe on the one unit tested. If the dock drops the link instead, it may be remembering another phone: see factory_reset. The vendor-account activation lived in the cloud and is irrelevant now.\n",
         "requires_factory_reset": false
       },
       "required": false
     },
     "testing": {
-      "notes": "Not driven against hardware by this project. The XW2 (T1 + P1) facts were run against one unit by DavisGoglin/yummly-thermometer in August 2026; its temperature decode agreed with a reference thermometer at room temperature. The XW3 (T3 + P3) facts are that project's reading of the vendor app and have been run against nothing. Every fixed frame and worked vector below is checked by tests/test_yummly_smart_thermometer_spec.py against the algorithm the spec states.\n",
+      "notes": "Not driven against hardware by this project. The XW2 (T1 + P1) facts were run against one unit by DavisGoglin/yummly-thermometer in August 2026; its temperature decode agreed with a reference thermometer at room temperature. The XW3 (T3 + P3) facts are readings of the vendor app (that project's and this one's) and have been run against nothing. Every fixed frame and worked vector below is checked by tests/test_yummly_smart_thermometer_spec.py against the algorithm the spec states.\n",
       "status": "untested"
     },
     "transport": "ble-gatt",
@@ -216,7 +267,7 @@
           ]
         },
         "model": "T1+P1 (XW2)",
-        "notes": "The generation sold in the US as Yummly YTE000W5KB (graphite) and YTE000W5KW (white); firmware bundle names YTE000W5KD01/KD31 (dock) and YTE000W5KP01/KP02/KP31 (probe). Legacy/white-label names \"Meat D2\" (dock) and \"Meat X1\" (probe). TLV over the 6e40abcd service, challenge handshake, bit-rotation packing. Run against hardware by the source project.\n"
+        "notes": "The generation sold in the US as Yummly YTE000W5KB (graphite) and YTE000W5KW (white); firmware bundle names YTE000W5KD01 (dock) and YTE000W5KP01/KP02 (probe, identical images). Legacy/white-label names \"Meat D2\" (dock) and \"Meat X1\" (probe). TLV over the 6e40abcd service, challenge handshake, bit-rotation packing. Run against hardware by the source project.\n"
       },
       {
         "identification": {
@@ -225,7 +276,7 @@
           ]
         },
         "model": "T3+P3 (XW3)",
-        "notes": "Protocol-mapped from the vendor app only; NOT run against hardware by anyone known to this project. Reported white-label name \"Meatit X3\" (firmware bundle names 74500P probe, 74500R dock). Dedicated characteristics per reading, no challenge, plain int16 Celsius.\n"
+        "notes": "Retail model YTE010W5M. Protocol-mapped from the vendor app only; NOT run against hardware by anyone known to this project. White-label name \"Meatit X3\". Firmware bundle names: dock YTE000W5KD31, YTE010W5MD31 and Mastrad 74500R; probe YTE000W5KP31, YTE010W5MP31 and Mastrad 74500P. Each set of three holds byte-identical images. Dedicated characteristics per reading, no challenge, plain int16 Celsius.\n"
       }
     ]
   },
@@ -248,7 +299,7 @@
     {
       "device_class": "temperature",
       "name": "Core Temperature",
-      "notes": "Channel 1 of a P3 probe, int16 tenths of a degree C. From the app; untested.",
+      "notes": "Channel 1 of a P3 probe, int16 tenths of a degree C. The app showed the lower of this and the tip channel as the internal temperature. From the app; untested.",
       "platform": "sensor",
       "precision": 1,
       "state_characteristic": "f84c3001-b8bb-494e-86c5-01fd7341f217",
@@ -278,7 +329,7 @@
     {
       "device_class": "temperature",
       "name": "Tip Temperature",
-      "notes": "Channel 3, P3 probes only. Untested.",
+      "notes": "Channel 3, P3 probes only. The app showed the lower of this and channel 1 as the internal temperature. Untested.",
       "platform": "sensor",
       "precision": 1,
       "state_characteristic": "f84c3003-b8bb-494e-86c5-01fd7341f217",
@@ -320,24 +371,28 @@
     }
   ],
   "evidence": {
-    "app_static_analysis": "Second-hand only: this project did not decompile the app. The XW3 section, the request/reply byte tables, the rotation algorithm and the advertisement layout are the source project's reading of it, restated without its internal names.\n",
-    "documentation_review": "DavisGoglin/yummly-thermometer read in full on 2026-10-11 (README, docs/PROTOCOL.md, docs/NOTES.md, docs/captures/capture.py, src/yummly_thermo/thermo.py; MIT). The project recovered the protocol from the vendor Android app (v8.7) and ran the XW2 path on one T1 + P1 on 2026-08-25: challenge, every dock and probe query, and the temperature stream, whose core and body decodes (79.8 F and 79 F) matched an independent room thermometer. Its raw-frame capture file is referenced but was not retrievable (404), so the temperature vectors here are computed from the stated algorithm rather than copied from the wire; the battery bytes 2d and 33 and the firmware reply are the frames it published. The Yummly YTE000W5K manual (ManualsLib) and the archived Whirlpool/Amana product-help pages supplied the setup steps, LED and specifications. No second implementation, FCC filing or Mastrad documentation was found.\n",
-    "open_questions": "Whether a P1 probe can be connected directly without the dock; what the probe-status 0x05 / zero-address reply means; why model and production date come back blank; the advertisement byte order; the XW2 dock's bootloader entry and update-mode name; whether the P1's body channel is a real sensor; everything about XW3.\n"
+    "app_static_analysis": "The vendor Android app 8.14 (versionCode 258) was analysed first-hand, without hardware. It agrees with the source project (which read v8.7) on the UUIDs, framing, challenge, rotation decode and XW3 layouts, and adds the remembered-phone check, the disconnected status codes, the update path and the display rules. It contradicts it on dock RSSI (the app has no such request). Restated here without the app's internal names.\n",
+    "documentation_review": "DavisGoglin/yummly-thermometer read in full on 2026-10-11 (README, docs/PROTOCOL.md, docs/NOTES.md, docs/captures/capture.py, src/yummly_thermo/thermo.py; MIT). The project recovered the protocol from the vendor Android app (v8.7) and ran the XW2 path on one T1 + P1 on 2026-08-25: challenge, every dock and probe query, and the temperature stream, whose core and body decodes (79.8 F and 79 F) matched an independent room thermometer. Its raw-frame capture file is referenced but was not retrievable (404), so the temperature vectors here are computed from the stated algorithm rather than copied from the wire; the battery bytes 2d and 33 and the firmware reply are the frames it published. The Yummly YTE000W5K manual (ManualsLib) and the archived Whirlpool/Amana product-help pages supplied the setup steps, LED and specifications. The FCC user-manual exhibits (2AVXTYTE000W5KB1 probe and 2AVXTYTE000W5KB2 dock for XW2; 2AVXTYTE010W5MB dock and 2AVXTYTE010W5MBP probe for XW3) supplied the retail XW3 model YTE010W5M. Fifteen archived Yummly Help Center articles supplied the T1 dock reset, the four-thermometer limit and the 100 F floor of the app's ambient estimate. The Mastrad meat°it / meat°it + guide was read as a third-party transcription; that it describes the XW2 class is an inference. No second implementation was found.\n",
+    "firmware_images": "All 45 DFU packages bundled in app 8.14 (21 distinct) were parsed for init-packet fields, image hashes, model strings and UUID bases. Nothing was flashed.\n",
+    "open_questions": "Whether a P1 probe can be connected directly without the dock; what the probe-status 0x05 / zero-address reply means; why model and production date come back blank; the advertisement byte order; whether the XW2 dock enters its bootloader through 8ec90003, as inferred, and its update-mode name and address; whether the P1's body channel is a real sensor; everything about XW3.\n"
   },
   "features": [
     {
       "dfu": {
         "dfu_mode": {
-          "notes": "Not observed for XW2. The Nordic Secure DFU default is the name \"DfuTarg\" at the device address plus one; the XW3 names \"DFU T3\" / \"DFU P3\" suggest this family renames its bootloader, so an XW2 bootloader may well be \"DFU T1\" / \"DFU P1\" — hypothesis.\n"
+          "notes": "Not observed for XW2. The app knows no bootloader name for this generation (it scans for \"DFU T3\" and \"DFU P3\" only) and the bundled application images contain none, so the advertised name and address in update mode are unknown. The Nordic Secure DFU default, \"DfuTarg\" at the device address plus one, is a stack default and not a fact about this device.\n"
         },
         "enter": {
           "command": "enter_probe_dfu",
           "how": "command",
-          "notes": "Request 0xac on 6e40aa02 is the app's \"set probe to DFU mode\" constant; never observed on the wire. How the DOCK enters its bootloader is not established: it carries the Nordic buttonless-entry characteristic 8ec90003 on 0000fe59, which the app never touches.\n"
+          "notes": "For the PROBE the app writes 01 ac to the dock on 6e40aa02 and then updates the probe directly at the probe's own address. For the DOCK it sends no vendor command first: it hands the dock's address to the Nordic DFU library with buttonless entry enabled, which presumably uses 8ec90003 on 0000fe59 (inferred). Neither path has been seen on the wire.\n"
         },
         "image": {
-          "notes": "The vendor app bundled Nordic DFU packages (manifest, .bin application, .dat init packet in the Secure DFU protobuf form) for dock firmware 1.41-1.53 and probe firmware; Secure DFU init packets normally carry an ECDSA P-256 signature, which would make the images deliverable but not rebuildable. Not established.\n",
-          "signing": "unknown"
+          "algorithm": "ecdsa_p256",
+          "format": "nrfutil DFU zip (manifest.json + .bin + .dat init packet)",
+          "notes": "App 8.14 bundles dock and probe images 1.41, 1.42, 1.44, 1.46-1.49, 1.52 and 1.53. Every init packet carries a 64-byte ECDSA P-256 signature and a SHA-256 hash that matches its image, is marked release rather than debug, and names hardware version 52 (nRF52) and required SoftDevice id 0xAF. That the bootloader enforces the signature is the stack's normal behaviour, assumed and not tested; if it does, the vendor's images can be delivered but not rebuilt.\n",
+          "signing": "signed",
+          "source": "bundled_in_app"
         },
         "mechanisms": [
           "nordic_secure_dfu"
@@ -373,7 +428,11 @@
           "notes": "Write 01 to 6f2f0100 for the dock, or a0 <probe address reversed> 01 for the probe (command enter_probe_dfu on that characteristic). From the app; untested.\n"
         },
         "image": {
-          "signing": "unknown"
+          "algorithm": "ecdsa_p256",
+          "format": "nrfutil DFU zip (manifest.json + .bin + .dat init packet)",
+          "notes": "App 8.14 bundles dock images 0.7.3-0.7.5 and probe images 0.8.5-0.8.7, the same files for the Yummly and Mastrad model numbers. Signed like the XW2 images (ECDSA P-256, SHA-256 image hash, release, nRF52), with required SoftDevice id 0xCB. Bootloader enforcement is assumed, not tested.\n",
+          "signing": "signed",
+          "source": "bundled_in_app"
         },
         "mechanisms": [
           "nordic_secure_dfu"
@@ -392,7 +451,7 @@
   ],
   "helpful_urls": [
     {
-      "description": "MIT-licensed client recovered from the vendor app and run against one T1 + P1; the source of every byte-level fact in this spec.\n",
+      "description": "MIT-licensed client recovered from the vendor app and run against one T1 + P1; the first source of the byte-level facts in this spec.\n",
       "kind": "implementation",
       "title": "DavisGoglin/yummly-thermometer (Python BLE client, CLI and Home Assistant bridge)",
       "url": "https://github.com/DavisGoglin/yummly-thermometer"
@@ -452,14 +511,14 @@
       "example": "07 07 01 53 00 5e 00 00 03 02 89 18",
       "fields": [
         {
-          "description": "uint16 little-endian at frame offset 10: bits 15-12 are the rotation count s, bits 11-0 the temperature in WHOLE degrees F rotated right by s. Decode = rotate the low 12 bits left by s, then clamp to 32..572. Not tenths — this channel is ten times coarser than the core channel.\n",
+          "description": "uint16 little-endian at frame offset 10: bits 15-12 are the rotation count s, bits 11-0 the temperature in WHOLE degrees F rotated right by s. Decode = rotate the low 12 bits left by s. The vendor app then clamps to 32..572 for display; keep the raw value and flag one outside that range. Not tenths — this channel is ten times coarser than the core channel.\n",
           "name": "ambient_temp_packed"
         }
       ],
       "parse_rules": [
         "Accept only outer type 0x07 with inner type 0x02 at offset 9 and inner size 0x03 at offset 8.",
-        "raw = b[10] | b[11] << 8; s = raw >> 12; low = raw & 0x0fff; value_f = ((low << s) | (low >> (12 - s))) & 0x0fff for s in 0..11 (s is the number of low-order bits that were moved to the top); clamp to 32..572; whole degrees Fahrenheit.",
-        "Treat this as the probe BODY temperature. The vendor app only called it the oven temperature after an estimation model; the one P1 observed read about 8 F here at room temperature before clamping, which the source project took as an uncalibrated or absent sensor on the P1."
+        "raw = b[10] | b[11] << 8; s = raw >> 12; low = raw & 0x0fff; value_f = ((low << s) | (low >> (12 - s))) & 0x0fff for s in 0..11 (s is the number of low-order bits that were moved to the top); whole degrees Fahrenheit. Clamping to 32..572 is the vendor app's display range, not part of the decode.",
+        "Treat this as the probe BODY temperature. The vendor app only called it the oven temperature after an estimation model; the one P1 observed read about 8 F here at room temperature before clamping, which the source project took as an uncalibrated or absent sensor on the P1. Vendor help says the app needs more than 100 F to calculate its ambient figure; that is about the app's estimate, not this raw value."
       ]
     },
     "Xw2Battery": {
@@ -507,7 +566,7 @@
       "example": "07 07 00 00 00 00 00 00 02 1e 05",
       "fields": [
         {
-          "description": "0x04 = connected; any other value = disconnected, byte is a reason code. The observed unit answered 0x05 with an all-zero address while streaming (see remaining_unknowns).",
+          "description": "0x04 = connected; 0x00 = disconnected, not cooking; 0x01 = disconnected, connection timeout; any other value = disconnected for a reason the app does not name. The observed unit answered 0x05 with an all-zero address while streaming (see remaining_unknowns).",
           "name": "probe_status"
         }
       ],
@@ -524,8 +583,9 @@
         }
       ],
       "parse_rules": [
+        "The app makes up to three connect attempts and clears its cached service table on every disconnect, so rediscover services on each connection.",
         "0x11 / 0x13 / 0x14: dock model / production date / firmware, UTF-8 from byte 1.",
-        "0x50: byte 1 == 0 means no probe; else bytes 2-7 are the probe address reversed.",
+        "0x50: byte 1 == 0 means no probe; else bytes 2-7 are the probe address reversed. The app reads only this first address.",
         "0x30: bytes 1-6 probe address reversed, byte 7 status (1 connected, 0 disconnected).",
         "0x31: bytes 1-6 probe address reversed, byte 7 RSSI as int8 dBm.",
         "0xa0: bytes 1-6 probe address reversed, byte 7 the probe command echoed (11 model / 13 production date / 14 firmware: UTF-8 from byte 8; 15/16/17 alert threshold: uint8 at byte 8, units not established)."
@@ -534,7 +594,7 @@
   },
   "protocol_details": {
     "advertisement_payload": {
-      "description": "Manufacturer-specific data as the vendor app's scanner read it, by byte offset in the raw advertisement record (not the payload): bytes 5-6 company id (0xc702 read big-endian, i.e. SIG 0x02c7 read little-endian), bytes 7-8 product id 0xa001 (XW2) or 0xa301 (XW3), byte 9 brand id 0x02 (Yummly), bytes 12-13 bond/whitelist flags. The product-id byte order is ambiguous in the source, so match on the company id and the name, not on these bytes.\n",
+      "description": "Manufacturer-specific data as the vendor app's scanner read it, by byte offset in the raw advertisement record (not the payload): bytes 5-6 company id (0xc702 read big-endian, i.e. SIG 0x02c7 read little-endian), bytes 7-8 product id 0xa001 (XW2) or 0xa301 (XW3), byte 9 brand id 0x02 (Yummly), bytes 12-13 the remembered phone: 00 00 or ff ff means none, anything else means the dock remembers one. The app reads the product id big-endian (a0 01 / a3 01 on air if that is right), but it filters scans by name only and never checks the parsed ids, so a wrong order would not have shown. The offsets are unproven too: the open-source project's table puts the last two bytes two positions earlier. Match on the company id and the name, not on these bytes.\n",
       "verification": "hypothesis"
     },
     "xw2_auth_challenge": {
@@ -570,7 +630,7 @@
       "probe_status_reply_observed": "07 07 00 00 00 00 00 00 02 1e 05"
     },
     "xw2_request_reply_types": {
-      "description": "Request byte written (as 01 <req> or wrapped) versus the type byte of the reply. They differ for every pair but RSSI, and a request sent with the reply's byte is ignored. Dock-targeted on the left, probe- targeted (wrapped) on the right.\n",
+      "description": "Request byte written (as 01 <req> or wrapped) versus the type byte of the reply. They differ for every pair the vendor app defines, and a request sent with the reply's byte is ignored. The dock RSSI row, where both are 0x24, is the open-source client's assumption: the app has a dock RSSI reply type but no request for it. Dock-targeted on the left, probe- targeted (wrapped) on the right.\n",
       "dock": {
         "battery": {
           "reply": 21,
@@ -647,7 +707,8 @@
         "field = packed & ((1 << W) - 1).",
         "value = ((field << s) | (field >> (W - s))) & ((1 << W) - 1). For s = 0 the field is the value unchanged.",
         "Equivalently, as the vendor app writes it: m = ((1 << s) - 1) << (W - s); value = ((field & ~m) << s) | ((field & m) >> (W - s)).",
-        "Core temperature: clamp value to 320..2120, then divide by 10 for degrees F (0.1 F resolution). Body temperature: clamp to 32..572, WHOLE degrees F (do not divide). Battery: value 0..9, map to bars per payload_formats.Xw2Battery."
+        "Core temperature: divide by 10 for degrees F (0.1 F resolution). Body temperature: WHOLE degrees F (do not divide). Battery: value 0..9, map to bars per payload_formats.Xw2Battery.",
+        "The clamp values below are the vendor app's display range, applied after decoding and not by anything shown to be in the firmware. A client should keep the raw decoded value and flag one outside the range instead of pinning it."
       ],
       "description": "The XW2 generation hides each numeric reading behind a self-describing bit rotation. A packed value has a 4-bit SELECTOR in its top nibble and a FIELD of W bits below it; the field holds the reading rotated RIGHT by selector bits (the selector's worth of the reading's low bits have been moved to the top of the field). Decoding is the inverse: a left rotation of the field by selector bits within W bits. The selector changes from frame to frame (observed values are small), so a client cannot treat any bit position as fixed. Restated from the source project's transcription of the vendor app; the worked vectors marked \"computed\" were produced from this statement of the algorithm and are checked by tests/test_yummly_smart_thermometer_spec.py.\n",
       "fields": {
@@ -768,7 +829,7 @@
         {
           "decoded": 2120,
           "field": "core_temperature",
-          "notes": "Computed: the upper clamp.",
+          "notes": "Computed: the top of the vendor app's display range.",
           "packed_int": 3145993,
           "packed_le_hex": "090130",
           "selector": 3,
@@ -830,11 +891,12 @@
     "xw3_connection_sequence": {
       "description": "What the vendor app did on a T3, from the source project's reading; untested.",
       "steps": [
-        "Connect; require the command characteristic and all six f84c... characteristics.",
+        "Connect, with up to three attempts; require the command characteristic and all six f84c... characteristics.",
         "Enable notifications on f84c1001, f84c1002, f84c2000, f84c3001, f84c3002, f84c3003; request a high connection priority.",
         "Write 14, 11, 13, 50 on 6f2f0100 (firmware, model, production date, connected probes).",
         "On a 0x50 reply with a probe address (or a 0x30 connected status), write the probe commands 11, 13, 14, 15, 16, 17 wrapped as a0 <addr reversed> <cmd>, retrying until all six replies arrive.",
-        "Read f84c1002 for the dock battery once the probe address is known."
+        "Read f84c1002 for the dock battery once the probe address is known.",
+        "Clear the phone's cached GATT service table on disconnect."
       ]
     }
   },
@@ -847,9 +909,10 @@
     "Dock and probe model and production-date strings came back as twelve NUL bytes on the observed unit; whether a different request or a bond would fill them is unknown.",
     "Whether a phone can connect to a bare P1 probe (it carries its own name 'Yummly P1' in the app's scanner list) and read it without the dock.",
     "The advertisement payload byte order (product id 0xa001/0xa301, brand 0x02) is ambiguous in the source; no manufacturer-data pattern is declared.",
-    "How the XW2 dock enters its bootloader and what it advertises there; whether the bundled firmware images are signed; whether any image is still obtainable now the app is gone.",
-    "Whether the Mastrad Meat°it app still drives a Yummly dock (one owner report says a 'Meat It 3' app connected; unverified), and which Mastrad model numbers correspond to T1/P1 beyond the 74500-series names in the firmware bundle.",
-    "No factory reset or pairing-button procedure is documented anywhere found; the dock's pairing button's function is unknown.",
+    "What an XW2 dock or probe advertises in its bootloader (name and address), and whether the dock enters it through 8ec90003 as inferred; whether the bootloaders enforce the signature every bundled image carries.",
+    "Whether the Mastrad Meat°it app still drives a Yummly dock (one owner report says a 'Meat It 3' app connected; unverified), and which Mastrad model numbers correspond to T1/P1 (the 74500 series is T3/P3).",
+    "Which phone details the dock remembers, how many phones it holds, when it refuses another one, and whether the vendor's reset clears that; neither reset procedure has been observed.",
+    "The GATT layout of the probe-to-dock link, inferred to be BLE from UUID bases in the firmware images (device.notes).",
     "MTU, write chunking and the notification cadence under load (about 2 s per core/body pair at rest)."
   ],
   "services": [
@@ -886,7 +949,7 @@
             },
             "enter_probe_dfu": {
               "advanced": true,
-              "advanced_reason": "Puts the probe into firmware-update mode, where it stops reporting temperature and advertises as a bootloader until an image is flashed or the bootloader times out back to the old firmware (Nordic default about 120 s, not established here). No vendor firmware is available any more; only send this if you hold an image you intend to flash.\n",
+              "advanced_reason": "Puts the probe into firmware-update mode, where it stops reporting temperature and advertises as a bootloader until an image is flashed or the bootloader times out back to the old firmware (Nordic default about 120 s, not established here). The vendor's update service is gone and the last images survive only inside the app package; only send this if you hold an image you intend to flash.\n",
               "description": "The vendor app's \"set probe to DFU mode\" request (0xac, dock- targeted). Reboots the probe into its Nordic bootloader so a firmware image can be sent. Never observed on the wire.\n",
               "encoding": "bytes",
               "value": [
@@ -932,13 +995,13 @@
               "verification": "reported"
             },
             "get_base_rssi": {
-              "description": "Dock-side RSSI; reply type 0x24 carries one signed byte in dBm. Request and reply share the byte 0x24 (the only pair that does); not observed on the wire.",
+              "description": "Dock-side RSSI; reply type 0x24 carries one signed byte in dBm. The vendor app defines only that reply type and no request for it: the request byte 0x24 is the open-source client's assumption, never seen on the wire.",
               "encoding": "bytes",
               "value": [
                 1,
                 36
               ],
-              "verification": "reported"
+              "verification": "hypothesis"
             },
             "get_probe_battery": {
               "description": "Probe battery; wrapped reply, inner type 0x03, one rotation-packed byte (seen 33 = 4 of 4 bars).",
@@ -1050,7 +1113,7 @@
               "verification": "reported"
             },
             "get_probe_rssi": {
-              "description": "Probe-side RSSI; wrapped reply, inner type 0x13, one signed byte in dBm. Not observed on the wire.",
+              "description": "Probe-side RSSI; wrapped reply, inner type 0x13, one signed byte in dBm. The vendor app defines this request but never sends it; not observed on the wire.",
               "encoding": "bytes",
               "parameters": {
                 "probe_mac": {
@@ -1070,7 +1133,7 @@
               "verification": "reported"
             },
             "get_probe_status": {
-              "description": "Probe link status; reply is a wrapped frame with inner type 0x1e and one status byte, 0x04 = connected (payload_formats. Xw2ProbeStatus). The one observed unit answered 0x05 with an all-zero address while the probe was streaming, so the reply may reflect the vendor-app registration rather than the radio link.\n",
+              "description": "Probe link status; reply is a wrapped frame with inner type 0x1e and one status byte, 0x04 = connected (other values in payload_formats. Xw2ProbeStatus). The one observed unit answered 0x05 with an all-zero address while the probe was streaming, so the reply may reflect the vendor-app registration rather than the radio link.\n",
               "encoding": "bytes",
               "value": [
                 1,
@@ -1138,7 +1201,7 @@
               "endianness": "little",
               "length": 3,
               "name": "core_temp_packed",
-              "notes": "PACKED, not a linear value: bits 23-20 are the rotation count s, bits 19-0 the core temperature in tenths of a degree F rotated right by s. Decode = rotate the low 20 bits left by s; then clamp to 320..2120 and divide by 10 for degrees F. Worked vectors in protocol_details.xw2_rotation_packing.\n",
+              "notes": "PACKED, not a linear value: bits 23-20 are the rotation count s, bits 19-0 the core temperature in tenths of a degree F rotated right by s. Decode = rotate the low 20 bits left by s, then divide by 10 for degrees F. The vendor app then clamps to 320..2120 for display; that is not part of the decode, so keep the raw value and flag one outside the range. Worked vectors in protocol_details.xw2_rotation_packing.\n",
               "offset": 10,
               "type": "uint24"
             }
@@ -1165,7 +1228,7 @@
       "characteristics": [
         {
           "name": "Buttonless DFU without bonds",
-          "notes": "Stack characteristic (write 01 reboots into the bootloader). Not exercised by the app or the source project.",
+          "notes": "Stack characteristic (write 01 reboots into the bootloader). Unused in normal operation. For a dock update the app hands over to the Nordic DFU library with buttonless entry enabled, which presumably writes here (inferred). Not exercised by the source project.",
           "properties": [
             "write",
             "indicate"
@@ -1174,7 +1237,7 @@
         }
       ],
       "name": "Nordic Secure DFU (buttonless entry)",
-      "notes": "Present on the T1 dock beside the TLV service; the app never uses it and nothing arrives on it. Firmware-update path only; a GATT explorer should list it read-only.\n",
+      "notes": "Present on the T1 dock beside the TLV service; unused in normal operation, and nothing arrives on it. Firmware-update path only; a GATT explorer should list it read-only.\n",
       "uuid": "0000fe59-0000-1000-8000-00805f9b34fb"
     },
     {
@@ -1183,7 +1246,7 @@
           "commands": {
             "enter_base_dfu": {
               "advanced": true,
-              "advanced_reason": "Puts the dock into firmware-update mode: it stops relaying the probe and advertises as \"DFU T3\" until an image is flashed or the bootloader times out back to the old firmware. No vendor image is available any more; only send this holding an image you intend to flash.\n",
+              "advanced_reason": "Puts the dock into firmware-update mode: it stops relaying the probe and advertises as \"DFU T3\" until an image is flashed or the bootloader times out back to the old firmware. The vendor's update service is gone and the last images survive only inside the app package; only send this holding an image you intend to flash.\n",
               "description": "Reboot the T3 dock into its Nordic bootloader (advertises as 'DFU T3').",
               "encoding": "bytes",
               "value": [
@@ -1382,7 +1445,7 @@
               "device_class": "battery",
               "length": 1,
               "name": "base_battery_pct",
-              "notes": "0-100; the app mapped it to 0-4 bars for display.",
+              "notes": "0-100; the app showed bars: 85 and up = 4, 60 = 3, 35 = 2, 10 = 1, below 10 = 0.",
               "offset": 0,
               "type": "uint8",
               "unit": "%"
@@ -1401,7 +1464,7 @@
               "device_class": "battery",
               "length": 1,
               "name": "probe_battery_pct",
-              "notes": "0-100; the app mapped it to 0-4 bars.",
+              "notes": "0-100; the app showed bars: 85 and up = 4, 60 = 3, 35 = 2, 10 = 1, below 10 = 0.",
               "offset": 6,
               "type": "uint8",
               "unit": "%"
@@ -1429,7 +1492,7 @@
             }
           ],
           "name": "Channel 1 temperature (core)",
-          "notes": "At least 8 bytes; bytes 0-5 undocumented (probably the probe address reversed — hypothesis). The app clamped channel 1 to 0-100 C.",
+          "notes": "At least 8 bytes; bytes 0-5 undocumented (probably the probe address reversed — hypothesis). App 8.14 applies no clamp to XW3 temperatures. It showed the lower of channels 1 and 3 as the internal temperature.",
           "properties": [
             "notify"
           ],
@@ -1469,7 +1532,7 @@
             }
           ],
           "name": "Channel 3 temperature (tip)",
-          "notes": "P3 probes only (the P1 has two sensors). At least 8 bytes; bytes 0-5 undocumented.",
+          "notes": "P3 probes only (the P1 has two sensors). At least 8 bytes; bytes 0-5 undocumented. The app showed the lower of channels 1 and 3 as the internal temperature.",
           "properties": [
             "notify"
           ],

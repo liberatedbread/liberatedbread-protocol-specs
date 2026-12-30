@@ -8,6 +8,7 @@
     "discovery": {
       "identity": {
         "display": "local_name",
+        "notes": "The address is a random-static identity address that does not rotate. By default it comes from the chip's factory-programmed value, which reflashing or a full erase does not change; a builder can set a custom one instead.\n",
         "stable_keys": [
           "address"
         ]
@@ -20,7 +21,7 @@
               "value": "prst"
             }
           },
-          "notes": "Default firmware: match the advertised name \"prst\", then decode the BTHome-v2 service data under UUID 0xFCD2 (bthome-v2) and key on MAC. 0xFCD2 alone is not a match: every BTHome device sends it, and the firmware puts it in service data, not in an advertised UUID list. Legacy firmware: the ESPHome b_parasite component keys on MAC and decodes the custom advertisement.\n",
+          "notes": "Default firmware: match the advertised name \"prst\", then decode the BTHome-v2 service data under UUID 0xFCD2 (bthome-v2) and key on MAC. 0xFCD2 alone is not a match: every BTHome device sends it, and the firmware puts it in service data, not in an advertised UUID list. Legacy firmware: the ESPHome b_parasite component keys on MAC and decodes the custom advertisement.\nThe sensor is silent most of the time. With default build settings it wakes, advertises for about 1 s at a 30-40 ms interval (+8 dBm), then sleeps for 10 min, so a short scan will usually miss it: scan continuously, or for longer than one sleep period. All of these are build-time settings (reported, from the firmware source).\n",
           "type": "ble_scan"
         }
       ],
@@ -44,10 +45,10 @@
     "manufacturer": "rbaron (open-source project)",
     "manufacturer_status": "active",
     "name": "b-parasite Soil Moisture Sensor",
-    "notes": "b-parasite is an open-source (nRF52840/nRF52833) BLE soil-moisture sensor that also reports air temperature/humidity, light and battery. Passive BLE listen, no pairing, no cloud. Its DEFAULT firmware broadcasts in BTHome v2 — so decode it per the bthome-v2.yaml reference (service data UUID 0xFCD2). A legacy custom advertisement is also supported (decoded by the ESPHome b_parasite component). Devices are identified by MAC address.\nSensors: SHTC3 (air temp/humidity), a capacitive soil probe (moisture %), and an ALS-PT19 phototransistor (light) on light-equipped boards; CR2032 powered. Licenses: firmware MIT, hardware CC BY-SA 4.0. An experimental Zigbee firmware also exists.\n",
+    "notes": "b-parasite is an open-source (nRF52840/nRF52833) BLE soil-moisture sensor that also reports air temperature/humidity, light and battery. Passive BLE listen, no pairing, no cloud. Its DEFAULT firmware broadcasts in BTHome v2 — so decode it per the bthome-v2.yaml reference (service data UUID 0xFCD2). Two other encodings can be chosen when building: the older BTHome v1 (service data UUID 0x181C) and the project's legacy custom advertisement (0x181A, decoded by the ESPHome b_parasite component). All three are in `payload_formats`. The firmware advertises as non-connectable, so there is nothing to connect to. Devices are identified by MAC address.\nSensors: SHTC3 (air temp/humidity), a capacitive soil probe (moisture %), and a light sensor: a photoresistor on board revision 1.1.0, a phototransistor (ALS-PT19) on 1.2.0 and 2.0.0, none on 1.0.0. CR2032 powered. Licenses: firmware MIT, hardware CC BY-SA 4.0. An experimental Zigbee firmware also exists. The project's build produces BLE images (BTHome v2 only) for both chips at revisions 1.1.0, 1.2.0 and 2.0.0, and Zigbee images at 1.2.0 and 2.0.0.\n",
     "openness": {
       "license": "MIT",
-      "notes": "Fully open project. The shipping default is BTHome v2 — cite bthome-v2.yaml for the wire format. The legacy custom format's exact byte offsets are not restated here.\n",
+      "notes": "Fully open project. The shipping default is BTHome v2 — cite bthome-v2.yaml for the wire format. The legacy custom format's byte offsets are in `payload_formats.legacy_custom_v2`, read from the firmware source.\n",
       "reverse_engineered": false,
       "source_code": "https://github.com/rbaron/b-parasite",
       "status": "open_by_design",
@@ -74,14 +75,14 @@
       "confidence": "high",
       "credentials": {
         "issued_to_client": [],
-        "notes": "No pairing/auth (BTHome may be AES-CCM encrypted if built with a key). No Wi-Fi.",
+        "notes": "No pairing/auth, no Wi-Fi. Upstream firmware always sends unencrypted BTHome v2 (device-information byte 0x40) and has no build option for a key; BTHome's AES-CCM encryption would need a source change.\n",
         "stored_on_device": [],
         "wifi_passphrase_protection": "not_applicable"
       },
       "factory_reset": {
         "applicable": false,
         "confidence": "medium",
-        "description": "`false` rather than `unknown` because this is a property of the design and the design is public — the firmware, schematics and everything else are in the project's own repository, which is the source this spec is built from rather than a teardown.\nChanging what the sensor does means reflashing it. That is a firmware operation over SWD or the project's own update path, not a reset, and it is the answer to \"how do I change its configuration\" rather than to \"how do I clear it\".\n",
+        "description": "`false` rather than `unknown` because this is a property of the design and the design is public — the firmware, schematics and everything else are in the project's own repository, which is the source this spec is built from rather than a teardown.\nChanging what the sensor does means reflashing it. That is a firmware operation over SWD only (upstream builds ship no bootloader and no over-the-air update), not a reset, and it is the answer to \"how do I change its configuration\" rather than to \"how do I clear it\".\n",
         "effect": "Nothing to reset. b-parasite is an open-hardware nRF52 soil sensor that broadcasts and does nothing else: no credentials, no bond, no network membership, no writable configuration on the device. Power-cycling it restarts it; there is no state that survives to be cleared.\n"
       },
       "methods": [
@@ -89,12 +90,12 @@
           "ble": {
             "pairing_required": false
           },
-          "description": "Passive: scan for BTHome v2 (UUID 0xFCD2) and decode the object records (soil moisture, temperature, humidity, battery, illuminance). No connection required.\n",
+          "description": "Passive: scan for BTHome v2 (UUID 0xFCD2) and decode the object records (soil moisture, temperature, humidity, battery, illuminance). The firmware advertises as non-connectable, so no connection is possible or needed.\n",
           "steps": [
             {
               "action": "Insert the battery; scan for BTHome-v2 service data (UUID 0xFCD2) and decode by MAC.",
               "actor": "client",
-              "expect": "Soil moisture, air temp/humidity, battery, and light (if fitted) update per advertisement."
+              "expect": "Soil moisture, air temp/humidity, battery, and light update once per wake (about every 10 min by default). Ignore light on a board with no light sensor."
             }
           ],
           "type": "ble_direct",
@@ -117,7 +118,7 @@
   "entities": [
     {
       "name": "Soil Moisture",
-      "notes": "Default firmware: BTHome one-byte moisture object 0x2F, 1 % per step. The legacy 0x14 object is not emitted by this firmware.",
+      "notes": "Default firmware: BTHome one-byte moisture object 0x2F, 1 % per step. The two-byte 0x14 object is not emitted by the default build; the BTHome v1 build option sends it.",
       "platform": "sensor",
       "unit": "%"
     },
@@ -152,7 +153,7 @@
     {
       "device_class": "illuminance",
       "name": "Illuminance",
-      "notes": "BTHome illuminance object 0x05, u24 LE, 0.01 lux per step; present on light-equipped boards.",
+      "notes": "BTHome illuminance object 0x05, u24 LE, 0.01 lux per step. Always sent by the default build, but only meaningful on a board with a light sensor: without one (revision 1.0.0) the firmware never sets the value, so it is not a reliable zero.",
       "platform": "sensor",
       "unit": "lx"
     }
@@ -171,7 +172,7 @@
   ],
   "payload_formats": {
     "default_bthome_v2": {
-      "description": "Default-firmware BTHome v2 service-data payload after UUID 0xFCD2. Object IDs and widths, not their positions, define each value. The legacy b-parasite-v2 custom encoding is separate and unchanged.\n",
+      "description": "Default-firmware BTHome v2 service-data payload after UUID 0xFCD2. Object IDs and widths, not their positions, define each value. The BTHome v1 and custom encodings are separate build options, below.\n",
       "example": "40 01 5c 02 4d 09 05 13 8a 14 0c b8 0b 2e 23 2f 2a",
       "fields": [
         {
@@ -190,7 +191,7 @@
           "unit": "C"
         },
         {
-          "description": "u24 LE.",
+          "description": "u24 LE. Always sent; not initialised by the firmware on a board with no light sensor. Clamped to 65535 lx.",
           "length": 3,
           "name": "illuminance",
           "object_id": "0x05",
@@ -224,6 +225,134 @@
         "Byte 0 is the BTHome device-information byte; walk subsequent records as object ID plus that object's declared little-endian width.",
         "The synthetic example decodes as battery 92 %, temperature 23.81 C, illuminance 13460.67 lx, voltage 3.000 V, humidity 35 % and moisture 42 %."
       ]
+    },
+    "legacy_bthome_v1": {
+      "description": "BTHome v1 build option: 16 service-data bytes after the 16-bit UUID 0x181C. Four records, each a header byte ((type << 5) | 3), an object ID and a 2-byte little-endian value. No battery percent and no light. Reported, from the firmware source; not captured.\n",
+      "example": "03 14 68 10 23 02 4d 09 03 03 ac 0d 03 0c b8 0b",
+      "fields": [
+        {
+          "description": "Record header 0x03.",
+          "endianness": "little",
+          "length": 2,
+          "name": "soil_moisture",
+          "object_id": "0x14",
+          "scale": 0.01,
+          "type": "uint16",
+          "unit": "%"
+        },
+        {
+          "description": "Record header 0x23 (signed).",
+          "endianness": "little",
+          "length": 2,
+          "name": "temperature",
+          "object_id": "0x02",
+          "scale": 0.01,
+          "type": "int16",
+          "unit": "C"
+        },
+        {
+          "description": "Record header 0x03.",
+          "endianness": "little",
+          "length": 2,
+          "name": "humidity",
+          "object_id": "0x03",
+          "scale": 0.01,
+          "type": "uint16",
+          "unit": "%"
+        },
+        {
+          "description": "Record header 0x03.",
+          "endianness": "little",
+          "length": 2,
+          "name": "voltage",
+          "object_id": "0x0C",
+          "scale": 0.001,
+          "type": "uint16",
+          "unit": "V"
+        }
+      ],
+      "parse_rules": [
+        "The synthetic example decodes as moisture 42.00 %, temperature 23.81 C, humidity 35.00 % and voltage 3.000 V."
+      ]
+    },
+    "legacy_custom_v2": {
+      "description": "The project's own encoding, a build option: 18 service-data bytes after the 16-bit UUID 0x181A. Fixed positions, big-endian numbers. 0x181A service data is also sent by other sensors (ATC/pvvx thermometer firmware), so the UUID alone does not identify a b-parasite. Reported, from the firmware source; not captured.\n",
+      "example": "21 03 0b b8 09 4d 59 99 6b 85 ff ee dd cc bb aa 00 86",
+      "fields": [
+        {
+          "description": "High nibble is the protocol version, 2. Bit 0 is set when the board revision has a light sensor (fixed at build time). So 0x20 or 0x21.",
+          "length": 1,
+          "name": "version_and_flags",
+          "offset": 0,
+          "type": "uint8"
+        },
+        {
+          "description": "Low nibble is a 4-bit counter that wraps, for dropping duplicates; high nibble is 0.",
+          "length": 1,
+          "name": "counter",
+          "offset": 1,
+          "type": "uint8"
+        },
+        {
+          "description": "Battery voltage, in millivolts on the wire.",
+          "endianness": "big",
+          "length": 2,
+          "name": "voltage",
+          "offset": 2,
+          "scale": 0.001,
+          "type": "uint16",
+          "unit": "V"
+        },
+        {
+          "description": "Signed.",
+          "endianness": "big",
+          "length": 2,
+          "name": "temperature",
+          "offset": 4,
+          "scale": 0.01,
+          "type": "int16",
+          "unit": "C"
+        },
+        {
+          "description": "raw / 65535 is the fraction of full scale; the scale here gives percent.",
+          "endianness": "big",
+          "length": 2,
+          "name": "humidity",
+          "offset": 6,
+          "scale": 0.0015259021896696422,
+          "type": "uint16",
+          "unit": "%"
+        },
+        {
+          "description": "raw / 65535 is the fraction of full scale; the scale here gives percent.",
+          "endianness": "big",
+          "length": 2,
+          "name": "soil_moisture",
+          "offset": 8,
+          "scale": 0.0015259021896696422,
+          "type": "uint16",
+          "unit": "%"
+        },
+        {
+          "description": "The sensor's own BLE address. By the code it is least-significant byte first (reversed from display order), though the source comment calls it big-endian. Unconfirmed: check against the advertiser address.",
+          "length": 6,
+          "name": "address",
+          "offset": 10
+        },
+        {
+          "description": "Always present in the payload; ignore it unless bit 0 of byte 0 is set.",
+          "endianness": "big",
+          "length": 2,
+          "name": "illuminance",
+          "offset": 16,
+          "type": "uint16",
+          "unit": "lux"
+        }
+      ],
+      "parse_rules": [
+        "Read each field at its fixed offset, counted from the first byte after the UUID.",
+        "The synthetic example decodes as light sensor present, counter 3, 3.000 V, 23.81 C, humidity 35.0 %, moisture 42.0 %, address aa:bb:cc:dd:ee:ff (if least-significant byte first holds) and 134 lx."
+      ]
     }
   },
   "services": [
@@ -239,7 +368,7 @@
         }
       ],
       "name": "Generic Access (standard)",
-      "notes": "Placeholder connectable surface. Telemetry is the BTHome-v2 advertisement (UUID 0xFCD2) — decode per bthome-v2.yaml.\n",
+      "notes": "Not reachable. The Bluetooth stack includes this standard service, but the firmware advertises as non-connectable and defines no service of its own. Telemetry is the BTHome-v2 advertisement (UUID 0xFCD2) — decode per bthome-v2.yaml.\n",
       "uuid": "00001800-0000-1000-8000-00805f9b34fb"
     }
   ]

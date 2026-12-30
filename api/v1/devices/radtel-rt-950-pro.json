@@ -16,6 +16,7 @@
         "description": "Puts the radio in programming mode. The text is PROGRAMBT9000U.",
         "direction": "bidirectional",
         "name": "start_session",
+        "notes": "Radtel's published configuration for this model lists the same request and reply.",
         "request": "50 52 4f 47 52 41 4d 42 54 39 30 30 30 55",
         "response": "06",
         "verification": "reported",
@@ -25,7 +26,7 @@
         "description": "16 bytes that look like the radio's band limits in MHz.",
         "direction": "bidirectional",
         "name": "read_bands",
-        "notes": "The band reading is a guess. No reply carries the firmware version.",
+        "notes": "The band reading is a guess. No reply carries the firmware version. CHIRP refuses the radio unless the reply matches this one: it compares bytes 0-7 right after this request and bytes 8-15 after choose_key. That is CHIRP's own caution. Nobody has tested whether other firmware replies differently, so a match does not prove a 990-channel radio, and a mismatch does not prove a wrong model.\n",
         "request": "46",
         "response": "01 36 01 74 04 00 05 20 02 00 02 60 01 03 30 04",
         "verification": "reported",
@@ -35,7 +36,7 @@
         "description": "12 characters: RT-950 padded with spaces. It does not say Pro.",
         "direction": "bidirectional",
         "name": "read_model",
-        "notes": "Stop if this does not start with RT-950.",
+        "notes": "Stop if this does not start with RT-950. Radtel's published configuration for this model lists RT-950 as the reply too, without the padding.\n",
         "request": "4d",
         "response": "52 54 2d 39 35 30 20 20 20 20 20 20",
         "verification": "reported",
@@ -83,7 +84,7 @@
   "device": {
     "category": "other",
     "discovery": {
-      "none": "Reached by cable, so there is nothing to scan for. The person picks the serial port, and the model reply below proves what is on it.\n"
+      "none": "Reached by cable, so there is nothing to scan for. The person picks the serial port, and the model reply below shows what is on it. Over Bluetooth the radio is reported to use the name `walkie-talkie`, but other radios use that name too, so it is not listed here as a way to recognise this one.\n"
     },
     "integration": "identify_only",
     "manufacturer": "Radtel",
@@ -101,7 +102,7 @@
         "recovery": "Only one program can hold the serial port. Close CHIRP or Radtel's software first.",
         "single_connection": true
       },
-      "notes": "A cable link. Nothing pairs. The radio's own Bluetooth is not covered here.",
+      "notes": "This block is about the cable, where nothing pairs. The radio's own Bluetooth is described under services. Whether a phone has to pair with it first is not established.\n",
       "required": false,
       "security_mode": "none"
     },
@@ -148,8 +149,8 @@
     ],
     "not_covered": [
       "Writing, which can reach calibration data on older units",
-      "Firmware updates, which use a different exchange",
-      "The radio's Bluetooth link"
+      "Firmware updates. After the start text the updater sends UPDATE, then frames from AA to 55 with a CRC-16/XMODEM and up to 1024 bytes of data each. No way to read the firmware back was found, so an update cannot be backed up first. The plain RT-950's files are marked BT-9000 and the Pro's RT-950. Do not swap them.\n",
+      "Bluetooth as a tested path. The services block says how other clients do it."
     ],
     "status": "native",
     "summary": "Channels and settings over the programming cable, with no account or cloud."
@@ -183,16 +184,47 @@
           "offset": 10
         },
         {
+          "encoding": "low four bits: code, stored as 0-14 and shown as 1-15. High four bits unknown",
+          "length": 1,
+          "name": "Signalling",
+          "offset": 12
+        },
+        {
+          "encoding": "bits 1-0: 0 off, 1 at the start, 2 at the end, 3 both. Other bits unknown",
+          "length": 1,
+          "name": "PTT ID",
+          "offset": 13
+        },
+        {
+          "encoding": "high four bits: 0 off, 1-8",
+          "length": 1,
+          "name": "Scramble",
+          "offset": 14
+        },
+        {
           "encoding": "low four bits: 0 high, 1 medium, 2 low",
           "length": 1,
           "name": "Power",
           "offset": 14
         },
         {
-          "encoding": "bit 6 narrow, bit 3 busy lockout, bit 2 scan, bit 0 AM",
+          "encoding": "bit 7 frequency-hopping learn, bit 6 narrow, bits 5-4 encryption 0-3, bit 3 busy lockout, bit 2 scan, bit 0 AM",
           "length": 1,
           "name": "Flags",
+          "notes": "Bit 1 is not settled: Radtel's configuration calls it transmit enable, but it was 0 on every channel of the measured radio.",
           "offset": 15
+        },
+        {
+          "encoding": "unsigned, little-endian, 0 to 0x7FFFFF",
+          "length": 3,
+          "name": "Frequency-hopping code",
+          "offset": 16
+        },
+        {
+          "encoding": "A0 when a code is set, FF when blank",
+          "length": 1,
+          "name": "Frequency-hopping code flag",
+          "offset": 19
         },
         {
           "encoding": "text, padded with FF",
@@ -210,12 +242,29 @@
         {
           "length": 31680,
           "name": "Channels, 990 of 32 bytes",
+          "notes": "0x7800 to 0x7BBF is channels 961-990 only on 990-channel firmware. On 960-channel firmware 0x7800 and up may be calibration data.",
           "start": 0
+        },
+        {
+          "length": 64,
+          "name": "Unused",
+          "start": 31680
+        },
+        {
+          "length": 1024,
+          "name": "Unused, never write",
+          "notes": "Another project reported calibration-like data between 0x7800 and 0x7FFF on a radio that probably had 960-channel firmware.",
+          "start": 31744
         },
         {
           "length": 96,
           "name": "VFO A, B and C, 32 bytes each",
           "start": 32768
+        },
+        {
+          "length": 32,
+          "name": "Unknown",
+          "start": 32864
         },
         {
           "length": 128,
@@ -226,6 +275,16 @@
           "length": 77,
           "name": "Settings, one per byte",
           "start": 36864
+        },
+        {
+          "length": 51,
+          "name": "Unknown",
+          "start": 36941
+        },
+        {
+          "length": 128,
+          "name": "Unknown, never write",
+          "start": 36992
         },
         {
           "length": 512,
@@ -246,6 +305,10 @@
           "length": 768,
           "name": "Broadcast channel names",
           "start": 53248
+        },
+        {
+          "name": "Unknown from here up, possibly calibration. Do not read or write.",
+          "start": 57344
         }
       ]
     },
@@ -261,11 +324,154 @@
         "scrambled": "006f6523"
       },
       "key_for_choose_key_frame": "43 4f 20 37",
+      "key_selection": "Byte 4 of the 25-byte choose_key frame says where the key number is. For n from 0 to 4, 10+n (hex) takes it from byte 5+2n, and 20+n (hex) from byte 6+2n. The frame in this spec has 20 in byte 4 and 01 in byte 6, so it picks key 1. The other bytes are free, except the last, which is 00.\n",
+      "keys": [
+        "42 48 54 20",
+        "43 4f 20 37",
+        "41 20 45 53",
+        "20 45 49 59",
+        "4d 20 50 51",
+        "58 4e 20 59",
+        "52 56 42 20",
+        "20 48 51 50",
+        "57 20 52 43",
+        "4d 53 20 4e",
+        "20 53 41 54",
+        "4b 20 44 48",
+        "5a 4f 20 52",
+        "43 20 53 4c",
+        "36 52 42 20",
+        "20 4a 43 47",
+        "50 4e 20 56",
+        "4a 20 50 4b",
+        "45 4b 20 4c",
+        "49 20 4c 5a"
+      ],
       "rule": "XOR each data byte with key byte (position mod 4). Leave the data byte alone when it is 00 or FF, when it equals the key byte or the key byte's complement, or when the key byte is 20. Doing it twice gives the original back.\n"
-    }
+    },
+    "vfo_record": {
+      "fields": [
+        {
+          "encoding": "one decimal digit per byte, highest first, 10 Hz units",
+          "length": 8,
+          "name": "Receive frequency",
+          "offset": 0
+        },
+        {
+          "encoding": "as in a channel",
+          "length": 2,
+          "name": "Receive tone",
+          "offset": 8
+        },
+        {
+          "encoding": "as in a channel",
+          "length": 2,
+          "name": "Transmit tone",
+          "offset": 10
+        },
+        {
+          "encoding": "bit 0",
+          "length": 1,
+          "name": "Busy lockout",
+          "offset": 13
+        },
+        {
+          "encoding": "bits 5-4: 0 none, 1 plus, 2 minus. Low four bits: signalling code",
+          "length": 1,
+          "name": "Offset direction and signalling",
+          "offset": 14
+        },
+        {
+          "encoding": "as byte 14 of a channel",
+          "length": 1,
+          "name": "Scramble and power",
+          "offset": 16
+        },
+        {
+          "encoding": "bit 7 frequency-hopping learn, bit 6 narrow, bits 5-4 encryption 0-3, bit 0 AM",
+          "length": 1,
+          "name": "Flags",
+          "offset": 17
+        },
+        {
+          "encoding": "low four bits: 0 below 300 MHz, 1 from 300 MHz",
+          "length": 1,
+          "name": "Band",
+          "offset": 18
+        },
+        {
+          "encoding": "low four bits, 0-13: 2.5, 5, 6.25, 8.33, 10, 12.5, 20, 25, 50, 100 kHz, then 10, 50, 100, 500 Hz",
+          "length": 1,
+          "name": "Tuning step",
+          "offset": 19
+        },
+        {
+          "encoding": "one decimal digit per byte, 100 Hz units, presumably highest first like the frequency",
+          "length": 7,
+          "name": "Offset",
+          "offset": 20
+        }
+      ],
+      "notes": "VFO A, B and C at 0x8000, 0x8020 and 0x8040. This is not a channel record: the frequencies are one decimal digit per byte, and the later bytes are in other places.\n",
+      "size": 32
+    },
+    "write_hazards": "For anyone writing their own tool. This spec has no write messages on purpose. 57 writes a main block and 58 the APRS block, with the same header as a read and then 128 scrambled bytes. The radio answers 06 once it has stored them. 55, which older drivers use for APRS, gets no answer. CHIRP waits up to 10 seconds for a main block and 30 for the APRS block. Those are its choices, not measured limits. Writing only 0x8000 to 0x807F once made the radio erase 0x8080 to 0x80FF, so write that range back whole.\n"
   },
   "remaining_unknowns": [
     "How to tell an older 960-channel radio apart before reading.",
-    "Whether the plain RT-950 answers the same way."
+    "What the plain RT-950 replies. Radtel's published configuration for it lists the same start, F, M and SEND steps and the same 52 reads, but no APRS block and a different memory map. Nobody has recorded its replies.\n",
+    "Whether stock firmware needs the Bluetooth speed write, and whether a phone must pair first."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "name": "Serial data",
+          "notes": "Carries the messages in the bus block, both ways. Send at most 20 bytes per write, and join the notifications back together, because a block reply does not fit in one. If this characteristic is missing, one client uses 0000ffe2-0000-1000-8000-00805f9b34fb instead. One third-party reading of Radtel's app says it prefers 0000ff32-0000-1000-8000-00805f9b34fb when that is present. No other client seen uses it, so try it last.\n",
+          "properties": [
+            "notify",
+            "write",
+            "write_without_response"
+          ],
+          "role": "stream",
+          "uuid": "0000ffe1-0000-1000-8000-00805f9b34fb"
+        },
+        {
+          "commands": {
+            "set_serial_speed": {
+              "description": "Sets the module's serial speed to 115200 baud for this connection.",
+              "notes": "20 bytes, written with response. The module answers on the data characteristic with 20 bytes that start 21 21 21 21. Discard them so they do not run into the next reply. Skipping this write is probably why a stock radio stays silent, but that has not been tested here.\n",
+              "parameters": {
+                "filler": {
+                  "description": "Any 15 bytes. One client draws them at random, another always sends the same ones.",
+                  "max_length": 15,
+                  "min_length": 15,
+                  "type": "bytes"
+                }
+              },
+              "template": [
+                63,
+                63,
+                63,
+                63,
+                2,
+                "{filler}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Module control",
+          "notes": "Write only set_serial_speed here. This characteristic also takes AT commands that reconfigure or reset the module. Do not send them.\n",
+          "properties": [
+            "write"
+          ],
+          "role": "command",
+          "uuid": "0000ff31-0000-1000-8000-00805f9b34fb"
+        }
+      ],
+      "name": "Radio serial over Bluetooth",
+      "notes": "Bluetooth must be on in the radio's menu. Turn on notifications on the data characteristic, write set_serial_speed to the control characteristic, wait for its answer and throw that away, then run the same session as on the cable, from start_session to end_session, over the data characteristic. The serial speed is the module's business: it rests at 9600 baud, while the stock radio talks 115200 during programming. If the model reply does not start with RT-950, stop.\n",
+      "uuid": "0000ffe0-0000-1000-8000-00805f9b34fb"
+    }
   ]
 }
