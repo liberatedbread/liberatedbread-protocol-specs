@@ -20,6 +20,7 @@
 #   June Intelligent Oven (june-oven)
 #   June Intelligent Oven (Project July, second generation) (june-oven-project-july)
 #   LG webOS TV Second Screen Protocol (lg-webos)
+#   Samsung Bespoke AI Laundry Combo (OCF-PKI generation) (samsung-bespoke-ai-laundry-combo)
 #   Samsung legacy Wi-Fi room air conditioners (Smart Air Conditioner / Smart Home era) (samsung-legacy-ac)
 #   Tank Utility / Generac Wi-Fi propane tank monitor (TLMW2) (tank-utility-monitor)
 #   TP-Link Kasa Smart Plug (tplink-kasa-smart-plug)
@@ -77,6 +78,12 @@
 #     voice assistants and app-driven updates stop, and the 2023 builds listed there
 #     reconnect Wi-Fi every 10 minutes. Workaround: As for n-devs.tplinkcloud.com:
 #     unbind before blocking, or answer the connection on the LAN.
+#   - samsungcloudsolution.net (samsung-bespoke-ai-laundry-combo, impact unknown): A
+#     Samsung device-cloud parent seen on TVs; its role on appliances is not
+#     established, and the standing SmartThings link an appliance uses may live under
+#     different names. Recorded so a reader knows it is a lead, not a confirmed
+#     appliance dependency. Redirecting it in DNS, or firewalling the appliance, is what
+#     would cut the standing link.
 #
 # Each rule below is preceded by: devices | roles | verification.
 # 'reported' and 'hypothesis' entries have not been observed by this project.
@@ -103,9 +110,12 @@ add name=messaging.junelife.com type=NXDOMAIN comment="liberatedbread:all: june-
 add name=n-devs.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=n-use1-devs.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tplink-kasa-smart-plug"
 add name=nsu.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
+add name=otn.samsungcloudcdn.com type=NXDOMAIN comment="liberatedbread:all: samsung-bespoke-ai-laundry-combo"
 add name=rdx2.lgtvsdp.com match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=rootca-fs.iocareus.com.s3.ap-northeast-2.amazonaws.com type=NXDOMAIN comment="liberatedbread:all: coway-air-purifier-local"
 add name=s1.samsungsmartappliance.com type=NXDOMAIN comment="liberatedbread:all: samsung-legacy-ac"
+add name=samsungcloudsolution.net match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: samsung-bespoke-ai-laundry-combo"
+add name=samsungotn.net match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: samsung-bespoke-ai-laundry-combo"
 add name=snu.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=su-dev.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=su-ssl.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"

@@ -19,6 +19,7 @@
 #   June Intelligent Oven (june-oven)
 #   June Intelligent Oven (Project July, second generation) (june-oven-project-july)
 #   LG webOS TV Second Screen Protocol (lg-webos)
+#   Samsung Bespoke AI Laundry Combo (OCF-PKI generation) (samsung-bespoke-ai-laundry-combo)
 #   TP-Link Kasa Smart Plug (tplink-kasa-smart-plug)
 #
 # Time sources. NOT blocked: a device that loses its clock loses its schedules.
@@ -46,6 +47,8 @@ add name=download.tplinkcloud.com type=NXDOMAIN comment="liberatedbread:all: tpl
 add name=downloads.project-july.org type=NXDOMAIN comment="liberatedbread:all: june-oven-project-july"
 add name=messaging.junelife.com type=NXDOMAIN comment="liberatedbread:all: june-oven"
 add name=nsu.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
+add name=otn.samsungcloudcdn.com type=NXDOMAIN comment="liberatedbread:all: samsung-bespoke-ai-laundry-combo"
+add name=samsungotn.net match-subdomain=yes type=NXDOMAIN comment="liberatedbread:all: samsung-bespoke-ai-laundry-combo"
 add name=snu.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=su-dev.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
 add name=su-ssl.lge.com type=NXDOMAIN comment="liberatedbread:all: lg-webos"
