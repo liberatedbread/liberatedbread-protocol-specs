@@ -100,29 +100,41 @@ plainly safe.
 
 Firmware is **ordered and delivered over the appliance's standing SmartThings /
 Samsung-IoT connection**, not fetched from a separate, neatly blockable update
-host the way a TP-Link plug is. So the dependable control is a **firewall rule
-on the appliance**, not a DNS list:
+host the way a TP-Link plug is. Two routes reach the same result — a **DNS
+redirect** of the appliance's Samsung cloud/update names, or a **firewall rule**
+on the appliance — and either one works. Pick whichever your router makes easy;
+both leave the LAN reachable, so any future local control keeps working.
 
-1. **Keep it paired in SmartThings.** (See the warning above — un-pairing
-   resets its Wi-Fi.)
-2. **Block its internet access at the router, leaving the LAN reachable.** On
-   OpenWrt or MikroTik, run [Router Setup](../router-setup.md) and pick option
-   **`i`** (block internet) for the machine. It still answers your network, so
-   any future local control keeps working, and the router keeps answering its
-   clock and DNS so its schedules don't drift. For UniFi, OPNsense and others,
-   follow [liberatedbread.com/firewall](https://liberatedbread.com/firewall/).
+1. **Keep it paired in SmartThings** — both routes need this. (See the warning
+   above: un-pairing resets its Wi-Fi.)
 
-3. **A DNS blocklist is only a second layer here.** The generated
-   [`updates` list](../blocking-vendor-updates.md) for this device carries the
-   Samsung OTN update names (`samsungotn.net`, `otn.samsungcloudcdn.com`) — but
-   those are **unconfirmed for laundry appliances** (they come from Samsung TV
-   captures), and the update may ride the standing cloud link regardless. Use
-   the list alongside the firewall rule, never instead of it.
+2. **Redirect its cloud/update names in DNS.** Point them at a sinkhole, or at
+   your own responder with `--sinkhole <address>`. The generated
+   [`updates` list](../blocking-vendor-updates.md) writes this for you:
 
     ```bash
     python scripts/generate_blocklists.py --format dnsmasq --profile updates \
         --device samsung-bespoke-ai-laundry-combo
     ```
+
+    Clean and reversible. The Samsung-specific catch is **coverage, not the
+    technique**: the OTN names this list carries (`samsungotn.net`,
+    `otn.samsungcloudcdn.com`) are **unconfirmed for laundry appliances** (they
+    come from Samsung TV captures), so the redirect is only as complete as the
+    list — and a unit already holding a live cloud link, or reconnecting to a
+    cached/literal IP, can outrun a name change until it next looks the name up.
+    The `cloud` profile is the wider net if you want to sever the standing link
+    itself (that also ends remote control, exactly as the firewall does).
+
+3. **Or block its internet at the router.** This needs **no hostnames** — it
+   cuts the link at the IP layer regardless of DNS — which is why [Router
+   Setup](../router-setup.md) offers it as the zero-guesswork option: run it and
+   pick **`i`** (block internet) for the machine. The router keeps answering the
+   appliance's clock and DNS so its schedules don't drift. For UniFi, OPNsense
+   and others, follow
+   [liberatedbread.com/firewall](https://liberatedbread.com/firewall/).
+
+Use either, or both.
 
 !!! note "Help confirm the real hosts"
     A capture of this appliance's own DNS lookups at your router is worth more

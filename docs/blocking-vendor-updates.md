@@ -215,16 +215,21 @@ OpenWrt and MikroTik, and the
 Samsung washers, dryers, combos, fridges, ovens and ACs that work with
 SmartThings order and fetch firmware over their **standing SmartThings /
 Samsung-IoT connection**, not from a separate update host a DNS list can pick
-off. No appliance-specific firmware hostname is confirmed here; the Samsung OTN
-names that appear in TV blocklists (`samsungotn.net`, `otn.samsungcloudcdn.com`)
-are unverified for appliances. So, as with the Roomba, the tool is the firewall
-rule on the appliance, and the DNS list is at best a second layer.
+off cleanly. You can stop updates either by **redirecting** the appliance's
+Samsung cloud/update names in DNS or by **firewalling** the appliance's own
+internet — both reach the same result. The Samsung-specific catch for the DNS
+route is coverage: no appliance-specific firmware hostname is confirmed here,
+and the OTN names that appear in TV blocklists (`samsungotn.net`,
+`otn.samsungcloudcdn.com`) are unverified for appliances, so a redirect is only
+as complete as that list — the `cloud` profile is the wider net. The firewall
+route needs no hostname at all, which is why, as with the Roomba, it is the
+zero-guesswork default; it is not that DNS is unwelcome.
 
-Two Samsung-specific catches:
+Two Samsung-specific catches, whichever route you pick:
 
 - **Keep it paired in SmartThings.** Removing an appliance from SmartThings
   makes it reset its own Wi-Fi the next time it reaches Samsung, and it then
-  drops off the network until re-onboarded. Block its internet with it still
+  drops off the network until re-onboarded. Cut its updates with it still
   paired.
 - **Expect noise offline.** Some Samsung appliances drop and rejoin Wi-Fi
   repeatedly when they cannot reach the cloud, and energy totals stop counting
