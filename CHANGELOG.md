@@ -679,10 +679,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `literal:0` is a number. The schema and the guide say so now.
 
 - **Where a 2025 Roomba's cloud tokens are** is in the spec as paths that a program can
-  follow. It was a sentence before. A credential can now have an `id_field`, for a list
-  entry that serves several devices, and a `reply_path_fallback`, for a reply that comes
-  in more than one shape. The validator refuses a `reply_path` that isn't a path. The V4
-  spec also no longer says to pick a token by its deployment, which a token doesn't name.
+  follow. It was a sentence before. A credential can now have four more fields. `id_field`
+  is for a list entry that serves several devices, `reply_path_fallback` for a reply that
+  comes in more than one shape, `bundle` for values that only work together, and `id_claim`
+  for a token that lists its devices. The validator refuses a `reply_path` that isn't a
+  path. The V4 spec also no longer says to pick a token by its deployment, which a token
+  doesn't name.
+
+- **The topic prefix and broker of a 2025 Roomba** come from the robot's own deployment.
+  The spec took the one that is current for the account, and a robot on another one
+  acknowledges commands and ignores them.
 
 - **The tests moved from `scripts/` to `tests/`**, with their fixtures. `pytest`
   finds them as before. Entries from before the move give the old path.

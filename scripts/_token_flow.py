@@ -14,6 +14,7 @@ redirect is not followed, and no error repeats what was sent.
 
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import re
@@ -63,15 +64,18 @@ def dig(body: object, path: str, device: tuple[object, str] | None = None) -> ob
     For one *device*, its id and the field that says so in a list, ``data[].id`` is in its own entry
     and ``map.<name>.id`` in what the map has under its id.
     """
+    if path in ("", "."):
+        return body
     step = re.match(r"\.?(?:\[([^\]]*)\]|([^.\[\]]+))", path)
     if not step:
-        return body
+        raise ValueError(f"{path!r} is not a path")
     index, name = step.groups()
     rest = path[step.end() :]
     if index == "" and not device:
         return [dig(item, rest) for item in body]
     if index == "":
-        body = [item for item in body if _is_for(item, *device)][0]
+        id_, id_field = device
+        body = [item for item in body if isinstance(item, dict) and _names(item.get(id_field), id_)][0]
     elif device and name and name.startswith("<"):
         body = body[device[0]]
     else:
@@ -80,12 +84,18 @@ def dig(body: object, path: str, device: tuple[object, str] | None = None) -> ob
     return dig(body, rest, device)
 
 
-def _is_for(entry: object, id_: object, id_field: str) -> bool:
-    """Whether an entry in a list is for this device. One may be for several, and hold all their ids."""
-    if not isinstance(entry, dict) or id_field not in entry:
-        return False
-    ids = entry[id_field]
+def _names(ids: object, id_: object) -> bool:
+    """Whether a field that says whose something is names this device: its id, or several with it among them."""
     return id_ in ids if isinstance(ids, (list, dict)) else ids == id_
+
+
+def _is_for(token: object, id_: object, claim: str) -> bool:
+    """Whether a device can use a token, by what the token says. One that doesn't say may be for any."""
+    text = str(token).replace("-", "+").replace("_", "/")  # there are two kinds of base64
+    try:
+        return _names(json.loads(base64.b64decode(f"{text}=="))[claim], id_)
+    except MISSING:
+        return True
 
 
 # -------------------------------------------------------------------- one call
@@ -282,28 +292,49 @@ def _devices(result: dict, reply: object) -> list[tuple[str, dict]] | None:
         return [("", held)]
     if result["container"] == "map":
         return [(id_, entry) for id_, entry in held.items() if isinstance(entry, dict)]
-    return [(e[result["id_field"]], e) for e in held if isinstance(e, dict) and result["id_field"] in e]
+    id_field = result["id_field"]
+    return [(e[id_field], e) for e in held if isinstance(e, dict) and e.get(id_field) is not None]
 
 
-def _credentials(method: dict, replies: dict[str, object], id_: str) -> dict[str, object]:
+def _bundles(method: dict) -> list[list[str]]:
+    """The names of what a device comes with: those of a ``bundle`` together, and any other by itself."""
+    found: dict[tuple, list[str]] = {}
+    for name in method["token_flow"]["result"].get("per_device", []):
+        bundle = method["issues_credentials"][name].get("bundle")
+        found.setdefault((bundle, None if bundle else name), []).append(name)
+    return list(found.values())
+
+
+def _places(issued: dict) -> list[str]:
+    """The paths to look for a credential at, the first choice first."""
+    return [issued["reply_path"], *issued.get("reply_path_fallback", [])]
+
+
+def _credentials(method: dict, replies: dict[str, object], captures: dict[str, object], id_: str) -> dict[str, object]:
     """The values the spec says a device comes with, as far as the replies have them."""
-    result = method["token_flow"]["result"]
+    issues, result = method["issues_credentials"], method["token_flow"]["result"]
     out: dict[str, object] = {}
-    for name in result.get("per_device", []):
-        issued = method["issues_credentials"][name]
-        if result["container"] == "map" and issued["reply_path"] == result.get("key_path"):
-            out[name] = id_  # its key in the map is the credential
-            continue
-        reply = replies.get(issued.get("request", result["from"]))
-        device = id_, issued.get("id_field", result.get("id_field", ""))
-        for path in [issued["reply_path"], *issued.get("reply_path_fallback", [])]:
+
+    def look(name: str, path: str) -> object:
+        """What a credential has at one of its paths. Raises one of MISSING if that is nothing for this device."""
+        issued = issues[name]
+        request = issued.get("request", result["from"])
+        if (result["container"], request, path) == ("map", result["from"], result.get("key_path")):
+            return id_  # its key in the map is the credential
+        path = re.sub(r"\{(\w+)\}", lambda match: str((captures | out)[match[1]]), path)
+        value = dig(replies.get(request), path, (id_, issued.get("id_field", result.get("id_field", ""))))
+        for_others = "id_claim" in issued and not _is_for(value, id_, issued["id_claim"])
+        if value is None or for_others:
+            raise KeyError(name)
+        return value
+
+    for names in _bundles(method):
+        for paths in zip(*(_places(issues[name]) for name in names), strict=True):
             try:
-                value = dig(reply, path, device)
+                out |= {name: look(name, path) for name, path in zip(names, paths, strict=True)}
+                break
             except MISSING:
                 continue  # what this device lacks shouldn't cost you the others
-            if value is not None:
-                out[name] = value
-                break
     return out
 
 
@@ -334,4 +365,4 @@ def run(
             if devices is None:  # a refusal can come with a status of 200
                 raise _refusal(url, status, reply)
         replies[request["id"]] = reply
-    return [Found(id_, entry, _credentials(method, replies, id_)) for id_, entry in devices]
+    return [Found(id_, entry, _credentials(method, replies, values.capture, id_)) for id_, entry in devices]

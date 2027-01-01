@@ -51,7 +51,7 @@ def test_exact_custom_authorizer_headers_and_transport():
 def mqtt_credentials(response, blid):
     """What the spec's own paths find for a robot in a /v2/login reply."""
     (method,) = SPEC["device"]["setup"]["methods"]
-    found = flow._credentials(method, {"irobot_login": response}, blid)
+    found = flow._credentials(method, {"irobot_login": response}, {}, blid)
     return {name: value for name, value in found.items() if name.startswith("iot_") or name == "client_id"}
 
 
@@ -101,7 +101,7 @@ def test_token_claims_are_json_not_a_client_derived_secret():
         "cognito_id": "synthetic-account",
         "clientid": "synthetic-client",
         "expires_ts": 1766330300,
-        "devices": ["BLID"],
+        "devices": {"BLID": 1},
     }
     token = base64.urlsafe_b64encode(json.dumps(claims).encode("utf-8")).decode("ascii")
     decoded = json.loads(base64.urlsafe_b64decode(token))
