@@ -33,7 +33,7 @@
     "manufacturer_status": "active",
     "model": "WT05",
     "name": "Typhur Sync Gold Meat Thermometer",
-    "notes": "Wireless meat probes with a base. The probes send to the base at 915 MHz without encryption, so a software radio can read them. The base talks to the app over Bluetooth and Wi-Fi.\n\nBluetooth reading is not possible yet: the message envelope is known, but how the app and base agree on a key is not.",
+    "notes": "Wireless meat probes with a base. The probes send to the base at 915 MHz without encryption, so a software radio can read them. The base talks to the app over Bluetooth and Wi-Fi.\n\nNobody has read the base over Bluetooth yet. The app's code shows the whole message format, but the base answers only an account that it trusts.",
     "openness": {
       "notes": "Only the radio link of the probes has an open decoder. The Bluetooth facts come from the vendor app.",
       "reverse_engineered": true,
@@ -46,7 +46,7 @@
       "enter_pairing_mode": {
         "required": false
       },
-      "notes": "The app encrypts messages itself. How it gets the key was not read.",
+      "notes": "After connecting, the app sends its account number and waits to be trusted. See protocol_details.bluetooth.trust.",
       "required": "unknown",
       "security_mode": "app_layer"
     },
@@ -124,7 +124,7 @@
     "app_static_analysis": "Service, characteristics, envelope and message names are from app 5.0.5.",
     "open_questions": [
       "What name does the base advertise?",
-      "How is the Bluetooth key agreed?",
+      "Does the base accept a made-up account number in the trust message?",
       "What is byte 3 of the radio frame?"
     ]
   },
@@ -163,7 +163,8 @@
         "crc": "7ed9",
         "made_up": true
       },
-      "encryption": "The payload is encrypted with a 16-byte start value whose first byte is the sequence number. The key exchange was not read.",
+      "custom_type": "4D: data, subtype 13 hex. All JSON messages travel in this type.",
+      "encryption": "Only during setup, as in Espressif's BluFi: a Diffie-Hellman exchange with a fixed 1024-bit prime and generator 2, then AES-128-CFB. The key is the MD5 of the shared secret. The start value is 16 bytes: the sequence number, then zeros. In normal use the app starts no key exchange and sends the messages below without encryption.",
       "envelope": [
         "type",
         "flags: 01 encrypted, 02 has a checksum, 08 wants an answer, 10 more parts follow",
@@ -172,6 +173,7 @@
         "payload. With more parts to follow, it starts with the remaining length in 2 bytes, low byte first",
         "checksum, 2 bytes, low byte first, if flagged"
       ],
+      "json_wrapper": "For models starting with WT: AA AA, compressed length (2 bytes), JSON length (2), the JSON compressed with Zstandard, a checksum (2) over the two lengths and the compressed data, and a checksum (2) over the plain JSON. Numbers have the low byte first. The checksum is CRC-16, polynomial 1021, start 0. This goes inside the envelope.",
       "messages": {
         "also": "Probe pair, list and unpair, and a status report.",
         "format": "JSON with cmdId, cmdSeqNo, cmdType, deviceId, deviceType, cmdData and protocol.",
@@ -201,10 +203,19 @@
           {
             "cmdType": "BT:cooking:data",
             "purpose": "cooking data"
+          },
+          {
+            "cmdType": "BT:cooking:data:request",
+            "purpose": "probably asks for cooking data"
+          },
+          {
+            "cmdType": "device:status:request",
+            "purpose": "probably asks for the status"
           }
         ]
       },
       "packet_size": "The app asks for an MTU of 251 and falls back to 20 bytes.",
+      "trust": "The first message is BT:apply:trust. Its cmdData has the account number (userId), the phone model, the mode (pair or direct) and units. Probably only the account that owns the thermometer is accepted.",
       "verification": "hypothesis"
     },
     "probe_radio": {
@@ -290,7 +301,7 @@
   },
   "protocol_handler": "blufi_like",
   "remaining_unknowns": [
-    "Control over Bluetooth is not known: the key exchange is missing.",
+    "Whether the base trusts anyone but the account that owns it.",
     "The Sync One (WT01) and the plain Sync are other products and may differ.",
     "The unit of the temperatures in the Bluetooth status report."
   ],

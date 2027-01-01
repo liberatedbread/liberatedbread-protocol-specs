@@ -27,10 +27,10 @@
           "ble": {
             "local_name": {
               "match": "regex",
-              "value": "^Upright(G[Oo]2?(DFU)?)?$"
+              "value": "^Upright(G[Oo][2S]?(DFU)?)?$"
             }
           },
-          "notes": "The names the app looks for.",
+          "notes": "The names the apps use.",
           "type": "ble_scan",
           "verification": "reported"
         }
@@ -44,13 +44,13 @@
       "local_names": [
         "Upright"
       ],
-      "notes": "Exact names: UprightGO (GO 1), UprightGO2 (GO 2), UprightGo2DFU (GO 2 waiting for firmware), Upright (Pro, not described here). The service numbers are made-up short ones, so do not match on them alone."
+      "notes": "Exact names: UprightGO (GO 1), UprightGO2 (GO 2), UprightGOS (GO S), UprightGo2DFU (GO 2 waiting for firmware), Upright (Pro, not described here). The service numbers are made-up short ones, so do not match on them alone."
     },
     "integration": "supported",
     "manufacturer": "Upright",
     "manufacturer_status": "active",
     "name": "Upright GO posture trainer",
-    "notes": "A small sensor for the upper back that buzzes when you slouch. GO 1 and GO 2 use different services and different byte orders, so check the name first. GO 1 is UprightGO and GO 2 is UprightGO2. The GO S was not in the app we read.\n",
+    "notes": "A small sensor for the upper back that buzzes when you slouch. GO 1 and GO 2 use different services and different byte orders, so check the name first. GO 1 is UprightGO, GO 2 is UprightGO2 and GO S is UprightGOS. The newer app uses the GO 2 services for the GO S too.\n",
     "openness": {
       "notes": "No public protocol.",
       "reverse_engineered": true,
@@ -122,7 +122,7 @@
       "required": false
     },
     "testing": {
-      "notes": "No device was used and there is no recording. Everything comes from how one version of the vendor app builds and reads its messages. What each characteristic allows (read, write, notify) was worked out from how the app uses it.\n",
+      "notes": "No device was used and there is no recording. Everything comes from how the vendor's apps build and read their messages. What each characteristic allows (read, write, notify) was worked out from how the app uses it.\n",
       "status": "untested"
     },
     "transport": "ble-gatt",
@@ -145,6 +145,15 @@
         },
         "model": "GO 2",
         "notes": "Services baa0 to baf0. Calibration numbers are little-endian."
+      },
+      {
+        "identification": {
+          "local_names": [
+            "UprightGOS"
+          ]
+        },
+        "model": "GO S",
+        "notes": "The newer app has one list of services for the GO 2 and the GO S. Not checked on a GO S."
       }
     ]
   },
@@ -228,6 +237,11 @@
         "type": "android_app"
       },
       {
+        "artifact": "com.uprightpose.upright_go2",
+        "description": "The newer app: GO S name, strength and posture numbers.",
+        "type": "android_app"
+      },
+      {
         "artifact": "UPRIGHT GO 2 user manual",
         "description": "Button and lights.",
         "type": "other",
@@ -276,14 +290,27 @@
   "protocol_details": {
     "button": "GO 2: one press turns it on, a long press turns it off, two presses save the posture, one press switches training and tracking.",
     "go2_training": {
+      "delays": "The newer app offers 5, 15, 30 and 60 seconds. So the numbers in the message are tenths of a second.",
       "example": "A length of 30 is sent as 2c 01.",
       "layout": "Byte 0 range; 1 and 2 delay times 10 (uint16 little-endian); 3 buzz pattern, plus 80 (hex) to try it now; 4 strength; 5 number of buzzes; 6 and 7 length times 10 (uint16 little-endian).",
+      "pattern": {
+        "0": "long",
+        "1": "medium",
+        "2": "short",
+        "3": "growing",
+        "4": "knocking",
+        "5": "heartbeat",
+        "6": "three knocks",
+        "7": "lively",
+        "8": "muzzle"
+      },
       "range": "7 minus the sensitivity. If the firmware version has 04 in it, 10 minus the sensitivity.",
       "strength": {
-        "1": "low",
+        "1": "strong",
         "35": "medium",
-        "70": "high"
+        "70": "gentle"
       },
+      "strength_note": "The numbers run backwards: 1 is the strongest. Both apps agree.",
       "verification": "reported"
     },
     "lights": "GO 2: green connected, blue not connected, red battery low. Green also means fully charged.",
@@ -291,9 +318,9 @@
   },
   "remaining_unknowns": [
     "What each characteristic really allows. No device was read.",
-    "The unit of the angles and delays.",
+    "The unit of the angles.",
     "How stored history is sent.",
-    "Whether the GO S uses the GO 2 services."
+    "Whether a GO S answers exactly like a GO 2."
   ],
   "services": [
     {
@@ -379,11 +406,11 @@
           "commands": {
             "set_vibration": {
               "advanced": true,
-              "advanced_reason": "Runs the motor against the skin. The range of both numbers is not known.",
+              "advanced_reason": "Runs the motor against the skin. A low strength number is the strongest.",
               "description": "Choose the buzz pattern and strength.",
               "parameters": {
                 "pattern": {
-                  "notes": "Pattern number.",
+                  "notes": "0 long, 1 medium, 2 short, 3 growing, 4 knocking.",
                   "type": "uint8"
                 },
                 "preview": {
@@ -393,7 +420,7 @@
                   "type": "uint8"
                 },
                 "strength": {
-                  "notes": "The scale is not known for GO 1.",
+                  "notes": "0 is strong, 1 medium and 2 gentle.",
                   "type": "uint8"
                 }
               },
@@ -969,9 +996,13 @@
             {
               "length": 1,
               "name": "calibration_state",
-              "notes": "Values not known.",
               "offset": 0,
-              "type": "uint8"
+              "type": "uint8",
+              "values": {
+                "0": "none",
+                "1": "started",
+                "2": "finished"
+              }
             },
             {
               "endianness": "little",
@@ -1001,7 +1032,7 @@
         },
         {
           "name": "Posture state",
-          "notes": "Values not known.",
+          "notes": "The newer app names these: 0 straight, 1 slouching, 2 leaning, 3 bending, 4 slouching back, 5 lying back. Which byte holds it was not worked out.",
           "properties": [
             "read",
             "notify"
@@ -1137,18 +1168,19 @@
     {
       "characteristics": [
         {
-          "name": "Firmware mode 1",
-          "notes": "Do not write to it.",
+          "name": "Battery in firmware mode",
+          "notes": "Used in place of bad1 when the name is UprightGo2DFU.",
           "properties": [
-            "write"
+            "read"
           ],
           "uuid": "0000baf1-0000-1000-8000-00805f9b34fb"
         },
         {
-          "name": "Firmware mode 2",
-          "notes": "Do not write to it.",
+          "name": "Charging in firmware mode",
+          "notes": "Used in place of bad2 when the name is UprightGo2DFU.",
           "properties": [
-            "write"
+            "read",
+            "notify"
           ],
           "uuid": "0000baf2-0000-1000-8000-00805f9b34fb"
         }

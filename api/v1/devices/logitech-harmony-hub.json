@@ -159,7 +159,7 @@
       },
       "methods": [
         {
-          "notes": "Hubs answer SSDP for urn:myharmony-com:device:harmony:1 (this is the search target Home Assistant's discovery uses). The community harmonyhubjs-discover tool alternatively listens on a local UDP port for hub responses.\n",
+          "notes": "Hubs answer SSDP for urn:myharmony-com:device:harmony:1 (this is the search target Home Assistant's discovery uses). The community harmonyhubjs-discover tool and Logitech's own app use another way, see protocol_details.reverse_discovery.\n",
           "ssdp": {
             "match": {
               "description": "Manufacturer 'Logitech', device type urn:myharmony-com:device:harmony:1.",
@@ -361,6 +361,11 @@
     }
   ],
   "protocol_details": {
+    "bluetooth_wifi_setup": {
+      "description": "Logitech's app can also put a hub on Wi-Fi over Bluetooth Classic. It opens a serial channel with service UUID 7e220001-04c0-4909-bd23-665c48550a83 and sends text commands for scanning and joining networks (wifi.networks, wifi.connect, wifi.status). The device names are HarmonyHub, Harmony Smart Keyboard and HarmonyExpress Hub.\n",
+      "message": "A header, then JSON with cmd, id and sometimes data. The header is ff 08 00 01 01 02 01 and the length of the JSON: one byte, 80 (hex) plus the length, up to 62 characters. Longer texts use two bytes, c0 (hex) plus the high part and then the low part. wifi.connect takes ssid, password and encryption in data. Read from the app, not captured.\n",
+      "verification": "reported"
+    },
     "hub_protocol": {
       "activities": "runactivity takes params {\"async\":\"true\",\"timestamp\":0,\"activityId\": \"<id>\"}; the hub streams progress frames (code 100, data.done / data.total) and pushes an \"activityId\" change notification when the activity is running. Activity id \"-1\" is the built-in PowerOff. The current activity is getCurrentActivity, whose data.result is the id.\n",
       "envelope": "Every request on the socket is one JSON text frame {\"hubId\": \"<remoteId>\", \"timeout\": <seconds>, \"hbus\": {\"cmd\": \"<mime>?<operation>\", \"id\": <client-chosen unique id>, \"params\": {...}}}. The hub answers with a frame carrying the same id, a \"code\" (100 = in progress, 200 = done) and \"data\". cmd is the pair of an XMPP-era mime type and an operation, joined with \"?\": \"vnd.logitech.harmony/vnd.logitech.harmony.engine?config\", \"harmony.activityengine?runactivity\", \"vnd.logitech.harmony/vnd.logitech.harmony.engine?holdAction\". The `timeout` is the hub-side reply timeout in seconds (aioharmony sends 5, the Node clients 30; either works). Reads take params {\"verb\":\"get\",\"format\":\"json\"}.\n",
@@ -369,6 +374,11 @@
       "keepalive": "Idle sockets are closed by the hub after ~60 s; aioharmony sends a WebSocket ping every 30 s and expects a pong within 15 s.\n",
       "provisioning": "Before the socket can be opened the client needs the hub's remoteId: POST http://<ip>:8088/ with Origin: http://sl.dhg.myharmony.com, Content-Type: application/json, Accept: application/json and Accept-Charset: utf-8, body {\"id\":1,\"cmd\":\"setup.account?getProvisionInfo\",\"params\":{}}. The reply is {\"cmd\":..., \"code\":200, \"data\":{\"activeRemoteId\": \"<remoteId>\", ...}}. The Origin header is what the hub keys the request on; without it the POST is refused.\n",
       "transport": "WebSocket, JSON text frames, TCP 8088; provisioning over HTTP on the same port",
+      "verification": "reported"
+    },
+    "reverse_discovery": {
+      "description": "Logitech's Android app sends a UDP broadcast to port 5224 every three seconds. It then waits on TCP port 5446. Each hub opens a connection to that port and sends its facts as text, in the form key:value;key:value.\n",
+      "probe_text": "Lines of text: \"_logitech-reverse-bonjour._tcp.local.\", then \"5446\", then the phone's own IPv4 address, then the word \"string\". The app leaves the last two out when it does not know its address. There is no line end after the last one.\n",
       "verification": "reported"
     }
   },

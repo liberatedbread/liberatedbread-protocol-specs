@@ -804,7 +804,7 @@
             "service_uuid": "4e74c02b-c167-4d45-ad2a-894204284e60",
             "write_characteristic": "7653d464-7353-48b9-9130-11c38fb37f26"
           },
-          "description": "How the vendor app sets up an LNK2. See protocol_details.ble_setup. From app code; the command numbers are not recorded.",
+          "description": "How the vendor app sets up an LNK2. See protocol_details.ble_setup. From app code. The module's Bluetooth name contains RAINBIRD.",
           "name": "LNK2 setup over Bluetooth",
           "role": "variant",
           "steps": [
@@ -990,7 +990,7 @@
     ],
     "disagreement": "Lockout status 420 or 430. The layout of command 4B. Refusal codes. The meaning of the value in command 3A. One open document names the method tunnel; the code everywhere uses tunnelSip.\n",
     "documentation_review": "Two open clients and the two module guides were read. The Python client's 530 tests pass, and its encryption was checked against the second client.\n",
-    "open_questions": "When an LNK2 changes from HTTP to HTTPS; what a module answers to discovery; the Bluetooth command numbers.\n",
+    "open_questions": "When an LNK2 changes from HTTP to HTTPS; what a module answers to discovery.\n",
     "static_analysis": "Rain Bird 2.0 1.5.7 and Rain Bird 2.17.14 for Android. They agree with the open clients on discovery, encryption and the command table. They are the only source for clock setting, controller on and off, and Bluetooth.\n"
   },
   "helpful_urls": [
@@ -1091,8 +1091,20 @@
       "verification": "reported"
     },
     "ble_setup": {
-      "command_format": "The config and scan commands are numbers written as decimal text. Which number does what is not recorded.",
-      "note": "From the vendor app's code. The app finds each characteristic by its own UUID, so which service holds it is not recorded. The Bluetooth name is not recorded either. Values are UTF-8 text. The app bonds when the module asks for it.",
+      "command_format": "The config and scan commands are numbers written as decimal text.",
+      "config_commands": {
+        "1": "join the Wi-Fi network",
+        "5": "restart in setup mode",
+        "6": "restart as a permanent network of its own"
+      },
+      "config_state": {
+        "3": "joined, no internet",
+        "4": "joined",
+        "5": "joined",
+        "6": "permanent network of its own",
+        "7": "error, read config_error"
+      },
+      "note": "From the vendor app's code. The app finds each characteristic by its own UUID, so which service holds it is not recorded. The Bluetooth name contains RAINBIRD, probably followed by the last six digits of the MAC address. Values are UTF-8 text. The app bonds when the module asks for it.",
       "read": {
         "config_error": "fa6aff81-bf2c-4359-835c-b1665f20d1f3",
         "config_state": "5f457be8-d7de-43be-ba66-93aea7a5d436",
@@ -1113,6 +1125,7 @@
         "scan_state": "9fd44c8d-a27c-4a45-a0e0-7e9b48305ae3",
         "zone_count": "36d23645-6a1d-402f-a31c-66f62effa3a4"
       },
+      "scan": "Read scan_page_count, then that many of the five networks values in order. Together they are one JSON text. The app then writes scan command 5.",
       "services": {
         "config": "4e74c02b-c167-4d45-ad2a-894204284e60",
         "scan": "8be3cd0b-9a08-41f5-b361-29ac8b7e40e0"
@@ -1126,7 +1139,8 @@
         "wifi_name": "9713497c-e2ad-46d1-8040-b875758117f6",
         "wifi_password": "07125d7f-8987-4424-b94f-cd7cd40e4935",
         "zip_code": "6933ecda-de90-4648-8522-f90a3658c274"
-      }
+      },
+      "write_order": "Name, password and the other values one at a time, then config command 1."
     },
     "cloud_relay": {
       "notes": "The older app reaches a module from outside through a WebSocket relay, one path for each module. Newer modules use another cloud service. Neither is described here.",
@@ -1246,11 +1260,12 @@
     },
     "schedules": {
       "controller_00": "0-4 delay between zones, 4-6 rain delay, 6-8 rain sensor. A short form has only the rain sensor at 2-4.",
-      "note": "Answers start A0, then a part number. Values below are hex digits after that. These layouts are from the Python client. Writing a schedule uses command 21, whose layout differs by model and is not given here.",
+      "note": "Answers start A0, then a part number. Values below are hex digits after that. These layouts are from the Python client.",
       "program_10": "Part 10 plus the program number. Six bytes: days as bits, days between runs, days until the next run, days always off, unused, kind. Kind 0 custom, 1 every few days, 2 odd, 3 even, 4 off.",
       "run_times_80": "Part 80 plus a page of two zones. Two-byte minutes for each program.",
       "start_times_60": "Part 60 plus the program number. Two-byte minutes after midnight. FFFF is unused.",
-      "zone_based": "ESP-RZXe and ST8x. Parts 1 to 15, one for each zone: minutes, six start times of ten minutes each (90 is unused), kind, days, days between runs, days until the next run. Kind here is 0 custom, 1 odd, 2 even, 3 every few days."
+      "write_command": "Writing a page uses command 21: 21 00 <page> <data>, where the data is the same bytes the A0 read returns after its page number, and the device answers 01 21 on success or 00 21 02 on a bad page. The page map is the one below: 00 global, 08 per-zone cycle-and-soak (two-byte soak then two-byte cycle seconds per zone), 10-13 program config, 20 and 40 per-zone flags (rain-sensor obey, master-valve enable), 60-63 start times, 84-85 calendar days-off (three bytes month, day, year-2000 per slot), 80-8A zone run times. Battery-Bluetooth (\"BLE schedule\") models extend three pages: page 00 adds a master-valve byte and a rain-settling-minutes byte; a program page adds a two-byte seasonal-adjust then water-cycle and an auto-restart byte; a start-times page carries eight slots. A program page's seasonal-adjust is written as 64 (100%) on non-BLE models. All multi-byte schedule values are big-endian.\n",
+      "zone_based": "ESP-RZXe and ST8x. Parts 1 to 15, one for each zone: minutes, six start times of ten minutes each (90 is unused), kind, days, days between runs, days until the next run. To write one: 21 00 <zone> and the same 11 bytes. Kind here is 0 custom, 1 odd, 2 even, 3 every few days."
     },
     "tls": "Certificates are self-signed and do not match the address. Remember the one you see first. The vendor apps trust a short list of certificates that units share.",
     "universal_message_numbers": {
@@ -1322,8 +1337,7 @@
     "The exact answer to discovery from each module.",
     "Which LNK2 firmware first uses HTTPS. The app's rule says 4.79.",
     "Which models want the second form of the rain delay command.",
-    "The layout of a schedule write.",
-    "Bluetooth name, service layout and command numbers of the LNK2, and which service holds each UUID in ble_more.",
+    "The service layout of the LNK2, and which service holds each UUID in ble_more.",
     "Parameters of the methods in more_json_rpc_methods.",
     "Units of the lockout time and of time left."
   ]

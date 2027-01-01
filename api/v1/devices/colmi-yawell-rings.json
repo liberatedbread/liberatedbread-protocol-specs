@@ -204,7 +204,7 @@
         "type": "android_app"
       }
     ],
-    "open_questions": "Does the ring want BCD in the set-time command? What CRC does the large-data reply use?"
+    "open_questions": "Does a ring accept the empty large-data requests as well as the app's newer ones?"
   },
   "helpful_urls": [
     {
@@ -305,9 +305,9 @@
     "Sleep": {
       "description": "Reply to get_sleep. From app notes, not seen on a ring.",
       "parse_rules": [
-        "Header: bc, 27, uint16 length, uint16 CRC. Probably little-endian. The CRC type is not known.",
+        "Header: bc, 27, uint16 length, uint16 CRC-16/MODBUS of the data. Little-endian.",
         "Byte 6 is the number of nights. Each night then has: days ago, bytes in this night, int16 start, int16 end, and pairs of stage and minutes.",
-        "Start and end are minutes after midnight.",
+        "Start and end are minutes after midnight, little-endian. The app works out the start from the end and the sum of the stages.",
         "Stages: 0 no data, 1 error, 2 light, 3 deep, 5 awake."
       ]
     },
@@ -387,12 +387,12 @@
       "description": "Reply to get_stress or get_hrv. From app notes, not seen on a ring. The unit is not known.",
       "parse_rules": [
         "Byte 1 is 0: a header. Byte 2 is the number of notifications, byte 3 is the minutes between values.",
-        "Byte 1 is 1: byte 2 is a start offset, then twelve values.",
-        "Byte 1 is 2 or more: for stress, byte 2 is an offset, then twelve values. For HRV, thirteen values from byte 2. The notes differ between the two, so check this."
+        "Byte 1 is 1: byte 2 is the day (0 is today), then twelve values from byte 3.",
+        "Byte 1 is 2 or more: thirteen values from byte 2. Byte 1 is ff: no data."
       ]
     },
     "TodayTotals": {
-      "description": "Sent with first byte 48. Today's totals. From app notes. The byte order of the 3-byte numbers was not stated.",
+      "description": "Sent with first byte 48. Today's totals. From the app. The numbers are big-endian.",
       "fields": [
         {
           "description": "Total steps.",
@@ -419,15 +419,29 @@
           "name": "distance"
         },
         {
-          "description": "Activity time. The unit is not known.",
+          "description": "Activity time. The app multiplies it by 60.",
           "index": 13,
           "length": 2,
-          "name": "duration"
+          "name": "duration",
+          "unit": "min"
         }
       ]
     }
   },
   "protocol_details": {
+    "other_app_services": {
+      "notes": "Seen in the QRing app, probably for watches of another platform. Their roles are not known.",
+      "uuids": [
+        "00006287-3c17-d293-8e48-14fe2e4da212",
+        "00006387-3c17-d293-8e48-14fe2e4da212",
+        "00006487-3c17-d293-8e48-14fe2e4da212",
+        "00006587-3c17-d293-8e48-14fe2e4da212",
+        "0000d0ff-3c17-d293-8e48-14fe2e4da212",
+        "000002fd-3c17-d293-8e48-14fe2e4da212",
+        "020002fd-3c17-d293-8e48-14fe2e4da212"
+      ],
+      "verification": "hypothesis"
+    },
     "other_commands": {
       "02": "Camera remote. 04 open, 05 keep on, 06 close. The ring sends 02 to take a photo.",
       "04": "Phone name and app version.",
@@ -441,8 +455,6 @@
     }
   },
   "remaining_unknowns": [
-    "Which set-time form is right, and whether the ring keeps local time or UTC.",
-    "The CRC and byte order of the large-data replies.",
     "The unit of calories, stress and HRV.",
     "Which commands each model supports."
   ],
@@ -577,7 +589,7 @@
                   "endianness": "little",
                   "max": 4294967295,
                   "min": 0,
-                  "notes": "Midnight at the start of the day, as Unix seconds. Time zone handling is not settled; the open client uses UTC.",
+                  "notes": "Unix seconds for midnight at the start of the day, plus the offset from UTC, because the vendor app sets the ring to local time. The open client sets the ring to UTC and adds no offset.",
                   "type": "uint32"
                 }
               },
@@ -844,9 +856,9 @@
               "verification": "reported"
             },
             "set_time_bcd": {
-              "description": "Two sources disagree: set the ring's clock. This form is from the working client, which packs each number as BCD and uses UTC.",
+              "description": "Set the ring's clock. Each number is packed as BCD. The vendor app sends local time; one open client sends UTC.",
               "encoding": "bytes",
-              "notes": "The other project shows plain numbers and no language byte. Prefer this form: its author ran it on a ring. The step history also dates its blocks in BCD. The reply lists what the ring supports; see payload_formats.Capabilities.",
+              "notes": "The vendor app and the working client both use this form. The reply lists what the ring supports; see payload_formats.Capabilities.",
               "parameters": {
                 "checksum": {
                   "auto": "checksum",
@@ -867,12 +879,9 @@
                 },
                 "language": {
                   "default": 1,
-                  "labels": [
-                    "Chinese",
-                    "English"
-                  ],
-                  "max": 1,
+                  "max": 35,
                   "min": 0,
+                  "notes": "0 Chinese, 1 English, 4 French, 5 German, 6 Italian, 7 Spanish, 9 Portuguese, 10 Russian, 12 Japanese, 13 Korean.",
                   "type": "uint8"
                 },
                 "minute": {
@@ -918,7 +927,7 @@
                 0,
                 "{checksum}"
               ],
-              "verification": "hypothesis"
+              "verification": "reported"
             },
             "start_measurement": {
               "description": "Start a live measurement. Replies start with 69 and repeat until you stop it.",
@@ -1070,7 +1079,7 @@
             "get_sleep": {
               "description": "Ask for stored sleep, newer format.",
               "encoding": "bytes",
-              "notes": "An empty request has length 0 and ffff in place of the CRC. The reply follows payload_formats.Sleep.",
+              "notes": "An empty request has length 0 and ffff in place of the CRC. The app version we read sends two data bytes instead: 00 for today or ff for every day, then 01. The reply follows payload_formats.Sleep.",
               "value": [
                 188,
                 39,
@@ -1084,7 +1093,7 @@
             "get_spo2_history": {
               "description": "Ask for stored SpO2 ranges.",
               "encoding": "bytes",
-              "notes": "The reply follows payload_formats.Spo2History.",
+              "notes": "The app version we read sends one data byte instead of none. The reply follows payload_formats.Spo2History.",
               "value": [
                 188,
                 42,
@@ -1097,9 +1106,9 @@
             }
           },
           "name": "Request",
-          "notes": "The properties were not recorded. Write with response is an assumption.",
+          "notes": "The app writes here without waiting for a response. A request with data carries its length, then a CRC-16/MODBUS of the data, both little-endian.",
           "properties": [
-            "write"
+            "write_without_response"
           ],
           "role": "command",
           "uuid": "de5bf72a-d711-4e47-af26-65e3012a5dc7"

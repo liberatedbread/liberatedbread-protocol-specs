@@ -23,7 +23,7 @@
               "75000d1f-1000-40f7-8204-ee627068ec88"
             ]
           },
-          "notes": "No name pattern is known. The advertisement also seems to carry the serial number in manufacturer data, so treat it as private.",
+          "notes": "No name pattern is known. The advertisement also carries the serial number in manufacturer data, rotated like 2A25. Treat it as private.",
           "type": "ble_scan"
         }
       ],
@@ -99,7 +99,7 @@
               "actor": "client"
             },
             {
-              "action": "Get the serial number from the wearer or from 2A25. Keep its last two digits.",
+              "action": "Get the serial number from the wearer or from 2A25, which is rotated too: see protocol_details.rotation.find_key. Keep its last two digits.",
               "actor": "client"
             },
             {
@@ -171,6 +171,64 @@
     }
   ],
   "payload_formats": {
+    "History": {
+      "description": "Usage, sleep and activity values, after the rotation is undone.",
+      "fields": [
+        {
+          "description": "One byte for each day. 255 is no data. Today is first, then back in time.",
+          "name": "days"
+        },
+        {
+          "description": "Sleep, in-bed, therapy and on-skin times count in steps of 6 minutes.",
+          "name": "times"
+        },
+        {
+          "description": "Divide by 10.",
+          "name": "stride_variability"
+        },
+        {
+          "description": "Low 2 bits: how often. High 6 bits: how long.",
+          "name": "out_of_bed_1205"
+        },
+        {
+          "description": "Low 3 bits: how often. High 5 bits: how long. ff is no data.",
+          "name": "out_of_bed_120b"
+        }
+      ]
+    },
+    "Settings": {
+      "description": "75000d1f-2002, at least 6 bytes, not rotated.",
+      "fields": [
+        {
+          "description": "Byte 0: bit 0 start again by itself, bits 1-2 overnight therapy, bit 3 pattern, bit 4 pause between phases, bit 5 button off, bit 6 detect sleep, bit 7 settings are valid.",
+          "name": "switches"
+        },
+        {
+          "description": "Bytes 1-4 on some units: a little-endian float. On others these bytes hold the next four fields.",
+          "name": "sleep_sensitivity"
+        },
+        {
+          "description": "Byte 1, bits 0-4.",
+          "name": "phase_delay"
+        },
+        {
+          "description": "Byte 1, bits 5-7.",
+          "name": "extended_pattern"
+        },
+        {
+          "description": "Byte 2: bits 0-1 dose, bit 2 normalized, bit 3 adjust to the time of day.",
+          "name": "dose"
+        },
+        {
+          "description": "Byte 3: bit 0 adjust to temperature, bit 1 start when on the skin.",
+          "name": "start"
+        },
+        {
+          "description": "Byte 5: sum of the bytes before it, modulo 256.",
+          "name": "checksum"
+        }
+      ]
+    },
     "Status": {
       "description": "Main status after the rotation is undone. Ask for the full 20 bytes: the app accepts 13, but its own layout has 20.",
       "fields": [
@@ -267,7 +325,7 @@
       }
     },
     "rotation": {
-      "applies_to": "Status, usage, history and control. Not the time sync.",
+      "applies_to": "Status, usage, history, control, the firmware update control (6001) and the serial number in 2A25. Not the time sync, the settings, the trace, or the other device information texts.",
       "direction": "Rotate left before a write, right after a read.",
       "examples": [
         {
@@ -286,6 +344,7 @@
           "sent": "ed bd 80 38"
         }
       ],
+      "find_key": "2A25 gives rotated bytes, not text. If the wearer does not know the serial number, undo the rotation with each K from 00 to 99 and keep the one where the result is plain text that ends in K.",
       "key": "K is the last two digits of the serial number, read as a decimal number. Stop if they are missing.",
       "shift": "Byte i is rotated by (K + i) mod 8 on a classic, and by (K + (i mod 20)) mod 8 on a Quell 2.0. The two are the same for the first 20 bytes."
     },
@@ -302,7 +361,8 @@
   "remaining_unknowns": [
     "Any confirmation from hardware.",
     "Pairing and bonding.",
-    "Units in the status record, and the history, settings and trace layouts.",
+    "Units in the status record, and the units in the history.",
+    "The trace layout.",
     "GATT properties: inferred from how the app uses each characteristic."
   ],
   "services": [
@@ -373,17 +433,17 @@
     },
     {
       "name": "Usage history",
-      "notes": "1101 wear, 1102 usage, 1103 night sessions. Layouts unknown.",
+      "notes": "1101 wear and 1102 usage: 12 bytes for one day, two hours in each byte, the low 4 bits first. 1103 night sessions: see payload_formats.History. All rotated.",
       "uuid": "75000d1f-1100-40f7-8204-ee627068ec88"
     },
     {
       "name": "Sleep history",
-      "notes": "1201 to 1214, without 1206. Layouts unknown.",
+      "notes": "1201 and 1210 sleep time, 1202 on the front, 1203 on the back, 1204 and 120a leg movements, 1205 and 120b times out of bed, 1207 position changes, 1208 on the right, 1209 on the left, 120c and 120d start and end of the sleep period, 120e therapy, 120f in bed, 1211 awake after falling asleep, 1212 and 1213 start and end in bed, 1214 status. See payload_formats.History. All rotated.",
       "uuid": "75000d1f-1200-40f7-8204-ee627068ec88"
     },
     {
       "name": "Activity",
-      "notes": "1301 steps divided by 64, 1302 walk duration, 1303 stride duration, 1304 stride variability, 1305 lowest variation. Units unknown.",
+      "notes": "1301 steps divided by 64, 1302 walk duration, 1303 stride duration, 1304 stride variability, 1305 lowest variation. See payload_formats.History. Units unknown.",
       "uuid": "75000d1f-1300-40f7-8204-ee627068ec88"
     },
     {
@@ -398,7 +458,7 @@
         },
         {
           "name": "Settings",
-          "notes": "Layout unknown. Do not write it.",
+          "notes": "Not rotated. See payload_formats.Settings. Do not write it: it changes the therapy.",
           "properties": [
             "read",
             "write"

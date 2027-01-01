@@ -25,7 +25,7 @@
         "notes": "Message number uint8, 04, data length uint32 BE, data. Text is ISO-8859-1. Numbers are big-endian.",
         "resync": "reconnect"
       },
-      "notes": "Answer every message from the watch with acknowledge (2C), giving the message number.",
+      "notes": "Answer a message that the watch starts with acknowledge (2C), giving its number. The vendor app does not acknowledge answers such as 06, 14, 16, 29, 2B, 41. The watch may also open the serial port on the phone, so the vendor app offers one named LiveView.",
       "profile_uuid": "00001101-0000-1000-8000-00805f9b34fb",
       "verification": "reported"
     },
@@ -50,7 +50,7 @@
       "verification": "reported"
     },
     "acknowledge": {
-      "description": "Say a message arrived. Needed for every message from the watch.",
+      "description": "Say a message arrived. Send it for messages that the watch starts.",
       "parameters": {
         "message": {
           "description": "The number of the message that arrived.",
@@ -74,7 +74,7 @@
     },
     "clear_display": {
       "description": "Clear the screen.",
-      "notes": "The number is known. That it takes no data is a guess.",
+      "notes": "The vendor app sends this only in free drawing. See protocol_details.",
       "transport": "rfcomm",
       "value": [
         21,
@@ -84,7 +84,7 @@
         0,
         0
       ],
-      "verification": "hypothesis"
+      "verification": "reported"
     },
     "get_capabilities": {
       "description": "Ask for the screen sizes and version. Send this first.",
@@ -202,8 +202,48 @@
       ],
       "verification": "hypothesis"
     },
+    "set_light": {
+      "description": "Flash the light in a colour after a delay.",
+      "parameters": {
+        "color": {
+          "description": "Red 5 bits, green 6 bits, blue 5 bits. F800 is red.",
+          "endianness": "big",
+          "type": "uint16"
+        },
+        "delay": {
+          "default": 0,
+          "endianness": "big",
+          "type": "uint16",
+          "unit": "ms"
+        },
+        "duration": {
+          "default": 500,
+          "endianness": "big",
+          "type": "uint16",
+          "unit": "ms"
+        }
+      },
+      "response": {
+        "prefix": "29 04",
+        "verification": "reported"
+      },
+      "template": [
+        40,
+        4,
+        0,
+        0,
+        0,
+        6,
+        "{color}",
+        "{delay}",
+        "{duration}"
+      ],
+      "transport": "rfcomm",
+      "verification": "reported"
+    },
     "set_menu_settings": {
       "description": "Set vibration, font size and the selected item.",
+      "notes": "The last two bytes are fixed in the vendor app: sound level 0, sound time 5. iLiveView leaves them out.",
       "parameters": {
         "font_size": {
           "default": 12,
@@ -214,8 +254,8 @@
           "type": "uint8"
         },
         "vibration": {
-          "default": 5,
-          "description": "Vibration time. Unit not known.",
+          "default": 4,
+          "description": "The vendor app sends 4 for on and 0 for off.",
           "type": "uint8"
         }
       },
@@ -225,16 +265,18 @@
         0,
         0,
         0,
-        3,
+        5,
         "{vibration}",
         "{font_size}",
-        "{item}"
+        "{item}",
+        0,
+        5
       ],
       "transport": "rfcomm",
       "verification": "reported"
     },
     "set_menu_size": {
-      "description": "Say how many menu items there are. The watch then asks for each one.",
+      "description": "Say how many menu items there are. The watch then asks for each one. 0 starts free drawing.",
       "parameters": {
         "count": {
           "type": "uint8"
@@ -253,10 +295,21 @@
       "verification": "reported"
     },
     "set_screen_mode": {
-      "description": "Set the brightness.",
+      "description": "Set the brightness during free drawing.",
       "parameters": {
         "mode": {
-          "description": "Brightness times two, plus 1 for automatic. Two sources disagree on brightness: one has 49 off, 50 dim, 51 bright; the other starts at 48.",
+          "allowed": [
+            96,
+            98,
+            100,
+            101
+          ],
+          "labels": [
+            "off",
+            "dim",
+            "on",
+            "on, automatic"
+          ],
           "type": "uint8"
         }
       },
@@ -270,7 +323,7 @@
         "{mode}"
       ],
       "transport": "rfcomm",
-      "verification": "hypothesis"
+      "verification": "reported"
     },
     "set_time": {
       "description": "Send the time. The watch asks with message 26; Gadgetbridge also sends it after connecting.",
@@ -308,9 +361,10 @@
     },
     "show_bitmap": {
       "description": "Draw a picture at a position.",
+      "notes": "Works in free drawing. Wait for message 20 before you send the next picture.",
       "parameters": {
         "image": {
-          "description": "A PNG file, as far as is known.",
+          "description": "A PNG file.",
           "type": "bytes"
         },
         "length": {
@@ -555,12 +609,8 @@
         "type": "static_analysis"
       }
     ],
-    "documentation_review": "The two open clients were compared with each other. Where they differ the spec says so.",
-    "open_questions": [
-      "Which brightness numbers are right?",
-      "Which panel layout is right, or do both work?"
-    ],
-    "static_analysis": "Message numbers and framing in the vendor app match."
+    "documentation_review": "The two open clients were compared with each other. The vendor app settles where they differ.",
+    "static_analysis": "Message layouts, the light, brightness and free drawing come from the vendor app."
   },
   "helpful_urls": [
     {
@@ -591,18 +641,16 @@
       "button presses"
     ],
     "internet_block_safe": true,
-    "not_covered": [
-      "light colour"
-    ],
+    "not_covered": [],
     "status": "native",
     "summary": "Bluetooth only. No account."
   },
   "protocol_details": {
     "alert": {
-      "answer": "0 uint8, total uint16, unread uint16, index uint16, 0, 0, time text, title text, body text, 0 uint8, picture length uint32, PNG",
-      "request": "item uint8, action uint8 (0 current, 1 first, 2 last, 3 next, 4 previous), longest body uint16, three texts"
+      "answer": "0 or 1 (can be opened), total uint16, unread uint16, index uint16, item uint8, 0 uint8, time text, title text, body text, 1 if there is more text or 0, picture length uint32, PNG",
+      "request": "item uint8, action uint8 (0 current, 1 first, 2 last, 3 next, 4 previous), longest body uint16, longest line uint8, font size uint8, picture width uint8, picture height uint8"
     },
-    "light": "Message 40 sets the light. Its data was not written down by either client, so it is not a command here.",
+    "free_drawing": "Send a menu size of 0. The watch then shows your pictures and sends presses. The vendor app uses pictures, clear screen and brightness only in this state. To leave it, send the real menu size.",
     "lights": {
       "flashing_blue": "incoming call",
       "flashing_green": "new notification",
@@ -612,7 +660,8 @@
       "red": "charging"
     },
     "menu_item": {
-      "data": "kind uint8 (0 alerts, 1 other), 0 uint16, unread uint16, 0 uint16, item + 3 uint8, 0 uint8, two empty texts, title text, PNG"
+      "data": "0 alerts or 1 opens, total uint16, unread uint16, index uint16, item + 3 uint8, 0 uint8, two empty texts, title text, PNG",
+      "limit": "The vendor app keeps all menu pictures together under 15000 bytes."
     },
     "messages": {
       "1": "get capabilities",
@@ -638,17 +687,20 @@
       "5": "show a panel",
       "64": "set screen mode",
       "66": "get screen mode",
-      "7": "screen status, from the watch: 0 off, 1 on, 2 menu",
+      "68": "asks the watch for its software version",
+      "69": "software version as text",
+      "7": "screen status, from the watch: 0 off, 1 clock, 2 menu",
       "notes": "For messages from the client the answer is the next number up, except where the table says otherwise."
     },
     "navigation": {
       "code": "32 is a menu choice. Otherwise, with n = code - 1: n mod 3 is 0 press, 1 long press, 2 double press; n div 3 is 0 up, 1 down, 2 left, 3 right, 4 select.",
       "data": "uint16 BE (3), code uint8, menu item uint8, menu uint8 (10 menu, 20 alert)"
     },
+    "old_software": "If capabilities give version 0.0.4 or older, send the time as message 15: 01 00 and the four time bytes.",
     "panel": {
-      "data": "00 or 01, three uint16 of 0, 50 to alert or 51 to stay quiet, 00, then three texts: top, middle, bottom. Each text is a uint16 BE length and the characters.",
-      "notes": "The first byte differs: Gadgetbridge sends 01. iLiveView also puts one more zero before the texts and adds a PNG at the end.",
-      "verification": "hypothesis"
+      "data": "0 or 1 (can be opened), total uint16, unread uint16, index uint16, kind uint8, 0 uint8, then three texts: top, middle, bottom, then an optional PNG. Each text is a uint16 BE length and the characters.",
+      "kind": "In decimal: 80 call screen, 81 media player, 82 find phone. Gadgetbridge uses 80 for every notification.",
+      "verification": "reported"
     },
     "results": {
       "0": "ok",
@@ -658,18 +710,19 @@
       "4": "cancel"
     },
     "status_bar": {
-      "data": "0 uint8, 0 uint16, unread uint16, 0 uint16, item + 3 uint8, 0 uint8, three uint16 of 0, PNG"
+      "data": "0 uint8, total uint16, unread uint16, index uint16, item + 3 uint8, 0 uint8, three texts that may be empty, PNG"
     },
     "test_vectors": {
       "vibrate": {
         "frame": "2a0400000004006400c8",
         "meaning": "wait 100 ms, vibrate 200 ms"
       }
-    }
+    },
+    "text": "Message 3 is a 0 byte and then text, at most text_chunk_size characters. It adds to the panel on the screen."
   },
   "remaining_unknowns": [
-    "The data for the light and for plain text (messages 40 and 3).",
-    "Units of the idle timer and the menu vibration.",
+    "Unit of the idle timer.",
+    "The answer to get_screen_mode. The vendor app does not use it.",
     "How firmware is updated."
   ]
 }

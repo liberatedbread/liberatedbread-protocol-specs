@@ -37,7 +37,7 @@
         "company_id_hex": "0x1337",
         "description": "Version, hardware type, firmware, abilities and battery. See protocol_details.advertisement."
       },
-      "notes": "The name is ATC_ and six hex digits. Thermometers with firmware by the same author also use names like ATC_123456, so match on the company id and not on the name. Whether the service is in the advertisement is not known. The company id is not a registered one.\n",
+      "notes": "The name is ATC_ and six hex digits, or RTL_ and six digits on tags with a Realtek chip. Thermometers with firmware by the same author also use names like ATC_123456, so match on the company id and not on the name. The service is not in the advertisement. The company id is not a registered one.\n",
       "service_uuids": [
         "00001337-0000-1000-8000-00805f9b34fb"
       ]
@@ -173,9 +173,9 @@
       "bytes": {
         "0": "Layout version, 1 or 2",
         "1": "Hardware type (uint16)",
-        "10": "Version 2 only: a counter",
+        "10": "Version 2: a counter. Version 1 has it at byte 9.",
         "3": "Firmware version (uint16)",
-        "5": "Abilities (uint16)",
+        "5": "Abilities (uint16). Bits: 01 light, 02 takes compressed pictures, 10 external power, 20 wake button, 40 NFC, 80 wakes on NFC, 0100 Bluetooth",
         "7": "Battery voltage in mV (uint16)",
         "9": "Version 2 only: temperature in °C, signed"
       },
@@ -191,18 +191,38 @@
       "notes": "Byte positions after the two-byte 00 05."
     },
     "picture_formats": {
-      "compressed": "Length before compression (uint32), then zlib data with a 4096-byte window. Inside: 06, width, height (uint16 each), number of planes, then the planes.",
+      "compressed": "Length of the planes (uint32), then zlib data with a 4096-byte window. Inside: 06, width, height (uint16 each), number of planes, then the planes.",
       "planes": "One bit a pixel. First plane: 1 is black or yellow. Second plane: 1 is red or yellow."
+    },
+    "settings_reply": {
+      "bytes": {
+        "0": "Screen type (uint16)",
+        "11": "Width (uint16)",
+        "13": "Height offset (uint16)",
+        "15": "Width offset (uint16)",
+        "17": "Number of colours (uint16)",
+        "19": "Invert black (uint16)",
+        "2": "Hardware type (uint16)",
+        "21": "Invert the second colour (uint16)",
+        "23": "Has screen, light, NFC and flash pins (uint32 each)",
+        "39": "Battery pin (uint16)",
+        "4": "Screen functions (uint16)",
+        "41": "Serial pin (uint16)",
+        "6": "Swap width and height for Bluetooth (uint8)",
+        "7": "Swap width and height (uint16)",
+        "9": "Height (uint16)"
+      },
+      "notes": "Byte positions after the two-byte 00 cd. Numbers have the low byte first."
     },
     "transfer": {
       "announce": "00 64, ff, CRC-32 of the data (uint64), length (uint32), type, 00, 0000. The tag answers 00 63.",
       "block": "4096 bytes of data. In front of them go the length and the low 16 bits of the sum (uint16 each).",
       "steps": [
-        "The tag asks for a block with 00 c6. The block number is byte 11 of the reply.",
-        "Send 00 02, wait 50 ms, then send the parts.",
-        "A part is 00 65, low byte of the sum of the rest, block number, part number and 230 bytes.",
+        "The tag asks for a block with 00 c6. Send 00 02, which asks for a fast connection. The block number is byte 11 of the reply.",
+        "Wait 50 ms, then send the parts.",
+        "A part is 00 65, low byte of the sum of the rest, block number, part number and 230 bytes. Fill the last part with zeros. They count in the sum.",
         "00 c4: send that part again. 00 c5: send the next part.",
-        "00 c7: the tag has everything. Send 00 03. 00 c8: the tag already shows this picture."
+        "00 c7: the tag has everything. Send 00 03. 00 c8: the tag already shows this picture. Send 00 03 too."
       ],
       "types": {
         "32": "black and white",
@@ -219,8 +239,7 @@
     "verification": "reported"
   },
   "remaining_unknowns": [
-    "What the ability bits mean.",
-    "Most fields of the full settings reply."
+    "The values of the screen type and of the screen functions."
   ],
   "services": [
     {
@@ -228,7 +247,7 @@
         {
           "commands": {
             "get_config": {
-              "description": "Ask for the full settings. Reply: 00 cd and 43 bytes or more.",
+              "description": "Ask for the full settings. Reply: 00 cd and 43 bytes or more. Not every version of the firmware knows it.",
               "value": [
                 0,
                 17
@@ -253,7 +272,7 @@
               "verification": "reported"
             },
             "led_on": {
-              "description": "Turn the light on, to find the tag.",
+              "description": "Turn the light on, to find the tag. It also goes off when the client disconnects.",
               "value": [
                 0,
                 1,
@@ -262,7 +281,7 @@
               "verification": "reported"
             },
             "show_picture": {
-              "description": "Show the picture that was sent.",
+              "description": "Send this after the picture. The client calls it the show command. In the firmware source it only sets a slow connection, and the tag draws by itself.",
               "value": [
                 0,
                 3

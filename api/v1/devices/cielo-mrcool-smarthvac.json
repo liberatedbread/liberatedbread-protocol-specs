@@ -68,13 +68,13 @@
       "enter_pairing_mode": {
         "required": "unknown"
       },
-      "notes": "Battery models use a six-digit PIN. The app sends TTM(BLE,XXXXXX) with the digits. An answer comes on ffc2: first byte 0, 1 or 2, or the text NACK. Which value means success is not certain.",
+      "notes": "Battery models can have a six-digit PIN. The app subscribes to ffc2, then writes twelve plain digits to ffc1: the PIN now, then the new PIN. To log in it sends the same PIN twice. 000000 means no PIN. Answer 1 means a wrong PIN, and 0 means accepted.",
       "required": true,
       "security_mode": "app_layer"
     },
     "protocol": "ble",
     "safety_advisory": {
-      "detail": "The digits of the action command are only partly known. A wrong digit can choose heating in summer. That command is described, not offered.",
+      "detail": "The action command is described in protocol_details.action_command but not offered as a command and not bound to an entity: nobody has tried it, and a wrong digit can choose heating in summer.",
       "severity": "caution",
       "summary": "Action commands start heating or cooling."
     },
@@ -115,7 +115,7 @@
               "expect": "The address, then a line starting (WL: with the networks."
             },
             {
-              "action": "Write the network name, probably as SSID:<name>, then PWD:<password>.",
+              "action": "Write SSID1:<name> in a first setup, or SSID2:<name> to change the network. After the answer, write PWD:<password>.",
               "actor": "client",
               "expect": "(SSID_ACK) and (PWD_ACK)."
             }
@@ -155,7 +155,7 @@
   "evidence": {
     "app_static_analysis": "Service numbers, command texts and setup lines are from app 6.2.7.",
     "documentation_review": "The MSTAT manual names an ESP-12F module.",
-    "open_questions": "State layout, PIN answers, and which models have Bluetooth."
+    "open_questions": "State layout, and which models have Bluetooth."
   },
   "helpful_urls": [
     {
@@ -170,15 +170,21 @@
       "digits": {
         "0": "What to change: 0 normal, 1 frost protection (probably), 2 turbo, 3 swing, 4 fresh air, 5 display light, 6 follow me, 7 silence, 8 self clean, 9 service function",
         "1": "Power 1 or 0. For the other kinds, on or off.",
-        "2": "Mode. 1 is the default. The other numbers are not known.",
+        "2": "Mode: 0 auto, 1 cool, 2 dry, 3 fan, 4 heat, 5 frost protection. The Smart Remote model has its own table: 0 auto, 1 cool, 2 dry, 3 heat, 4 fan, 5 frost protection, 6 smart, 7 off, 8 on.",
         "3, 4": "Temperature, tens and units. The unit follows the display setting, probably.",
-        "5": "Fan. 0 is the default. The other numbers are not known.",
+        "5": "Fan: 0 auto, 1 low, 2 medium, 3 high, 4 super high, 5 ultra high, 6 quiet.",
         "6": "Sleep.",
         "7 to 14": "0."
       },
       "form": "TTM(AS,<15 digits>)",
-      "verification": "hypothesis",
-      "warning": "No command is offered. It starts heating or cooling, and the mode digit is not known."
+      "verification": "reported",
+      "warning": "No command is offered and no entity is bound: it starts heating or cooling and nobody has tried it."
+    },
+    "firmware_update": {
+      "advanced": true,
+      "advanced_reason": "Flashes the radio module (service fd00) or the air-conditioner MCU. A wrong or interrupted image can leave the unit unresponsive; no recovery is documented. No command is built.",
+      "notes": "From the app only. A text TTM(FOTA) starts the flow (answers STARTINGFOTA then START). The radio-module image then goes over service fd00: the image bytes on fd01, and control packets on fd02 whose first byte is 1 for a version packet, 2 for a size packet (followed by the code size) and 3 for a checksum packet (followed by a CRC-32). The air-conditioner MCU image is sent with a first message carrying a 32-bit little-endian length, then 0x00, 0x02 and a one-byte checksum. Integrity is only that one-byte checksum plus the image CRC-32; no signature was seen.\n",
+      "verification": "reported"
     },
     "schedules": {
       "notes": "Schedules, vacation and timer are lists in braces. The first number is the kind: 1 schedules, 2 vacation, 3 timer. The app sends ping, then the length in bytes, then the data. An answer with FinalACK means it arrived. Field order is only partly known.",
@@ -190,22 +196,24 @@
       "MAC:?": "Ask for the address.",
       "PWD:<password>": "Answer (PWD_ACK).",
       "SCAN": "List networks: (WL:<count>,<signal>,<0 if locked>,<name>?'] and so on. Entries end with ?'] and the list with a closing bracket.",
+      "SSID1:<name>": "Network name in a first setup. Answer (SSID_ACK).",
+      "SSID2:<name>": "Network name when the network changes. Answer (SSID_ACK).",
       "applies_to": "Service abf0.",
       "verification": "reported"
     },
     "softap": {
       "address": "192.168.4.1, TCP 9998",
-      "encryption": "The text is encrypted. The cipher was not worked out.",
-      "messages": "PG: ping. WL: list networks. Then ST:<name>,<password>, on older firmware, or SSID:<name> and PWD:<password> on two lines on newer.",
+      "encryption": "The text is encrypted by a native library in the app. The cipher was not worked out.",
+      "messages": "PG:%s is the ping, sent as those five characters. WL: list networks. Then ST:<name>,<password>, on older firmware, or SSID:<name> and PWD:<password> on two lines on newer.",
       "verification": "reported"
     },
     "text_commands": {
       "codes": {
         "AS,<digits>": "Action, see action_command.",
         "BE<n>": "Keep Bluetooth always open.",
-        "BLE,XXXXXX": "The six-digit PIN.",
+        "BLE,XXXXXX": "In the app's list, but the PIN is really sent as plain digits to ffc1.",
         "CR1": "Send the comfort settings.",
-        "CT<n>": "Units, Celsius or Fahrenheit. Which digit is which is not recorded.",
+        "CT<n>": "Units: 0 Celsius, 1 Fahrenheit.",
         "FOTA": "Start a firmware update. Answers STARTINGFOTA and START. Not offered as a command.",
         "FRST": "Forget the pairing.",
         "HC<n><vv>": "Humidity correction. HC000 clears it.",
@@ -217,7 +225,7 @@
         "SE:<a>,<b>,": "Advertising and connection interval. The default is 3,8.",
         "SR1": "Send the schedules.",
         "TB<n>": "Bluetooth button.",
-        "TC<n><vv>": "Temperature correction: sign, then value. TC000 clears it.",
+        "TC<n><vv>": "Temperature correction: 1 for plus and another digit for minus, then two digits. TC000 clears it.",
         "TR<low>,<high>": "Comfort range.",
         "TS,<time>": "Set the clock: yy:MM:dd:weekday:HH:mm:ss:format:zone."
       },
@@ -227,8 +235,7 @@
   },
   "remaining_unknowns": [
     "The layout of the state answer. A capture of TTM(SC1) would give it.",
-    "The mode and fan digits.",
-    "The meaning of the PIN answers.",
+    "PIN answer 2.",
     "The cipher of the older Wi-Fi setup.",
     "Which MRCOOL and Cielo models have Bluetooth."
   ],
@@ -363,7 +370,7 @@
       "characteristics": [
         {
           "name": "PIN entry",
-          "notes": "TTM(BLE,XXXXXX) with six digits.",
+          "notes": "Twelve digits as plain text, with no TTM and no line end: the PIN now, then the new PIN. Send the same PIN twice to log in, or the PIN and 000000 to remove it.",
           "properties": [
             "write"
           ],
@@ -372,7 +379,7 @@
         },
         {
           "name": "PIN answer",
-          "notes": "First byte 0, 1 or 2, or NACK. Meanings not certain.",
+          "notes": "First byte: 0 accepted, 1 wrong PIN, 2 probably changed. The text NACK means refused.",
           "properties": [
             "notify"
           ],
@@ -430,7 +437,7 @@
         }
       ],
       "name": "Radio module update (battery models)",
-      "notes": "Firmware. No command is offered: a wrong image can ruin the module.",
+      "notes": "Firmware. No command is offered: a wrong image can ruin the module. Layout in protocol_details.firmware_update.",
       "uuid": "0000fd00-0000-1000-8000-00805f9b34fb"
     },
     {
