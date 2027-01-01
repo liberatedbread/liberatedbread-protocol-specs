@@ -1,5 +1,9 @@
 # Lumo Lift — Research Notes
 
+> **Update 2027-01-01.** There is a spec now: `device-specs/devices/lumo-lift.yaml`. It wins
+> where this note differs.
+
+
 Posture trainer / activity clip by Lumo Bodytech (2014). Small sensor worn under the
 shirt with a magnetic clasp; vibrates when the wearer slouches. Category: posture trainer.
 

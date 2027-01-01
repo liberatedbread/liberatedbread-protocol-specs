@@ -1,0 +1,287 @@
+# Lumo Lift (Lumo Bodytech) — Device Specification
+# Copyright 2026 Pigs Can Fly Labs LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# Sources:
+#   - research-notes/lumo-lift.md: static pass of the Android app
+#     com.lumobodytech.lumolift 2.0.7 and prior art.
+#   - VincentGuigui/LumoLift-Revive protocol draft (no licence; facts only)
+#     and ahgawad/PostureBeacon (no licence; facts only).
+# Nothing here was run on hardware by this project, so every fact is reported
+# unless the source marks it hardware-verified. Vectors are invented
+# (tests/test_lumo_lift_spec.py).
+
+device:
+  name: "Lumo Lift"
+  manufacturer: "Lumo Bodytech"
+  manufacturer_status: "shutdown"
+  aliases: ["Lumo Lift", "LumoLift"]
+  type: "posture-trainer"
+  openness:
+    status: "undocumented"
+    reverse_engineered: true
+  testing:
+    status: "untested"
+    notes: >
+      No Lumo Lift was used by this project. Facts come from the app's static
+      analysis and two community clients; one reports hardware-verified
+      connecting, reading the version, and switching coaching off and on with
+      persistence across reconnect. Vectors here are synthetic.
+  protocol: "ble"
+  transport: "ble-gatt"
+  category: "wearable"
+  notes: >
+    Posture trainer and activity clip worn under the shirt; it vibrates when
+    the wearer slouches. Lumo Bodytech's consumer business was wound down in
+    2018 and the apps are unsupported. Coaching runs on-device (a double press
+    toggles it), so posture feedback works with no phone at all; BLE is only
+    for stats sync and configuration.
+
+    The sensor advertises as LUMO: and its proprietary UUIDs follow
+    af12NNNN-31d4-48e8-a1f8-5c09c020ae42. Application packets are big-endian:
+    magic 5a 4f, 2-byte type, 2-byte payload length, payload, CRC-16 (poly
+    0x1021, init 0xffff) over header and payload. JSON commands are packet type
+    0x8000, a UTF-8 null-terminated string with a leading space:
+    {"CMD":"COMMAND"} or {"CMD":"COMMAND:arg1,arg2"}.
+
+    Because application packets travel inside a chunked bulk-transfer
+    transport with control records, the generic characteristic command model
+    cannot express them. The protocol is recorded in protocol_details as
+    documentation for a session-aware handler, not as generic commands.
+
+  identification:
+    notes: >
+      The sensor advertises as LUMO: and advertises service
+      af120101-31d4-48e8-a1f8-5c09c020ae42 (verified on hardware). The app
+      also accepts 16-bit service UUIDs from the advertising record.
+
+  discovery:
+    methods:
+      - type: "ble_scan"
+        ble:
+          local_name:
+            match: "prefix"
+            value: "LUMO:"
+          service_uuids:
+            - "af120101-31d4-48e8-a1f8-5c09c020ae42"
+        notes: >
+          Local name LUMO: or primary service af120101-31d4-48e8-a1f8-5c09c020ae42.
+        verification: "reported"
+    identity:
+      stable_keys: ["address"]
+      display: "local_name"
+      notes: "The source does not state whether the address is public or random-static."
+    static_ip_required: false
+
+  setup:
+    required: false
+    confidence: "medium"
+    notes: >
+      Nothing to provision — Bluetooth only. Coaching works on-device; the app
+      account is only for its cloud dashboard.
+    methods:
+      - type: "ble_direct"
+        name: "Connect and subscribe"
+        role: "primary"
+        verified: false
+        basis: "Community protocol draft with hardware-verified GATT discovery and version read."
+        description: >
+          Connect, confirm the proprietary services, enable notifications, and
+          read the device version over the bulk-transfer transport. The full
+          app hello sequence has not been replayed by a replacement client.
+        ble:
+          pairing_required: false
+          service_uuid: "af120101-31d4-48e8-a1f8-5c09c020ae42"
+          write_characteristic: "af121002-31d4-48e8-a1f8-5c09c020ae42"
+          read_characteristic: "af121001-31d4-48e8-a1f8-5c09c020ae42"
+        steps:
+          - action: "Clip the sensor on and scan for LUMO: or service af120101-31d4-48e8-a1f8-5c09c020ae42."
+            actor: "user"
+          - action: "Connect and confirm services 0101, 0002 and 0003 (base af12...ae42)."
+            actor: "client"
+          - action: "Enable notifications on the activity, bulk-transfer and radar characteristics."
+            actor: "client"
+          - action: "Send the version property request (packet type 1, property 1) through the bulk transport."
+            actor: "client"
+            expect: "A CRC-valid response reporting version 0.1, revision 102424, capabilities 0x0001007f."
+    factory_reset:
+      applicable: "unknown"
+      confidence: "low"
+      effect: "Not recorded."
+    rejoin:
+      in_place_supported: true
+      requires_factory_reset: false
+      notes: "Bluetooth only; reconnect to the sensor."
+    credentials:
+      wifi_passphrase_protection: "not_applicable"
+      stored_on_device:
+        - "Coaching on/off, alert delay, vibration strength and tolerance settings"
+        - "Activity history and step counts"
+      issued_to_client: []
+
+  pairing:
+    required: false
+    confidence: "low"
+    security_mode: "none"
+    bonding: "none"
+    enter_pairing_mode:
+      required: false
+    notes: >
+      No pairing step is recorded by the sources; the hardware-verified client
+      connected and enumerated services without a bond. Whether some firmware
+      requires one is not known.
+
+initialization:
+  - characteristic: "af121001-31d4-48e8-a1f8-5c09c020ae42"
+    subscribe: true
+  - characteristic: "af120201-31d4-48e8-a1f8-5c09c020ae42"
+    subscribe: true
+
+services:
+  - uuid: "af120101-31d4-48e8-a1f8-5c09c020ae42"
+    name: "LumoLift primary service"
+    verification: "reported"
+    notes: "The app's scan filter service. Characteristics: activity (1001) and options (1002)."
+    characteristics:
+      - uuid: "af121001-31d4-48e8-a1f8-5c09c020ae42"
+        name: "Activity"
+        properties: ["notify"]
+        notes: "Activity characteristic; payload format not recovered (needs a capture or deeper read)."
+      - uuid: "af121002-31d4-48e8-a1f8-5c09c020ae42"
+        name: "Options"
+        properties: ["write_without_response"]
+        notes: "Options characteristic; payload format not recovered."
+  - uuid: "af120002-31d4-48e8-a1f8-5c09c020ae42"
+    name: "Bulk transfer"
+    verification: "reported"
+    notes: >
+      Application packets travel through this service in 20-byte padded chunks
+      with 12-byte little-endian control records. See protocol_details.transport.
+    characteristics:
+      - uuid: "af120201-31d4-48e8-a1f8-5c09c020ae42"
+        name: "Server control"
+        properties: ["notify", "write_without_response"]
+        notes: "Server-side control notifications (client-to-sensor acknowledgements)."
+      - uuid: "af120202-31d4-48e8-a1f8-5c09c020ae42"
+        name: "Server data"
+        properties: ["write"]
+        notes: "Client-to-sensor data chunks, 20 bytes padded."
+      - uuid: "af120203-31d4-48e8-a1f8-5c09c020ae42"
+        name: "Client control"
+        properties: ["notify", "write_without_response"]
+        notes: "Sensor-to-client control channel and result acknowledgement."
+      - uuid: "af120204-31d4-48e8-a1f8-5c09c020ae42"
+        name: "Client data"
+        properties: ["notify"]
+        notes: "Sensor-to-client data chunks."
+  - uuid: "af120003-31d4-48e8-a1f8-5c09c020ae42"
+    name: "Radar / ping"
+    verification: "reported"
+    notes: "Later service variants 0012/0013 use radar characteristic 0311 instead of 0301."
+    characteristics:
+      - uuid: "af120301-31d4-48e8-a1f8-5c09c020ae42"
+        name: "Radar / ping"
+        properties: ["read", "notify", "write_without_response"]
+  - uuid: "0000180a-0000-1000-8000-00805f9b34fb"
+    name: "Device Information"
+    notes: "Manufacturer Name reads 'zero2one' on hardware."
+    characteristics:
+      - uuid: "00002a29-0000-1000-8000-00805f9b34fb"
+        name: "Manufacturer Name String"
+        properties: ["read"]
+  - uuid: "0000180f-0000-1000-8000-00805f9b34fb"
+    name: "Battery"
+    characteristics:
+      - uuid: "00002a19-0000-1000-8000-00805f9b34fb"
+        name: "Battery Level"
+        properties: ["read"]
+        format:
+          - {offset: 0, length: 1, name: "battery_percent", type: "uint8", unit: "%", device_class: "battery"}
+
+entities:
+  - platform: "sensor"
+    name: "Battery"
+    device_class: "battery"
+    unit: "%"
+    state_characteristic: "00002a19-0000-1000-8000-00805f9b34fb"
+    state_mapping:
+      value: "battery_percent"
+
+local_access:
+  status: "native"
+  internet_block_safe: true
+  summary: "Bluetooth only; coaching runs on-device with no phone or account."
+
+protocol_details:
+  consumer_limitations:
+    executable_commands: false
+    entity_bindings: false
+    reason: >
+      Application packets require the chunked bulk-transfer transport with
+      control records and CRC-16; the generic characteristic command model
+      cannot express that session. The JSON command set is documented for a
+      dedicated handler, not as generic commands.
+  uuid_scheme:
+    pattern: "af12NNNN-31d4-48e8-a1f8-5c09c020ae42"
+    note: "The app selects NNNN = 0101 as its primary service. Later variants 0012/0013 use radar 0311."
+  packet:
+    layout: "5a 4f | type u16be | payload_length u16be | payload | crc16 u16be"
+    crc: "CRC-16, poly 0x1021, init 0xffff, MSB first, over header and payload."
+    max_payload_bytes: 500
+  json_commands:
+    type: "0x8000"
+    payload: "UTF-8 null-terminated string with a leading space: {\"CMD\":\"COMMAND\"} or {\"CMD\":\"COMMAND:arg1,arg2\"}"
+    max_length: 100
+    flags_required: "plugin | active (0x06) for JSON commands; with flags 0x00 the transport accepts a CHTOG query but returns no application response."
+  transport:
+    control_record: "12 bytes, little-endian: u8 command, u8 action, u8 result, u8 identifier, u16 length, u16 CRC, u32 address"
+    client_to_sensor: "Write control command 2, action 0, then data to 0202 in 20-byte padded chunks; wait for matching control notification on 0201 with result 1. Max 14 chunks (280 bytes)."
+    sensor_to_client: "Control on 0203, data chunks on 0204; acknowledge the result on 0203."
+  version_exchange:
+    verification: "reported"
+    request: "5a 4f 00 01 00 01 01 12 a0"
+    meaning: "packet type 1, property 1 (device version)"
+    response_payload: "01 00 00 00 01 00 01 90 18 00 01 00 7f"
+    decoded: "version 0.1, revision 102424, capabilities 0x0001007f"
+  commands:
+    verification: "reported"
+    note: "JSON commands recovered from the app; CHTOG is hardware-verified."
+    CHTOG_query: "no argument — query coaching vibration state; reply includes val."
+    CHTOG: "0 or 1 — disable or enable coaching vibrations; hardware-verified, persists across reconnect."
+    ALERTLEN: "seconds — set the persistent posture-feedback delay."
+    AL_LEN: "seconds — set the onboarding try-out delay."
+    BUZZ: "no argument — request a test buzz."
+    BUZZSTR: "255 — enable the vibration strength/mask used by the app."
+    GET_LIVE: "no argument — request current live values."
+    STARTUP_RSP: "no argument — response sent when the sensor emits STARTUP."
+    delay_values: [3, 5, 10, 15, 30, 45, 60, 120]
+    default_delay_seconds: 15
+    queries:
+      BSE_GET: "feedback session state and timer"
+      AL_LEN_GET: "configured alert delay"
+      SBB_GET: "backward tolerance query; timed out on firmware revision 102424"
+      SBF_GET: "forward tolerance query; replied val 5 in a later probe"
+  test_vectors:
+    origin: "Taken from the source's hardware-verified version exchange; not captured by this project."
+    version_request: "5a 4f 00 01 00 01 01 12 a0"
+
+evidence:
+  documentation_review: >
+    Read from research-notes/lumo-lift.md and the two community clients'
+    protocol notes; the version exchange and CHTOG persistence are reported
+    hardware-verified there.
+
+remaining_unknowns:
+  - "Activity and options characteristic payload formats."
+  - "Whether posture-judgement parameters are writable over the options characteristic."
+  - "Whether coaching vibrations occur autonomously after disconnection."
+
+helpful_urls:
+  - title: "LumoLift-Revive protocol draft"
+    url: "https://github.com/VincentGuigui/LumoLift-Revive"
+    kind: "protocol_writeup"
+    description: "Community protocol record marking inferred vs hardware-verified facts."
+  - title: "PostureBeacon"
+    url: "https://github.com/ahgawad/PostureBeacon"
+    kind: "implementation"
+    description: "Community client showing live posture, steps, coaching and history export."

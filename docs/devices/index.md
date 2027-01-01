@@ -550,6 +550,7 @@ spec's `device.setup` block; the patterns are explained in
 | [Imou Cameras](imou-camera.md) | WiFi + BLE set-up | Spec Available (untested) | Imou Life app, or BLE provisioning read from the app (medium) | Imou (Dahua) |
 | [Intex PureSpa Wi-Fi Hot Tub](intex-spa.md) | Wi-Fi (TCP) | Spec Available (untested) | SmartConfig (ESP-Touch) | Intex |
 | [IQAir AirVisual Pro](iqair-airvisual-pro.md) | WiFi (SMB file share) | Identify-only (untested) | On the monitor's screen (low) | IQAir |
+| [JAXJOX Connected Strength Gear](jaxjox-connected-gear.md) | BLE GATT | Spec Available (untested) | None needed (no bonding) | JAXJOX (shutdown) |
 | [JK-BMS (Jikong Smart BMS)](jk-bms.md) | BLE | Spec Available (untested) | None needed | Chengdu Jikong Technology |
 | [JURA Smart Connect](jura-smart-connect.md) | BLE | Identify-only (untested) | Plug in the module; optional PIN | JURA |
 | [Kamigami (Dash Robotics)](kamigami.md) | BLE GATT | Spec Available (untested) | None needed (connect and subscribe) | Dash Robotics (shutdown) |
@@ -901,6 +902,7 @@ spec's `device.setup` block; the patterns are explained in
 | [LOQED smart lock](loqed-smart-lock.md) | Wi-Fi (HTTP) / BLE | Spec Available (untested) | Maker's app; keys from its web page | LOQED (Shelly) |
 | [Love Spouse and MuSE Toys](love-spouse-toys.md) | BLE | Spec Available (untested) | BLE, no pairing | Various (Love Spouse app) |
 | [Lovense Toys](lovense-toys.md) | BLE | Spec Available (untested) | BLE, no pairing | Lovense |
+| [Lumo Lift (Lumo Bodytech)](lumo-lift.md) | BLE GATT | Spec Available (untested) | None needed (connect and subscribe) | Lumo Bodytech (shutdown) |
 | [Lumos Bike Helmets and Remote](lumos-helmet.md) | BLE | Identify-only (untested) | BLE, no pairing | Lumos |
 | [Lunii FLAM](lunii-flam.md) | Wi-Fi | Identify-only (untested) | Maker's app | Lunii |
 | [Lutron RadioRA 2 Main Repeater](lutron-radiora2.md) | LAN | Spec Available (untested) | Network cable and installer software | Lutron |
