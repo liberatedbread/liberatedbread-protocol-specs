@@ -28,7 +28,8 @@ machine support or make them part of this spec.
 
 The BLE-only Skitch PP1 stays in [its separate guide](brother-skitch-pp1.md).
 ScanNCut is not added: a recovered document format without a recovered local
-transport is not a local monitoring protocol.
+transport is not a local monitoring protocol. Its file has
+[its own page](brother-scanncut.md).
 
 ## Compatible models and caveats
 

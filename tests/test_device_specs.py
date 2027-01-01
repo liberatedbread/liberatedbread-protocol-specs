@@ -1139,6 +1139,13 @@ def test_entity_roles_come_from_the_documented_vocabulary(specs):
 # A camera spec is NOT in this state and is exempted below: its surface is the
 # `camera:` block, which a viewer consumes directly.
 ENTITYLESS_CONTROL_SURFACES = {
+    "davis-weatherlink-live": "Every reading sits in data.conditions, whose records "
+                              "differ in number and order by station, so no fixed "
+                              "path names a sensor.",
+    "ecowitt-gateways": "Live readings are arrays keyed by a sensor code, and plugs "
+                        "and valves need an id and model picked from a list.",
+    "kestrel-4500bt": "The order of the fields in the meter's answer is not known, "
+                      "so no reading can be bound.",
     "airzone-local-api": "Every command names a system and a zone that the owner "
                          "picks from the read_zones answer, and an entity has "
                          "no way to stand for one zone out of many.",
@@ -3844,6 +3851,8 @@ PLACEHOLDER_LAN_ADDRESSES = frozenset(
 # such a field needs no entry here at all — several below carry a stem only so
 # the device's cross-stem docs are covered too.
 PRODUCT_FIXED_LAN_ADDRESSES = {
+    # A BlackVue dashcam's own access point, the same on every camera.
+    "10.99.77.1": frozenset({"blackvue-dashcam"}),
     # Google Clips' own access point, as the camera reports it (firmware 1.8).
     "192.168.49.10": frozenset({"google-clips"}),
     # The Samsung SmartCam's set-up network and the SanDisk stick's own network.

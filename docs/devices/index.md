@@ -501,6 +501,121 @@ spec's `device.setup` block; the patterns are explained in
 | [Flame Boss Controllers (200 to 500, EGG Genius)](flame-boss-controllers.md) | WiFi (MQTT on the controller) + BLE | Spec Available (untested) | Own access point (medium) | Flame Boss |
 | [Tank Utility / Generac Propane Monitor](tank-utility-monitor.md) | WiFi (HTTP, sent by the monitor) | Identify-only (untested; needs your own server) | SoftAP and a DNS override (medium) | Tank Utility / Generac |
 | [ActronConnect Module](actronconnect-module.md) | WiFi (HTTP, read-only) | Spec Available (readings; untested) | Module already on the network (low) | Actron Air |
+| [Ampler e-bike](ampler-ebike.md) | BLE | Spec Available (untested) | `ble_direct` (low) | Ampler Bikes |
+| [Ankuoo NEO and NEO PRO](ankuoo-neo.md) | WiFi (encrypted UDP 80, BroadLink) | Spec Available (untested) | The plug's own network, from a program (medium) | Ankuoo (unsupported) |
+| [APsystems ECU Solar Gateway](apsystems-ecu.md) | WiFi/Ethernet (TCP; HTTP and Modbus on some models) | Spec Available (untested) | Already-networked: none; new setup by Ethernet or the gateway's own Wi-Fi (medium) | APsystems |
+| [ASUS routers and ZenWiFi mesh](asus-router.md) | WiFi/LAN (HTTP 80, HTTPS 8443) | Identify-only (untested) | Router's own admin login (medium) | ASUS |
+| [Balboa bwa Wi-Fi Spa Module](balboa-spa.md) | Wi-Fi (TCP) | Spec Available (untested) | SoftAP (app or local message) | Balboa Water Group |
+| [BeeWi Bluetooth Toys](beewi-bt-toys.md) | Bluetooth Classic RFCOMM/SPP | Spec Available (untested) | bt_classic_pairing (medium) | BeeWi (Voxland SARL) |
+| [BlackVue Dashcams](blackvue-dashcam.md) | WiFi (HTTP, MJPEG) | Spec Available (untested) | Join the camera's WiFi (medium) | Pittasoft (BlackVue) |
+| [Boogey Lights GEN1 LED Controllers](boogey-lights-gen1.md) | BLE | Spec Available (untested) | None required; `ble_direct` (low) | Boogey Inc. |
+| [Boogey Lights GEN2 LED Controllers](boogey-lights-gen2.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | Boogey Inc. |
+| [Bosch / Siemens Home Connect Appliances](bosch-home-connect.md) | Wi-Fi | Identify-only (untested) | Home Connect app, then one sign-in to fetch the key | BSH |
+| [BowFlex C6 / Schwinn IC4](bowflex-c6-schwinn-ic4.md) | BLE | Spec Available (untested) | `ble_direct` (high) | BowFlex (formerly Nautilus) |
+| [BRAVEN Ready Speakers](braven-ready-speakers.md) | Bluetooth Classic | Identify-only (untested) | `bt_classic_pairing` (medium) | Braven (ZAGG) |
+| [BRmesh Lights (BroadLink FastCon)](brmesh.md) | BLE (advertisements only) | Identify-only (untested) | BRmesh app (medium) | Various |
+| [Brother ScanNCut](brother-scanncut.md) | None known (USB stick files) | Identify-only (untested) | None for a USB stick (medium) | Brother |
+| [Daly Smart BMS](daly-bms.md) | BLE | Spec Available (untested) | None needed | Dongguan Daly Electronics |
+| [Danfoss Eco Bluetooth Radiator Thermostat](danfoss-eco-ble.md) | BLE (XXTEA encrypted) | Spec Available (untested) | One button press to read the key (medium) | Danfoss (active) |
+| [Davis AirLink 7210 Air Quality Sensor](davis-airlink.md) | WiFi (HTTP, maker's Local API) | Spec Available (untested) | WeatherLink app, or BLE provisioning read from the app (medium) | Davis Instruments |
+| [Davis WeatherLink Live 6100](davis-weatherlink-live.md) | WiFi / Ethernet (HTTP + UDP, maker's Local API) | Spec Available (untested) | WeatherLink app, or BLE provisioning read from the app (medium) | Davis Instruments |
+| [Decent Espresso DE1](decent-espresso-de1.md) | BLE | Spec Available (untested) | None needed; close the tablet app first | Decent Espresso |
+| [De'Longhi Coffee Link machines](delonghi-coffee-link.md) | BLE | Spec Available (untested) | None needed; close Coffee Link first | De'Longhi |
+| [DiFluid Microbalance](difluid-microbalance.md) | BLE | Spec Available (untested) | None needed | DiFluid |
+| [DiFluid R2 Extract](difluid-r2-extract.md) | BLE | Spec Available (untested) | None needed | DiFluid |
+| [Drayton Wiser Heating Hub](drayton-wiser.md) | WiFi (HTTP, JSON) | Spec Available (untested) | Read the hub's secret once (medium) | Drayton / Schneider Electric (active) |
+| [Dreem 2 EEG Headband](dreem-2-headband.md) | BLE / Wi-Fi | Identify-only (untested) | Unknown; start-up writes needed | Dreem / Beacon Biosignals (ended) |
+| [Ecowitt Wi-Fi Weather Gateways (GW1000 to GW3000)](ecowitt-gateways.md) | WiFi (HTTP JSON, TCP 45000, UDP search) | Spec Available (untested) | The gateway's own web page over SoftAP (medium) | Ecowitt (Fine Offset) |
+| [EPEVER Solar Charge Controller (built-in Bluetooth)](epever.md) | BLE | Spec Available (untested) | None needed | EPEVER |
+| [eufy Security](eufy-security.md) | WiFi (local protocol not worked out) | Identify-only (untested) | cloud_account (low) | Anker (eufy) |
+| [Fellow Stagg EKG Pro](fellow-stagg-ekg-pro.md) | Wi-Fi | Spec Available (untested) | Wi-Fi from the kettle menu and the Fellow app | Fellow |
+| [Fellow Stagg EKG+](fellow-stagg-ekg.md) | BLE | Spec Available (untested) | None needed; switch on Bluetooth at the knob | Fellow |
+| [FlightScope Mevo Gen2](flightscope-mevo-gen2.md) | Wi-Fi | Spec Available (untested) | `none` (medium) | FlightScope |
+| [Gametel Bluetooth Gamepad](gametel-gamepad.md) | Bluetooth Classic RFCOMM/SPP | Identify-only (untested) | bt_classic_pairing (medium) | Fructel AB |
+| [Gardena Bluetooth Watering Devices](gardena-bluetooth.md) | BLE | Spec Available (untested) | Pairing mode after inserting the battery (medium) | GARDENA / Husqvarna (active) |
+| [Garmin Varia rear radar](garmin-varia.md) | BLE | Spec Available (untested) | `ble_direct` (medium) | Garmin |
+| [GE Cync / C by GE Wi-Fi (local server)](ge-cync-xlink-wifi.md) | WiFi (TLS on TCP 23779, device calls out) | Identify-only (untested) | Cync app, then a DNS change (medium) | GE Lighting (Savant) |
+| [Gecko in.touch 2 Spa Controller](gecko-spa.md) | LAN (UDP) | Spec Available (untested) | Wired to the router | Gecko Alliance |
+| [Goal Zero Alta Portable Fridge](goal-zero-alta-fridge.md) | BLE | Spec Available (untested) | None known; a bind command may be needed (low) | Goal Zero |
+| [Goal Zero Yeti Power Station](goal-zero-yeti.md) | WiFi (HTTP) and BLE | Spec Available (untested) | None needed over its own Wi-Fi; home network setup in the app (medium) | Goal Zero |
+| [GoodWe Inverter](goodwe-inverter.md) | WiFi/Ethernet (UDP, Modbus TCP) | Spec Available (untested) | Already-networked: none; new setup over the dongle's own Wi-Fi, Bluetooth or cable (medium) | GoodWe |
+| [GoPoint BT1 OBD-II Adapter](gopoint-bt1.md) | Bluetooth Classic | Identify-only (untested) | `bt_classic_pairing` (low) | GoPoint Technology |
+| [Green Throttle Atlas Controller](green-throttle-atlas.md) | Bluetooth Classic RFCOMM/SPP | Identify-only (untested) | bt_classic_pairing (low) | Green Throttle Games |
+| [Hatch Rest (1st Generation)](hatch-rest.md) | BLE | Spec Available (untested) | None needed (connect and write) | Hatch (active) |
+| [Horizon Fitness treadmill / bike](horizon-fitness-equipment.md) | BLE | Spec Available (untested) | `ble_direct` (medium) | Horizon Fitness (Johnson Health Tech) |
+| [Hoymiles DTU and HMS-W Microinverter](hoymiles-dtu.md) | WiFi/Ethernet (TCP; Modbus on DTU-Plus) | Spec Available (untested) | Already-networked: none; new setup over the device's own Wi-Fi or by cable (medium) | Hoymiles |
+| [ION iCade Controllers](icade-controllers.md) | Bluetooth Classic HID | Identify-only (untested) | bt_classic_pairing (medium) | ION Audio |
+| [Imou Cameras](imou-camera.md) | WiFi + BLE set-up | Spec Available (untested) | Imou Life app, or BLE provisioning read from the app (medium) | Imou (Dahua) |
+| [Intex PureSpa Wi-Fi Hot Tub](intex-spa.md) | Wi-Fi (TCP) | Spec Available (untested) | SmartConfig (ESP-Touch) | Intex |
+| [IQAir AirVisual Pro](iqair-airvisual-pro.md) | WiFi (SMB file share) | Identify-only (untested) | On the monitor's screen (low) | IQAir |
+| [JK-BMS (Jikong Smart BMS)](jk-bms.md) | BLE | Spec Available (untested) | None needed | Chengdu Jikong Technology |
+| [JURA Smart Connect](jura-smart-connect.md) | BLE | Identify-only (untested) | Plug in the module; optional PIN | JURA |
+| [Kano Motion Sensor Kit](kano-4sb.md) | BLE GATT | Spec Available (untested) | ble_direct (medium) | Kano Computing |
+| [Kestrel 4500 BT (4000-series Bluetooth)](kestrel-4500bt.md) | Bluetooth Classic (serial text) | Spec Available (untested) | Bluetooth Classic pairing, PIN on the meter's screen (medium) | Nielsen-Kellerman (discontinued series) |
+| [Kinetic inRide / Smart Control](kinetic-inride.md) | BLE | Spec Available (untested) | `ble_direct` (medium) | Kinetic by Kurt (Kurt Manufacturing) |
+| [LaMetric TIME](lametric-time.md) | WiFi (HTTP 8080, HTTPS 4343) | Spec Available (untested) | Vendor app, then an API key (medium) | LaMetric |
+| [Lascar EasyLog EL-BT-2](lascar-el-bt-2.md) | Bluetooth Classic (SPP) | Spec Available (untested) | Bluetooth Classic pairing, code 1234 (medium) | Lascar Electronics (discontinued model) |
+| [Lennox iComfort S30, E30 and S40 Thermostat](lennox-icomfort.md) | WiFi (HTTPS, JSON long poll) | Spec Available (untested) | Join Wi-Fi on the thermostat's screen (medium) | Lennox (active) |
+| [Libratone Zipp and Zipp Mini](libratone-zipp.md) | Wi-Fi | Identify-only (untested) | `softap_http` or the app (medium) | Libratone |
+| [OneTouch Select Plus Flex Glucose Meter](lifescan-onetouch-select-plus-flex.md) | BLE | Spec Available (untested) | Pair with the six-digit PIN on the meter | LifeScan (active) |
+| [IKEA IDÅSEN and LINAK Bluetooth Desks](linak-idasen.md) | BLE | Spec Available (untested) | `ble_direct`, pair with the panel button (medium) | LINAK |
+| [LiTime Bluetooth Battery](litime-bluetooth-battery.md) | BLE | Spec Available (untested) | None needed | LiTime |
+| [MEATER 2 Plus / MEATER Pro probe](meater-2-plus.md) | BLE | Spec Available (untested) | None needed; close the app first | Apption Labs |
+| [MEATER / MEATER+ probe](meater-probe.md) | BLE | Spec Available (untested) | None needed; close the app and Block first | Apption Labs |
+| [Melnor and Eden Bluetooth Water Timers](melnor-bluetooth.md) | BLE | Spec Available (untested) | None; connect directly (medium) | Melnor / Eden (active) |
+| [MetaWatch Strata and Frame (SW12)](metawatch-sw12.md) | Bluetooth Classic (serial port) | Spec Available (untested) | Bluetooth on in the menu, code 0000 (high) | MetaWatch |
+| [Microsoft Band and Band 2](microsoft-band.md) | Bluetooth Classic (vendor RFCOMM) | Identify-only (untested) | Only a Band already set up (low) | Microsoft |
+| [Mitsubishi Electric kumo cloud Wi-Fi Adapter](mitsubishi-kumo.md) | WiFi (HTTP, JSON + token) | Spec Available (untested) | Fetch two secrets once from the kumo cloud account (medium) | Mitsubishi Electric / METUS (active) |
+| [MOGA Controllers](moga-controllers.md) | Bluetooth Classic RFCOMM/SPP | Identify-only (untested) | bt_classic_pairing (medium) | PowerA (BD&A) |
+| [Motionblinds Bluetooth Blind Motors](motionblinds.md) | BLE (AES, shared key) | Spec Available (untested) | None; connect directly (medium) | Coulisse / Motionblinds (active) |
+| [Motiv Ring](motiv-ring.md) | Bluetooth Low Energy | Identify-only (untested) | Charger and app session (low) | Motiv |
+| [myCOOLMAN MCMR Portable Fridge](mycoolman-mcmr-fridge.md) | BLE | Spec Available (untested) | Three-character code from the display | myCOOLMAN |
+| [NEEO Brain](neeo-brain.md) | WiFi (HTTP, port 3000) | Identify-only (untested) | Vendor app, cloud closed; keep a configured unit (low) | NEEO / Control4 |
+| [Nest Protect (2nd generation)](nest-protect.md) | BLE | Identify-only (untested) | `cloud_account` (low); scanning needs nothing | Nest Labs (Google) |
+| [NeuroMetrix Quell / Quell 2.0](neurometrix-quell.md) | BLE | Spec Available (untested) | Needs the unit's serial number for the byte rotation | NeuroMetrix (discontinued) |
+| [OUYA Game Controller](ouya-controller.md) | Bluetooth Classic HID | Identify-only (untested) | bt_classic_pairing (medium) | OUYA Inc. (later Razer) |
+| [Owlet Smart Sock 2](owlet-smart-sock-2.md) | BLE advertisements | Identify-only (untested) | None needed (passive scan) | Owlet (support ended 2025) |
+| [Parrot Flower Power](parrot-flower-power.md) | BLE | Spec Available (untested) | None required; `ble_direct` (medium) | Parrot |
+| [Parrot Minidrones (Bluetooth LE)](parrot-minidrones.md) | BLE GATT | Spec Available (untested) | ble_direct (medium) | Parrot SA |
+| [PETKIT Eversweet Fountains](petkit-eversweet.md) | BLE | Spec Available (untested) | Log in with the fountain's stored secret | PETKIT (active) |
+| [Philips Sonicare Toothbrushes](philips-sonicare.md) | BLE | Spec Available (untested) | Wake the handle; some models need a Bluetooth bond | Philips (active) |
+| [pHin Smart Water Monitor](phin-pool-monitor.md) | BLE | Spec Available (untested) | None (listen to adverts) | ConnectedYard (Hayward), shut down |
+| [Pit Boss Smart Pellet Grills](pit-boss-grills.md) | BLE (HTTP on some) | Identify-only (untested) | None needed for Bluetooth; optional grill password | Dansons |
+| [MIPOW PLAYBULB (BTL200, BTL201, BTL300 and others)](playbulb.md) | BLE (GATT) | Spec Available (untested) | Connect directly, no pairing (high) | MIPOW |
+| [Polaroid Instant Cameras (OneStep+, Now+, I-2, Flip)](polaroid-instant-cameras.md) | BLE | Spec Available (untested) | None needed (medium) | Polaroid |
+| [Polaroid Zip](polaroid-zip.md) | Bluetooth Classic (SPP and OBEX push) | Spec Available (untested) | bt_classic_pairing (low) | Polaroid (abandoned) |
+| [Qstarz BT-Q1000X](qstarz-bt-q1000x.md) | Bluetooth Classic (SPP, NMEA) | Spec Available (untested) | bt_classic_pairing, code 0000 (medium) | Qstarz |
+| [Rain Bird Wi-Fi Irrigation Controllers (LNK, LNK2)](rain-bird.md) | WiFi (HTTP / HTTPS, JSON-RPC, AES) | Spec Available (untested) | Vendor app once, then the controller password (medium) | Rain Bird (active) |
+| [Rainforest Automation EAGLE-200](rainforest-eagle-200.md) | WiFi/Ethernet (HTTP) | Spec Available (untested) | Already-networked: codes from the label; new setup by cable or a setup page (medium) | Rainforest Automation |
+| [Ray-Ban Meta Gen 2](ray-ban-meta-gen2.md) | BLE (L2CAP) + WiFi | Identify-only (untested) | cloud_account, one Meta login (medium) | Meta / EssilorLuxottica |
+| [Recon Instruments Snow2](recon-snow2-hud.md) | Bluetooth Classic | Identify-only (untested) | `bt_classic_pairing` (low) | Recon Instruments (Intel) |
+| [Renpho and QN-Scale Body Scales](renpho-qn-scale.md) | BLE | Spec Available (untested) | None needed (step on, then connect) | Renpho and rebadges (active) |
+| [Roca In-Wash Shower Toilet](roca-inwash-toilet.md) | BLE | Identify-only (untested) | `ble_direct` (low); login needs a constant not printed here | Roca |
+| [ROLI Blocks](roli-blocks.md) | BLE-MIDI / USB MIDI | Identify-only (untested) | ble_direct (medium) | ROLI (now Luminary ROLI) |
+| [Schlage Sense Pro](schlage-sense-pro.md) | Matter over Thread (BLE commissioning) | Identify-only (untested) | Matter controller (medium) | Schlage |
+| [Seplos BMS V2](seplos-bms-v2.md) | BLE | Spec Available (untested) | None needed | Seplos |
+| [Seplos BMS 3.0 (V3)](seplos-bms-v3.md) | BLE | Spec Available (untested) | None needed | Seplos |
+| [Shelly relays, rollers, lights and meters](shelly.md) | WiFi (HTTP REST on Gen1, JSON-RPC on Gen2+) | Spec Available (untested) | Open setup network, local API (medium) | Shelly Europe |
+| [Sleep Number Smart Bed (SleepIQ)](sleep-number-sleepiq.md) | BLE | Spec Available (untested) | Bond and read the session (newer) or bind (older) | Sleep Number (active) |
+| [SMA Inverter (WebConnect)](sma-webconnect.md) | WiFi/Ethernet (HTTPS; Modbus TCP) | Spec Available (untested) | Already-networked: User or Installer password; new setup over the inverter's own Wi-Fi (medium) | SMA Solar Technology |
+| [Somfy myLink](somfy-mylink.md) | WiFi (JSON over TCP 44100) to RTS 433.42 MHz | Spec Available (untested) | Vendor app over the bridge's own network (medium) | Somfy |
+| [Sonos speakers, soundbars and amplifiers](sonos.md) | WiFi/LAN (UPnP SOAP 1400, JSON API 1443) | Spec Available (untested) | Vendor app and account (low) | Sonos |
+| [Sony Ericsson LiveView (MN800)](sony-ericsson-liveview.md) | Bluetooth Classic (serial port) | Identify-only (untested) | Hold power from off, code 0000 (high) | Sony Ericsson |
+| [Sony SmartWatch 2 (SW2)](sony-smartwatch-sw2.md) | Bluetooth Classic (vendor RFCOMM) | Identify-only (untested) | Pair from the phone (medium) | Sony |
+| [Sphero (original, Bluetooth Classic)](sphero-classic.md) | Bluetooth Classic RFCOMM/SPP | Spec Available (untested) | bt_classic_pairing (medium) | Sphero, Inc. (formerly Orbotix) |
+| [Suunto Watches (Ambit, Traverse, Spartan and newer)](suunto-watch.md) | USB and Bluetooth Low Energy | Identify-only (untested) | Pair from the watch's menu with a code (medium) | Suunto |
+| [Swimmo Swimming Watch](swimmo-watch.md) | Bluetooth Low Energy | Identify-only (untested) | Connect and send a password string (low) | Swimmo |
+| [Tesla Wall Connector Gen 3](tesla-wall-connector.md) | WiFi (HTTP) | Spec Available (untested) | None needed for reading; new setup over the charger's own Wi-Fi (medium) | Tesla |
+| [Trace Snow and Surf Tracker](trace-snow-tracker.md) | BLE | Identify-only (untested) | None required; `ble_direct` (low) | AlpineReplay (Trace) |
+| [TrackR bravo and pixel](trackr-bravo-pixel.md) | BLE | Spec Available (untested) | None needed (medium) | TrackR (shut down) |
+| [Tractive MOTION Pet Activity Tracker](tractive-motion.md) | BLE | Spec Available (untested) | Hold the button 3 s, then connect | Tractive (withdrawn) |
+| [Vestaboard (Flagship and Note)](vestaboard.md) | WiFi (HTTP, port 7000) | Spec Available (untested) | Vendor app, then a token by email (medium) | Vestaboard |
+| [Wahoo KICKR Headwind](wahoo-kickr-headwind.md) | BLE | Spec Available (untested) | `ble_direct` (medium) | Wahoo Fitness |
+| [Wallbox Pulsar Plus and Pulsar MAX](wallbox-pulsar.md) | BLE | Spec Available (untested) | Six-digit PIN from the app on newer units (low) | Wallbox |
+| [Wink Hub and Wink Hub 2](wink-hub.md) | WiFi/LAN (HTTPS, cloud-made token), BLE setup on Hub 2 | Identify-only (untested) | Needs a claim code from the Wink cloud (low) | Wink |
+| [Withings Steel HR](withings-steel-hr.md) | Bluetooth Low Energy | Identify-only (untested) | Side button, then pair with a code (medium) | Withings |
+| [WowWee MiP](wowwee-mip.md) | BLE GATT | Spec Available (untested) | ble_direct (medium) | WowWee |
+| [Zwift Click / Play / Ride controllers](zwift-controllers.md) | BLE | Spec Available (untested) | `ble_direct` (medium) | Zwift |
 
 ## Not everything here was liberated
 
