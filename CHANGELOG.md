@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Beurer BM69 / Series 800 blood pressure monitor** (`beurer-bm69-blood-pressure`): stored readings
+  for both users over the standard profile, and the setup steps. Not tried on hardware.
+
+- **`client_hosted_services`**: services the phone serves and the device uses, such as a clock the
+  device reads from the phone. The Beurer BM69 and BM92, PineTime and Pebble specs use it. For the
+  Beurer monitors it is marked `unknown`: the vendor app offers the clock, but nothing shows the
+  monitors asking for it.
+
 - **Facts the mobile app had to hard-code or guess.** Pixel layouts and uploads for `coolledx-led-sign`
   and `pix-backpack`; the opening messages and ability JSON for `meizu-myvu-glasses`; the Wi-Fi setup
   commands for `magic-home-zengge-wifi`; the advertisement layout for `ge-cync-ble-mesh`; job order and
@@ -694,6 +702,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   finds them as before. Entries from before the move give the old path.
 
 ### Fixed
+
+- **Beurer BM92 readings were described with the wrong byte order**
+  (`beurer-series800-blood-pressure`). The record is little-endian, and the status byte is at 17, not
+  18. A client built from the old version reads the pressures wrongly. The clock-write command is
+  removed because the vendor app never sends it to this model, and the spec no longer says that app
+  asks for a bond. "Series 800" is the BM69W, not the BM92; the spec's file name stays the same.
 
 - **About 230 device specs checked again against their research.** Each proposed change was checked
   by a second reader against the source, and the result was reviewed once more. Nearly all of it
