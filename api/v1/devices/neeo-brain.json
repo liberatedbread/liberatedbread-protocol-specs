@@ -25,6 +25,33 @@
       "transport": "http",
       "verification": "reported"
     },
+    "get_configured": {
+      "description": "Whether the Brain has been set up at all.",
+      "method": "GET",
+      "path": "/v1/projects/home/configured",
+      "returns": [
+        {
+          "name": "configured",
+          "type": "boolean"
+        }
+      ],
+      "transport": "http",
+      "verification": "reported"
+    },
+    "get_controller_room_name": {
+      "description": "The room the physical remote is bound to.",
+      "method": "GET",
+      "path": "/v1/projects/home/controllerRoomName",
+      "transport": "http",
+      "verification": "reported"
+    },
+    "get_last_change": {
+      "description": "Timestamp of the last setup change; poll to detect edits without reading the whole project.",
+      "method": "GET",
+      "path": "/v1/projects/home/lastchange",
+      "transport": "http",
+      "verification": "reported"
+    },
     "get_project": {
       "description": "Read the whole setup: name, firmware and every room.",
       "method": "GET",
@@ -81,6 +108,44 @@
         }
       },
       "path": "/v1/projects/home/rooms/{room_key}",
+      "transport": "http",
+      "verification": "reported"
+    },
+    "get_secure_pubkey": {
+      "description": "Fetch the Brain's OpenPGP public key. Secrets (Wi-Fi join, account) are sent back encrypted to it in an X-NEEO-Secure envelope.",
+      "method": "GET",
+      "notes": "See protocol_details.secure_channel. Used for wifi/connect and account endpoints, not for ordinary control.",
+      "path": "/v1/secure/pubkey",
+      "transport": "http",
+      "verification": "reported"
+    },
+    "get_systeminfo": {
+      "description": "Read the Brain's network and firmware identity. Two paths exist; they overlap.",
+      "method": "GET",
+      "notes": "GET /v1/systeminfo returns the same shape. Useful to confirm a Brain found by an IP scan before trusting it.",
+      "path": "/systeminfo",
+      "returns": [
+        {
+          "name": "hostname",
+          "type": "string"
+        },
+        {
+          "name": "ip",
+          "type": "string"
+        },
+        {
+          "name": "lanip",
+          "type": "string"
+        },
+        {
+          "name": "wlanip",
+          "type": "string"
+        },
+        {
+          "name": "firmwareVersion",
+          "type": "string"
+        }
+      ],
       "transport": "http",
       "verification": "reported"
     },
@@ -146,6 +211,30 @@
       "transport": "http",
       "verification": "reported"
     },
+    "register_sdk_adapter": {
+      "advanced": true,
+      "advanced_reason": "Points the Brain at an external server for device behaviour; a stale or hostile baseUrl redirects control traffic.",
+      "body": "{\"name\":\"{adapter_name}\",\"baseUrl\":\"{adapter_base_url}\"}",
+      "description": "Register an external SDK device adapter so the Brain forwards matching requests to it.",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "method": "POST",
+      "parameters": {
+        "adapter_base_url": {
+          "description": "HTTP base URL on the SDK host the Brain will call.",
+          "required": true,
+          "type": "string"
+        },
+        "adapter_name": {
+          "required": true,
+          "type": "string"
+        }
+      },
+      "path": "/v1/api/registerSdkDeviceAdapter",
+      "transport": "http",
+      "verification": "reported"
+    },
     "run_recipe": {
       "description": "Start a recipe, such as Watch TV. Recipes of type poweroff switch things off.",
       "method": "GET",
@@ -187,6 +276,22 @@
       "transport": "http",
       "verification": "reported"
     },
+    "send_ir": {
+      "advanced": true,
+      "advanced_reason": "Drives real AV hardware (power, inputs) via infrared; effect depends on whatever is in front of the blaster.",
+      "description": "Emit a raw IR code from the Brain's blaster, in the GlobalCache sendir format.",
+      "method": "GET",
+      "parameters": {
+        "code": {
+          "description": "A 'sendir,...' GlobalCache-format IR code string.",
+          "required": true,
+          "type": "string"
+        }
+      },
+      "path": "/irblaster/send_ir",
+      "transport": "http",
+      "verification": "reported"
+    },
     "set_event_target": {
       "advanced": true,
       "advanced_reason": "The Brain keeps one target only, so this cuts off whoever was there before.",
@@ -214,6 +319,23 @@
         }
       },
       "path": "/v1/forwardactions",
+      "transport": "http",
+      "verification": "reported"
+    },
+    "unregister_sdk_adapter": {
+      "body": "{\"name\":\"{adapter_name}\"}",
+      "description": "Remove a previously registered SDK device adapter.",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "method": "POST",
+      "parameters": {
+        "adapter_name": {
+          "required": true,
+          "type": "string"
+        }
+      },
+      "path": "/v1/api/unregisterSdkDeviceAdapter",
       "transport": "http",
       "verification": "reported"
     }
@@ -426,6 +548,17 @@
     "summary": "The local API needs no account. Blocking the internet should be safe, because the vendor cloud is gone anyway."
   },
   "protocol_details": {
+    "brand": {
+      "summary": "NEEO was an independent company; the Brain is NOT a Logitech product, despite being filed here under the research folder 'logitech-neeo'. Logitech acquired NEEO's assets after the fact but did not make this hardware. Use 'NEEO' in user-facing text.\n",
+      "verification": "reported"
+    },
+    "discovery_fallbacks": {
+      "ip_scan": "Sweep the local /24 and GET /systeminfo on each host; a Brain answers with hostname/ip/firmwareVersion.",
+      "port_3200": "A secondary HTTP service on port 3200 exposes eui/iui identifiers used during onboarding.",
+      "rescue_port_80": "A rescue/recovery HTTP service is reachable on port 80 (the main API is on 3000).",
+      "summary": "Ways the app finds a Brain when mDNS does not resolve.",
+      "verification": "reported"
+    },
     "errors": "Treat anything other than HTTP 200 as a failure.",
     "events": {
       "example": "{\"action\":\"launch\",\"actionparameter\":null,\"recipe\":\"Watch TV\",\"device\":\"Television\",\"room\":\"Living Room\"}",
@@ -437,6 +570,10 @@
         "room"
       ],
       "summary": "JSON posted to the event target. Any field can be missing."
+    },
+    "firmware_update_signals": {
+      "summary": "The Brain reports firmware-update progress over Socket.IO events 'fw:updating' and 'fw:updateFailed'; while updating, the HTTP API answers 503. Treat a 503 as 'busy updating', not a hard failure.\n",
+      "verification": "reported"
     },
     "hardware": {
       "summary": "Community notes say the Brain uses an Allwinner A20 and the remote an STM32F429, and that the Brain can be rooted.",
@@ -483,6 +620,36 @@
         "devices"
       ],
       "summary": "rooms, devices, scenarios, recipes and macros are maps from key to object. Use the key inside each object."
+    },
+    "remote_link": {
+      "summary": "The handheld remote talks to the Brain over 6LoWPAN, not Wi-Fi; it is not an IP endpoint on the LAN.",
+      "verification": "hypothesis"
+    },
+    "sdk_endpoints": {
+      "endpoints": [
+        "GET /v1/api/recipes",
+        "GET /v1/api/activeRecipes",
+        "GET /v1/notifications",
+        "tr2/gui_xml (remote GUI)",
+        "tr2/overrideBrainHost/<ip>",
+        "/shorturl/<id>"
+      ],
+      "summary": "Other SDK/automation endpoints observed.",
+      "verification": "reported"
+    },
+    "secure_channel": {
+      "summary": "Sensitive onboarding data is not sent in clear. GET /v1/secure/pubkey returns the Brain's OpenPGP public key; the client sends the secret (e.g. Wi-Fi credentials to a wifi/connect endpoint, or account data) as an OpenPGP-encrypted message carried in an X-NEEO-Secure header/envelope. Ordinary control endpoints are plain HTTP.\n",
+      "verification": "reported"
+    },
+    "txt_keys": {
+      "keys": {
+        "hon": "host name",
+        "reg": "region",
+        "rel": "release / firmware",
+        "upd": "update-available flag"
+      },
+      "summary": "mDNS _neeo._tcp TXT keys seen in the wild, beyond the 'hon' hostname key already matched.",
+      "verification": "reported"
     }
   },
   "remaining_unknowns": [

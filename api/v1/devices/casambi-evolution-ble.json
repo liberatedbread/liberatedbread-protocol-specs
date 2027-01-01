@@ -507,11 +507,24 @@
   },
   "protocol_details": {
     "advertisements": {
+      "beacon": {
+        "default_ibeacon_uuid": "e32e691c-ca5a-4145-a322-f00a08216417",
+        "notes": "The app's default iBeacon UUID for starting a scene when a phone comes near. It does not mark a light.",
+        "verification": "reported"
+      },
       "company_id": 963,
       "company_id_hex": "0x03C3",
       "excluded_markers": {
         "authenticated_info": "ca 5c info adverts use a separate visitor-key digest and are not the node-information packet or a session substitute",
         "legacy": "5a ca on air selects the legacy UUID scheme and is outside this new-scheme profile"
+      },
+      "info_record": {
+        "basis": "Vendor app only. Not seen on air here.",
+        "byte_order": "big",
+        "digest": "First 4 bytes of AES-CMAC over the 23 bytes between marker and digest. The key is the network's 16-byte visitor key. The app skips the check when the network has no visitor key.",
+        "on_air_marker": "ca 5c",
+        "payload_after_marker": "address[6] | unknown:u32 | firmware:u16 | fixture_id:u16 | network_id[6] | unit_id:u8 | unknown:u16 | digest:u32",
+        "verification": "reported"
       },
       "network_record": {
         "accepted_versions": [
@@ -530,7 +543,44 @@
         "payload_after_company_id": "address[6] | fixture_id:u16be | vendor:u8 | firmware:u16be | update_state:u8 | network_id[6] | unit_id:u8 | variant_and_protocol:u8 | misc:u8 | flags:u16be",
         "version_byte_offset": 19,
         "version_mask": 31
+      },
+      "unit_record_flags": {
+        "basis": "Vendor app only.",
+        "bits": {
+          "16": "Classic grade",
+          "32768": "needs configuration",
+          "4096": "add 65536 to the fixture id"
+        },
+        "firmware_field": "With one more flag set, this field holds the bootloader version and vendor instead. The bit was not pinned down.",
+        "unknown_bits": [
+          128,
+          256,
+          512
+        ],
+        "verification": "reported"
       }
+    },
+    "auxiliary_services": {
+      "description": "Probably not lights. The app finds two more device kinds by service UUID alone. Do not use them to find a luminaire.",
+      "services": [
+        {
+          "characteristics": [
+            "f96e6bb8-e12f-4787-88d8-629c8fa57fed"
+          ],
+          "role": "Probably Wi-Fi setup of a gateway.",
+          "service": "50b2a95b-9776-414f-abcd-7b8d5714fb2b"
+        },
+        {
+          "characteristics": [
+            "a797c17c-ad57-4402-85ab-ffb3534c4fc8",
+            "a797c17c-ad57-4402-85ab-ffb3534c4fc9",
+            "a797c17c-ad57-4402-85ab-ffb3534c4fca"
+          ],
+          "role": "Probably a demo LED.",
+          "service": "a797c07b-ad57-4402-85ab-ffb3534c4fc7"
+        }
+      ],
+      "verification": "hypothesis"
     },
     "cloud_provisioning": {
       "app_generation_base": "https://api.casambi.com/api/",
@@ -731,6 +781,42 @@
       "write_type": "write_without_response normally; respect actual MTU and frame budget"
     },
     "invocations": {
+      "app_only_opcodes": {
+        "basis": "Names and payloads from the vendor app. No open client sends these, apart from 4 and 12, which casambi-bt also uses. None was run here, and none has a test vector.",
+        "client_rule": "Do not offer these as controls until a capture confirms them.",
+        "do_not_send": {
+          "17": "Delete node: unit id, one byte. Takes a light out of the network.",
+          "26": "Set parameter: parameter id, then up to 31 bytes. Can leave a fixture wrongly configured.",
+          "40": "Restart network: no payload."
+        },
+        "from_node": {
+          "0": "Response.",
+          "144 and up": "Device events.",
+          "29-36": "Button 0 to 7. In the first byte, bit 7 is pressed. Bits 6 to 3 are a number whose meaning is not known.",
+          "37-39": "Presence, second presence, absence.",
+          "64-71": "Input 0 to 7 changed. Low 3 bits of the second byte, then a little-endian u16. Meaning not known.",
+          "72": "Network trace."
+        },
+        "to_node": {
+          "12-15": "Set element 0 to 3: one byte, 0 or 255.",
+          "16": "Scene switch: payload not found.",
+          "18": "Clear an overheat warning: no payload. Look for the cause first.",
+          "2": "Set physical level: level, min, max, one byte each. Changes the dimming limits.",
+          "20": "Identify input: one byte, 10. Lifetime 10.",
+          "25": "Get parameter: parameter id, one byte.",
+          "27": "Get sensor: sensor id, one byte.",
+          "28": "Start calibration: one unknown byte, then 15.",
+          "4": "Set vertical balance: one byte.",
+          "41": "Resume automation: no payload.",
+          "45": "Run a DALI command: the raw DALI bytes. Lifetime 9. The node answers.",
+          "46": "Activate timers: no payload.",
+          "49": "Set state by bitmap: payload not found.",
+          "50-53": "Set element 4 to 7: one byte, 0 or 255.",
+          "6": "Set white and color balance: payload not found.",
+          "8-11": "Set dimmer 0 to 3: one byte each."
+        },
+        "verification": "reported"
+      },
       "batch_plaintext": "07 | invocation[...]; encrypt as one session payload and pack only complete invocations within the negotiated MTU minus protocol overhead",
       "header": {
         "byte_order": "big for header fields; individual opcodes override payload byte order",
@@ -1355,6 +1441,7 @@
   },
   "protocol_handler": "casambi_evolution",
   "remaining_unknowns": [
+    "Payloads of the app-only opcodes 6, 16 and 49, the parameter and sensor ids, and how an input event is laid out.",
     "Protocol-12 wire compatibility is unverified and deliberately unsupported.",
     "The static app's apparent independent-u16le XY writer conflicts with the hardware-tested client's three-byte high-X/low-Y 22-bit encoding used here; capture must resolve it.",
     "Meaning of key-exchange capability 0x0d versus 0x01 and the complete type-12 site-key signature-auth exchange.",

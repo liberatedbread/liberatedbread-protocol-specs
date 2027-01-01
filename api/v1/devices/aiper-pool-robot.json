@@ -1,0 +1,262 @@
+{
+  "cloud": {
+    "notes": "Cloud-capable models connect to AWS IoT Core over MQTT with per-thing topics of the shape aiper/things/{serial}/downChan (to the robot) and a matching up-channel (from the robot). This is for remote/app-away use; local BLE control does not require it. Provisioning uses AWS IoT thing identities.\n",
+    "required": false
+  },
+  "device": {
+    "aliases": [
+      "Aiper Scuba series",
+      "Aiper Seagull series",
+      "Aiper Surfer (surface skimmer)",
+      "Aiper X9 series",
+      "Aiper IrriSense"
+    ],
+    "category": "robot",
+    "companion_apps": [
+      {
+        "name": "Aiper",
+        "notes": "Primary app for most models.",
+        "platform": "android",
+        "role": "primary"
+      },
+      {
+        "name": "IrriSense",
+        "notes": "Companion app for the IrriSense line, which uses the Nordic UART profile.",
+        "platform": "android",
+        "role": "variant"
+      }
+    ],
+    "discovery": {
+      "identity": {
+        "display": "local_name",
+        "stable_keys": [
+          "address"
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "service_uuids": [
+              "4a5ad444-2537-11ee-be56-0242ac120002"
+            ]
+          },
+          "notes": "Main profile: write 4a5a54e6-2537-11ee-be56-0242ac120002, notify on its companion characteristic.",
+          "type": "ble_scan",
+          "verification": "reported"
+        },
+        {
+          "ble": {
+            "service_uuids": [
+              "10101910-0000-1000-8000-00805f9b34fb"
+            ]
+          },
+          "notes": "X9 series profile (write dfd4416e-…, notify 9884d812-…).",
+          "type": "ble_scan",
+          "verification": "reported"
+        }
+      ],
+      "static_ip_required": false
+    },
+    "identification": {
+      "notes": "The distinctive vendor service UUIDs identify the main and X9 profiles. Two other profiles reuse generic UUIDs (a Microchip transparent-UART service 49535343-… on the E1W, and the Nordic UART Service on IrriSense) and so are NOT used as identity on their own — confirm those after connecting. Advertised name prefixes vary by model and were not pinned down.\n",
+      "service_uuids": [
+        "4a5ad444-2537-11ee-be56-0242ac120002",
+        "10101910-0000-1000-8000-00805f9b34fb"
+      ]
+    },
+    "manufacturer": "Aiper (Shenzhen Aiper Intelligent)",
+    "manufacturer_status": "active",
+    "name": "Aiper robotic pool cleaner",
+    "notes": "Battery robots that vacuum or skim a pool. Setup and local control are over BLE; cloud models also report to AWS IoT over MQTT for app-away use. The app carries at least six BLE profiles chosen by model, so \"the Aiper BLE protocol\" is really a family — a client must identify the profile from the advertised services before talking to a robot.\nOn the main profile, commands are JSON objects wrapped in an envelope with a type, a data body and a checksum field, fragmented to the MTU and reassembled. Payloads are obfuscated two ways depending on model/firmware: a repeating four-byte XOR after Base64, or AES-128-CBC with a key agreed by an elliptic-curve (secp256r1) ECDH exchange at connect. Because control is structured JSON under obfuscation, this spec documents the profiles and the envelope rather than binding GATT-write entities.\n",
+    "openness": {
+      "notes": "No vendor protocol is published; the profiles are recovered from the apps.",
+      "reverse_engineered": true,
+      "status": "undocumented"
+    },
+    "pairing": {
+      "bonding": "unknown",
+      "confidence": "low",
+      "enter_pairing_mode": {
+        "required": false
+      },
+      "notes": "No BLE bonding is required to connect on the profiles examined. On AES profiles an application-layer ECDH key agreement protects the payloads; on XOR profiles the obfuscation is not real authentication.\n",
+      "required": false,
+      "security_mode": "app_layer"
+    },
+    "protocol": "ble",
+    "safety_advisory": {
+      "acknowledge_required": false,
+      "detail": "No control command is specified for direct execution here. If commands are recovered, start the robot only when it is in the water and clear of people, and keep the manufacturer's out-of-water run limits.\n",
+      "severity": "caution",
+      "summary": "A pool robot runs thrusters and a pump; keep hands clear when it is powered."
+    },
+    "setup": {
+      "confidence": "low",
+      "credentials": {
+        "issued_to_client": [
+          "A session key from the ECDH exchange on AES profiles"
+        ],
+        "notes": "Do not publish a real serial, thing name or certificate.",
+        "stored_on_device": [
+          "AWS IoT thing identity / certificate material on cloud models"
+        ],
+        "wifi_passphrase_protection": "not_applicable"
+      },
+      "factory_reset": {
+        "applicable": "unknown",
+        "confidence": "low",
+        "effect": "A physical reset exists on the robots but the procedure varies by model and was not recovered per model."
+      },
+      "methods": [
+        {
+          "basis": "The Aiper app.",
+          "ble": {
+            "pairing_required": false
+          },
+          "description": "Connect on the model's profile, run the key exchange if the model uses AES, then exchange JSON commands.",
+          "name": "Connect and negotiate",
+          "role": "primary",
+          "steps": [
+            {
+              "action": "Scan and connect; read the advertised services to pick the profile.",
+              "actor": "client"
+            },
+            {
+              "action": "Subscribe to the profile's notify characteristic; if the model uses AES, complete the secp256r1 ECDH exchange to derive the session key.",
+              "actor": "client"
+            }
+          ],
+          "type": "ble_direct",
+          "verified": false
+        },
+        {
+          "basis": "The app's AWS IoT client.",
+          "cloud": {
+            "local_alternative": "Local BLE control exists alongside the cloud on the profiles examined, so a client can talk to the robot in BLE range without the account; whether every cloud model allows this, and whether the key exchange needs a cloud-issued secret, was not confirmed.\n"
+          },
+          "description": "Cloud-capable robots bind to an Aiper account and an AWS IoT thing for remote use.",
+          "name": "Aiper account (cloud models)",
+          "role": "variant",
+          "type": "cloud_account",
+          "verified": false
+        }
+      ],
+      "notes": "The robot is added in the app; cloud models bind to an account and an AWS IoT thing. Local BLE setup includes the key agreement (ECDH) on profiles that use AES. Whether local control works with no account was not established and likely varies by model.\n",
+      "rejoin": {
+        "in_place_supported": true,
+        "notes": "Reconnect over BLE; cloud rebinding may need the account.",
+        "requires_factory_reset": false
+      },
+      "required": true
+    },
+    "testing": {
+      "notes": "Not run against a robot, and no capture was found. The app supports SEVERAL distinct BLE profiles (below) selected per model; their service and characteristic UUIDs, the JSON command envelope, the CRC-16 variant, the two payload-obfuscation schemes and the AWS IoT topic shapes are read from the app statically. No single confirmed frame was available, so no checksum test vector is asserted here. Exact per-model profile mapping is a gap. Some robots have no persistent radio underwater and are controlled only at the surface or from the dock.\n",
+      "status": "untested"
+    },
+    "transport": "ble-gatt",
+    "type": "pool-cleaner"
+  },
+  "evidence": {
+    "artifacts": [
+      {
+        "artifact": "Aiper app (Android)",
+        "description": "BLE profiles, JSON envelope, CRC-16 variant, XOR/AES payload schemes, AWS IoT topics, DFU path.",
+        "obtained_via": "apkpure",
+        "type": "android_app"
+      },
+      {
+        "artifact": "IrriSense app (Android)",
+        "description": "The Nordic UART profile for the IrriSense line.",
+        "obtained_via": "apkpure",
+        "type": "android_app"
+      }
+    ],
+    "open_questions": [
+      "A btsnoop capture per profile through setup and a clean/skim cycle, to confirm the CRC init, decode the JSON schema, and separate XOR vs AES models."
+    ]
+  },
+  "features": [
+    {
+      "dfu": {
+        "enter": {
+          "how": "unknown"
+        },
+        "image": {
+          "notes": "The app references a Nordic DFU path and a YModem-style chunked transfer for firmware. No firmware was fetched and the image format and signing were not confirmed.\n",
+          "signing": "unknown",
+          "source": "vendor_cloud"
+        },
+        "mechanisms": [
+          "nordic_secure_dfu"
+        ],
+        "recovery": {
+          "interrupted": "unknown"
+        },
+        "transport": "ble",
+        "verification": "hypothesis"
+      },
+      "type": "firmware_update"
+    }
+  ],
+  "helpful_urls": [
+    {
+      "description": "Official product and app support.",
+      "kind": "vendor_support",
+      "title": "Aiper support",
+      "url": "https://www.aiper.com/pages/support"
+    }
+  ],
+  "protocol_details": {
+    "checksum": {
+      "algorithm": "CRC-16/CCITT family: poly 0x1021 with a non-standard initial value 0x9966, over the serialized data. No confirmed frame was available to assert a vector.",
+      "verification": "reported"
+    },
+    "envelope": {
+      "note": "JSON command object wrapped as {type, data, checksum}. The message is fragmented to the negotiated MTU and reassembled. The checksum covers the serialized data body.\n",
+      "verification": "reported"
+    },
+    "payload_protection": {
+      "aes": "Other models use AES-128-CBC with a session key derived from a secp256r1 ECDH exchange performed at connect.",
+      "verification": "reported",
+      "xor": "Some models Base64-encode the payload then XOR it with a repeating four-byte key {0x12, 0x34, 0x56, 0x78}. This is obfuscation, not authentication."
+    },
+    "profiles": {
+      "e1w": "Microchip transparent-UART service 49535343-fe7d-4ae5-8fa9-9fafd205e455 (ISSC); a serial-over-BLE bridge.",
+      "irrisense": "Nordic UART Service 6e400001-b5a3-f393-e0a9-e50e24dcca9e (RX 6e400002, TX 6e400003).",
+      "main": "Service 4a5ad444-2537-11ee-be56-0242ac120002; write/notify 4a5a54e6-….",
+      "note": "Model-selected BLE profiles. Identify the profile from the advertised services before talking.",
+      "verification": "reported",
+      "x9": "Service 10101910-…; write dfd4416e-…, notify 9884d812-…."
+    },
+    "transport_commands": {
+      "note": "AT-style commands appear on the serial-bridge profiles; the full command set and the JSON schema fields were not enumerated.",
+      "verification": "hypothesis"
+    }
+  },
+  "remaining_unknowns": [
+    "Per-model mapping of which profile, obfuscation and checksum a given robot uses.",
+    "The JSON command/telemetry schema (field names and values).",
+    "A confirmed frame to assert the CRC-16 (init 0x9966) vector.",
+    "The firmware image format, signing, and DFU entry per model.",
+    "Advertised name prefixes per model for a stronger scan match."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "name": "Command / notify",
+          "notes": "JSON envelope in, fragmented; replies and telemetry out. See protocol_details.",
+          "properties": [
+            "write",
+            "write_without_response",
+            "notify"
+          ],
+          "role": "command",
+          "uuid": "4a5a54e6-2537-11ee-be56-0242ac120002"
+        }
+      ],
+      "name": "Aiper main control service",
+      "uuid": "4a5ad444-2537-11ee-be56-0242ac120002"
+    }
+  ]
+}
