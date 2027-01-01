@@ -563,6 +563,7 @@ spec's `device.setup` block; the patterns are explained in
 | [LiTime Bluetooth Battery](litime-bluetooth-battery.md) | BLE | Spec Available (untested) | None needed | LiTime |
 | [MEATER 2 Plus / MEATER Pro probe](meater-2-plus.md) | BLE | Spec Available (untested) | None needed; close the app first | Apption Labs |
 | [MEATER / MEATER+ probe](meater-probe.md) | BLE | Spec Available (untested) | None needed; close the app and Block first | Apption Labs |
+| [MekaMon (Reach Robotics)](mekamon.md) | BLE GATT | Spec Available (untested) | None needed (connect, handshake, Play state) | Reach Robotics (shutdown) |
 | [Melnor and Eden Bluetooth Water Timers](melnor-bluetooth.md) | BLE | Spec Available (untested) | None; connect directly (medium) | Melnor / Eden (active) |
 | [MetaWatch Strata and Frame (SW12)](metawatch-sw12.md) | Bluetooth Classic (serial port) | Spec Available (untested) | Bluetooth on in the menu, code 0000 (high) | MetaWatch |
 | [Microsoft Band and Band 2](microsoft-band.md) | Bluetooth Classic (vendor RFCOMM) | Identify-only (untested) | Only a Band already set up (low) | Microsoft |
