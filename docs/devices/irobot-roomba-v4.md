@@ -76,8 +76,10 @@ The list is from roombapy-prime. Owners have reported `G1`, `N1`, `W1`, `Y3` and
    GET https://disc-prod.iot.irobotapi.com/v1/discover/endpoints?country_code=<CC>
    ```
 
-   Read the Gigya API key/data-center domain and the selected deployment's
-   `httpBase`, `httpBaseAuth`, `mqttAts`, `irbtTopics` and `awsRegion`.
+   Read the Gigya API key/data-center domain. `deployments` has an `httpBase`,
+   `httpBaseAuth`, `mqttAts`, `irbtTopics` and `awsRegion` for each of several
+   deployments. Log in at the `httpBase` of the one in `current_deployment`, and
+   keep the others: step 4 needs them.
 
 2. **Gigya account login**
 
@@ -113,12 +115,26 @@ The list is from roombapy-prime. Owners have reported `G1`, `N1`, `W1`, `Y3` and
 
 4. **Select the robot/token**
 
-   Accept both response shapes: top-level IoT fields in the held app and
-   `connection_tokens` lists in newer clients. The selected token's `devices`
-   must include the intended BLID, and its `clientid` claim must equal the MQTT
-   client ID. The `password` in robot metadata is the robot's local MQTT
-   password (`:1:<epoch>:<value>`, used whole), never the cloud one. Local
-   control with it is reported only on W155040.
+   Use the entry of `connection_tokens` whose `devices` include the robot's
+   BLID. If there is none, read the same fields at the top level of the reply,
+   where the client ID is called `iot_clientid`. If they aren't there either, take
+   the first entry: roombapy-prime has confirmed `devices` only in replies for
+   robots from before V4. Take the token, its signature, the authorizer name and
+   the client ID from the same place.
+
+   The token is base64 of a JSON object. Its `devices` must have a key for the
+   BLID, because the token is good for no other robot, and its `clientid` must
+   equal the MQTT client ID.
+
+   The robot's `svcDeplId` names its own deployment, which isn't always the
+   current one. Take `mqttAts` and `irbtTopics` from that one.
+
+   The spec says all of this under `issues_credentials`, in a form a program
+   can follow.
+
+   The `password` in robot metadata is the robot's local MQTT password
+   (`:1:<epoch>:<value>`, used whole), never the cloud one. Local control with
+   it is reported only on W155040.
 
 Tokens live for roughly five minutes in the public implementation, which
 refreshes `/v2/login` every four minutes. Treat those as observed timings, not a
@@ -147,7 +163,7 @@ SigV4 and the IoT custom authorizer—are distinct.
 
 ## Custom-authorizer MQTT
 
-Connect to the deployment's `mqttAts`. The app-compatible route is MQTT 3.1.1
+Connect to the `mqttAts` of the robot's deployment. The app-compatible route is MQTT 3.1.1
 over WebSocket/TLS:
 
 | Property | Value |
@@ -180,13 +196,17 @@ before expiry; duplicate IDs can evict one another.
 
 ## Topics and commands
 
-Commands use the deployment's prefix:
+Commands use the prefix of the robot's own deployment:
 
 ```text
 {irbtTopics}/things/{blid}/cmd
 ```
 
 `v011-irbthbu` is one observed production value, not a universal constant.
+roombapy-prime reports a Combo 105 that had moved to `v011` while `v007` was
+still the current deployment. Under `v007`'s prefix it acknowledged commands and
+ignored them.
+
 Payloads have the same shape as the legacy command envelope:
 
 ```json
