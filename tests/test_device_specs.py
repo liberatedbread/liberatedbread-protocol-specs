@@ -1139,6 +1139,32 @@ def test_entity_roles_come_from_the_documented_vocabulary(specs):
 # A camera spec is NOT in this state and is exempted below: its surface is the
 # `camera:` block, which a viewer consumes directly.
 ENTITYLESS_CONTROL_SURFACES = {
+    "avm-fritzbox": (
+        "The devices belong to the box and differ in every home. Each command "
+        "needs an identifier (AIN or UID) read from the box first."
+    ),
+    "eq3-max-cube": (
+        "State and set points live in packed records inside base64 text, which "
+        "no entity mapping can address."
+    ),
+    "pppp-p2p-camera": (
+        "The session is its own protocol and needs a client; no single command "
+        "can be sent alone."
+    ),
+    "salus-it600": (
+        "Each write needs a device object copied from read_all, and values are "
+        "found by device, not by a fixed path."
+    ),
+    "skybell-chime": (
+        "Each request needs the current time, which an entity can't fill in."
+    ),
+    "skybell-doorbell": (
+        "The only local requests work during set-up."
+    ),
+    "wd-mycloud": (
+        "Replies on OS 5 are XML behind a cookie login, and the keys of the OS "
+        "3 JSON replies are not recorded."
+    ),
     "davis-weatherlink-live": "Every reading sits in data.conditions, whose records "
                               "differ in number and order by station, so no fixed "
                               "path names a sensor.",
@@ -3864,8 +3890,8 @@ PRODUCT_FIXED_LAN_ADDRESSES = {
     # ServerlessNabaztag's head-button setup AP uses the same product-fixed IP.
     "192.168.0.1": frozenset({
         "frigidaire-portable-ac", "frigidaire-window-ac", "nabaztag-tag-serverless",
-        "tplink-tapo-klap",
-        "docs/devices/frigidaire-local-api-audit.md", "docs/devices/frigidaire-ac.md",
+        "tplink-tapo-klap", "docs/devices/frigidaire-local-api-audit.md",
+        "docs/devices/frigidaire-ac.md", "lg-thinq", "tplink-archer-routers",
     }),
     # docker-wyze-bridge's documented STREAM_AUTH example client addresses.
     "192.168.0.10": frozenset({"wyze-bridge-camera"}),
@@ -3873,8 +3899,9 @@ PRODUCT_FIXED_LAN_ADDRESSES = {
     "192.168.0.20": frozenset({"wyze-bridge-camera"}),
     # AR.Drone 1.0/2.0 AP; Govee SoftAP provisioning socket; OpenWrt's own default.
     "192.168.1.1": frozenset({
-        "parrot-arsdk-drone", "govee-rgb-light", "govee-rgbic-light",
-        "govee-home-apk-v7.5.30", "docs/router-setup.md",
+        "parrot-arsdk-drone", "govee-rgb-light", "govee-rgbic-light", "govee-home-apk-v7.5.30",
+        "docs/router-setup.md", "lg-thinq", "lippert-onecontrol-ble", "skybell-doorbell",
+        "starlink-dish", "tplink-archer-routers",
     }),
     # MikroTik RouterOS's own default.
     "192.168.88.1": frozenset({"docs/router-setup.md", "mikrotik-routeros"}),
@@ -3885,13 +3912,13 @@ PRODUCT_FIXED_LAN_ADDRESSES = {
     # Hikvision's documented factory-default camera address.
     "192.168.1.64": frozenset({"hikvision-isapi-camera"}),
     # Novatek dashcam AP default (INNOVV K-series web UI).
-    "192.168.1.254": frozenset({"innovv-k7-capture-plan"}),
+    "192.168.1.254": frozenset({"innovv-k7-capture-plan", "novatek-dashcam"}),
     # ESP-style SoftAP default (SP108E, LED Space, BanlanX, ESPHome fallback…).
     "192.168.4.1": frozenset({
         "banlanx-sp6xxe", "govee-rgbic-light", "led-shop-sp108e", "led-space",
-        "autobaba-led-backpack", "flowtoys-props", "esphome-device",
-        "govee-home-apk-v7.5.30", "docs/AUTODETECTION.md", "neurio-w1-hem",
-        "flame-boss-controllers", "ecoflow-ble", "picobrew-picostill",
+        "autobaba-led-backpack", "flowtoys-props", "esphome-device", "govee-home-apk-v7.5.30",
+        "docs/AUTODETECTION.md", "neurio-w1-hem", "flame-boss-controllers", "ecoflow-ble",
+        "picobrew-picostill", "cielo-mrcool-smarthvac", "mill-heat",
     }),
     # The Tank Utility propane monitor's set-up network.
     "192.168.14.1": frozenset({"tank-utility-monitor"}),
@@ -3901,7 +3928,7 @@ PRODUCT_FIXED_LAN_ADDRESSES = {
         "docs/devices/frigidaire-local-api-audit.md", "docs/devices/frigidaire-ac.md",
     }),
     # Valetudo provisioning AP; June oven's captive-DNS answer.
-    "192.168.8.1": frozenset({"valetudo", "docs/devices/june-oven-lan-recon.md"}),
+    "192.168.8.1": frozenset({"valetudo", "docs/devices/june-oven-lan-recon.md", "ezviz-camera"}),
     # Aqara hub setup-AP HTTPS default (from the Aqara Home 4.2.1 app binary; the
     # address is the app's built-in default, the path is a placeholder).
     "192.168.5.1": frozenset({"aqara-hub", "valetudo"}),
@@ -3911,14 +3938,14 @@ PRODUCT_FIXED_LAN_ADDRESSES = {
     # the iKamand's setup AP.
     "192.168.10.1": frozenset({
         "rachio-controller", "rabbit-air-purifier", "schlage-wifi-local-surface",
-        "kamado-joe-ikamand",
+        "kamado-joe-ikamand", "ryze-tello",
     }),
     # Parrot Bebop/Anafi and Insta360 camera APs.
     "192.168.42.1": frozenset({"parrot-arsdk-drone", "insta360-camera"}),
     # Dyson setup-AP MQTT broker (non-EC categories).
     "192.168.60.1": frozenset({"dyson-air-purifier"}),
     # OpenGarage device-AP web UI.
-    "192.168.100.1": frozenset({"opengarage"}),
+    "192.168.100.1": frozenset({"opengarage", "starlink-dish"}),
     # iRobot Create 3 over USB-C RNDIS Ethernet.
     "192.168.186.2": frozenset({"irobot-create3"}),
     # HF-LPB100 module SoftAP (Mi-Light bridge and kin).
@@ -3937,6 +3964,17 @@ PRODUCT_FIXED_LAN_ADDRESSES = {
     "172.16.0.1": frozenset({"lifx-z"}),
     # Enphase Envoy AP-mode gateway.
     "172.30.1.1": frozenset({"enphase-envoy"}),
+    "10.201.126.241": frozenset({"amazon-echo-dot"}),
+    "192.168.11.1": frozenset({"amazon-echo-dot"}),
+    "192.168.178.1": frozenset({"avm-fritzbox"}),
+    "192.168.86.1": frozenset({"google-wifi-onhub"}),
+    "192.168.120.254": frozenset({"lg-thinq"}),
+    "192.168.137.1": frozenset({"microsoft-xbox-smartglass"}),
+    "192.168.43.22": frozenset({"novatek-dashcam"}),
+    "192.168.240.1": frozenset({"ring-doorbell"}),
+    "192.168.68.1": frozenset({"tplink-deco"}),
+    "192.168.0.222": frozenset({"eq3-max-cube"}),
+    "192.168.1.2": frozenset({"lippert-onecontrol-ble"}),
 }
 
 # Two of the product-fixed addresses are ALSO the commonest home-router

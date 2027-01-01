@@ -616,6 +616,130 @@ spec's `device.setup` block; the patterns are explained in
 | [Withings Steel HR](withings-steel-hr.md) | Bluetooth Low Energy | Identify-only (untested) | Side button, then pair with a code (medium) | Withings |
 | [WowWee MiP](wowwee-mip.md) | BLE GATT | Spec Available (untested) | ble_direct (medium) | WowWee |
 | [Zwift Click / Play / Ride controllers](zwift-controllers.md) | BLE | Spec Available (untested) | `ble_direct` (medium) | Zwift |
+| [Aiper pool robot](aiper-pool-robot.md) | BLE + AWS IoT | Spec Available (untested) | BLE (ECDH on AES models); account for cloud | Aiper |
+| [Amazon Echo Dot](amazon-echo-dot.md) | WiFi (HTTP in setup mode) | Identify-only (untested) | Alexa app and account (medium) | Amazon |
+| [AirPlay receivers (RAOP)](apple-airplay-raop.md) | Wi-Fi/Ethernet, mDNS and RTSP | Identify-only (untested) | None, it announces itself (medium) | Apple and others (active) |
+| [ATC_BLE_OEPL E-Paper Tag Firmware](atc-ble-oepl.md) | BLE | Spec Available (untested) | Community firmware (medium) | OpenEPaperLink community |
+| [Atmotube PRO 2](atmotube-pro-2.md) | BLE (GATT, MCUmgr) | Spec Available (untested) | None needed (medium) | ATMO (Atmotube) (active) |
+| [Atmotube PRO and PLUS](atmotube-pro.md) | BLE (advertisement and GATT) | Spec Available (untested) | None needed (medium) | ATMO (Atmotube) (active) |
+| [Aura Digital Frame](aura-digital-frame.md) | BLE for setup, cloud | Spec Available (untested) | Aura app | Aura Home |
+| [AVM FRITZ!Box](avm-fritzbox.md) | WiFi (HTTP XML and JSON, TR-064) | Spec Available (untested) | Web page, then a FRITZ!Box user (medium) | AVM (active) |
+| [AwoX SmartLIGHT / EGLO connect](awox-eglo-connect.md) | BLE (Telink mesh, encrypted) | Identify-only (untested) | Mesh values from the AwoX account, or reset (medium) | AwoX / EGLO (active) |
+| [Baseus Security X1 Pro](baseus-x1-pro.md) | Wi-Fi, PPPP over UDP with a private frame | Spec Available (untested) | Vendor app and cloud account (low) | Baseus (active) |
+| [Beyond Power VOLTRA I](beyond-power-voltra.md) | BLE | Spec Available (untested) | None needed; ~5 s handshake after connect | Beyond Power |
+| [Blipblox](blipblox.md) | USB serial and MIDI | Spec Available (untested) | None, plug in the cable (medium) | Playtime Engineering (active) |
+| [Brivo Mobile Pass](brivo-mobile-key.md) | BLE (per-vendor reader services) | Identify-only (untested) | Cloud-issued mobile pass (low) | Brivo (active) |
+| [Broadlink RM4 Universal Remotes](broadlink-rm4.md) | WiFi (UDP 80, AES) | Spec Available (untested) | Reset button, then one Wi-Fi packet or the vendor app (medium) | Hangzhou BroadLink Technology (active) |
+| [BWT pool robot](bwt-pool-robot.md) | BLE (Tuya) | Identify-only (untested) | Tuya BLE pairing (cloud-issued local key) | BWT Holding GmbH / Tuya |
+| [Cambridge Audio StreamMagic](cambridge-audio-streammagic.md) | Wi-Fi/Ethernet, HTTP and WebSocket on port 80 | Spec Available (untested) | Ethernet, access point or Bluetooth (medium) | Cambridge Audio (active) |
+| [Canary Camera](canary-camera.md) | BLE for setup, cloud | Identify-only (untested) | Canary app | Canary Connect |
+| [Carrier Infinity / Bryant Evolution](carrier-infinity.md) | RS-485 bus, RS-232 through a SAM | Spec Available (untested) | RS-485 adapter on A, B, C | Carrier |
+| [Casio Bluetooth watches](casio-watches.md) | BLE | Spec Available (untested) | Hold the connect button | Casio |
+| [Cielo Breez / MRCOOL SmartHVAC](cielo-mrcool-smarthvac.md) | BLE (text lines) | Spec Available (untested) | Six-digit PIN or Wi-Fi setup | Cielo WiGle |
+| [Colmi / Yawell smart rings](colmi-yawell-rings.md) | BLE | Spec Available (untested) | No pairing | Colmi / Yawell |
+| [COROS PACE 3](coros-pace-3.md) | BLE | Spec Available (untested) | No pairing seen | COROS |
+| [De'Longhi Pinguino Bluetooth Remote](delonghi-pinguino-ble-remote.md) | BLE (HID, client acts as the remote) | Spec Available (untested) | Hold MODE, bond | De'Longhi |
+| [Dexcom G7](dexcom-g7.md) | BLE (authenticated) | Identify-only (untested) | Vendor app (low) | Dexcom (active) |
+| [DJI Osmo Action / Osmo 360](dji-osmo.md) | BLE | Spec Available (untested) | Accept on the camera's screen | DJI |
+| [DYMO LabelWriter 550 and 5XL](dymo-labelwriter-550.md) | USB and LAN | Identify-only (untested) | Network cable (medium) | DYMO (Newell Brands) |
+| [ECHONET Lite node](echonet-lite.md) | UDP 3610 (ECHONET Lite, multicast) | Spec Available (untested) | None; local multicast, no auth (medium) | ECHONET Consortium (active) |
+| [Elegoo 3D Printer (SDCP)](elegoo-sdcp-printer.md) | WiFi (WebSocket, UDP) | Spec Available (untested) | On the printer's screen (medium) | Elegoo |
+| [eQ-3 MAX! Cube LAN Gateway](eq3-max-cube.md) | LAN (TCP 62910, UDP 23272) | Spec Available (untested) | Wired Ethernet, no password | eQ-3 |
+| [Escea Network Gas Fireplace](escea-fireplace.md) | Wi-Fi/LAN (UDP 3300) | Spec Available (untested) | Wired Ethernet, no password | Escea |
+| [eufy Smart Scale T9140](eufy-t9140-scale.md) | BLE | Spec Available (untested) | None needed (low) | eufy (Anker Innovations) (active) |
+| [eufy Ear Thermometer T9170](eufy-t9170-thermometer.md) | BLE | Spec Available (untested) | None needed (low) | eufy (Anker Innovations) (active) |
+| [eufy Blood Pressure Monitor T9201](eufy-t9201-blood-pressure.md) | BLE | Spec Available (untested) | None needed (low) | eufy (Anker Innovations) (active) |
+| [EyezOn EnvisaLink](eyezon-envisalink.md) | WiFi (TCP 4025 TPI, DSC/Vista/UNO) | Spec Available (untested) | Commissioned on the EyezOn portal; local after (medium) | Envisacor / EyezOn (active) |
+| [EZVIZ Camera](ezviz-camera.md) | Wi-Fi (RTSP), BLE for setup | Spec Available (untested) | EZVIZ app | EZVIZ (Hikvision) |
+| [Fender Tone Master Pro](fender-tone-master-pro.md) | Bluetooth LE, framed protocol buffers | Spec Available (untested) | Turn on Bluetooth in the menu (medium) | Fender (active) |
+| [Fermob Connected Lamps (Linkio)](fermob-linkio-lamps.md) | BLE (Linkio, scrambled) | Identify-only (untested) | Connect and exchange keys (medium) | Fermob (active) |
+| [Flywheel Home Bike](flywheel-home-bike.md) | BLE | Spec Available (untested) | None needed (BLE) | Flywheel Sports / Life Fitness (ICG) |
+| [Furrion Chill App Thermostat](furrion-rv.md) | BLE (probably Tuya) | Identify-only (untested) | Furrion Control app, hold SLEEP/APP | Furrion (Lippert) |
+| [Futurehome Charge (EV charger)](futurehome-charge.md) | BLE (config) + OCPP 1.6-J | Identify-only (untested) | BLE config with encrypted bond (low) | Futurehome (active) |
+| [Garmin watches and trackers](garmin-wearables.md) | BLE | Identify-only (untested) | Pair from the watch menu | Garmin |
+| [GE iTwinkle Lights (Wi-Fi)](ge-itwinkle-wifi.md) | WiFi (UDP text) | Identify-only (untested) | Join the box's own network (low) | GE (unsupported) |
+| [GE iTwinkle Lights (Bluetooth)](ge-itwinkle.md) | Bluetooth Classic RFCOMM/SPP | Spec Available (untested) | Bluetooth pairing (medium) | GE (unsupported) |
+| [Gicisky E-Paper Tag](gicisky-esl.md) | BLE | Spec Available (untested) | None (medium) | PickSmart (Gicisky) |
+| [Glowforge with ForgeFIRM](glowforge-forgefirm.md) | WiFi (HTTPS, Grbl on TCP) | Spec Available (untested) | Community firmware (medium) | Glowforge |
+| [Google Wifi and OnHub](google-wifi-onhub.md) | WiFi (HTTP JSON) | Spec Available (untested) | Google Home app and account (medium) | Google (active) |
+| [homerunPET Wi-Fi Appliances](homerunpet-appliances.md) | BLE setup, then vendor cloud | Identify-only (untested) | Vendor app (low) | homerunPET (active) |
+| [Huawei SUN2000 Inverter and LUNA2000 Battery](huawei-sun2000.md) | Modbus TCP (502, 6607) | Spec Available (untested) | Modbus TCP switched on in the installer app (medium) | Huawei (active) |
+| [Huawei Watch Fit 4](huawei-watch-fit-4.md) | Bluetooth Classic (RFCOMM) | Identify-only (untested) | Pair, then key exchange | Huawei |
+| [Hubspace (Afero) Fans, Lights and Plugs](hubspace-afero.md) | UART (on-board), cloud | Identify-only (untested) | Replace the radio module (low) | Afero / The Home Depot (active) |
+| [IAMMETER Wi-Fi Energy Meter](iammeter-energy.md) | WiFi (HTTP, MQTT, Modbus TCP) | Spec Available (untested) | The meter's own hotspot and web page (medium) | IAMMETER (active) |
+| [iFit / FitPro cardio equipment](ifit-fitpro.md) | BLE | Spec Available (untested) | None needed; security unlock gates some writes | iFIT (ICON Health & Fitness) |
+| [iFreqTech WM500 Speaker Microphone](ifreqtech-wm500.md) | Bluetooth Classic | Identify-only (untested) | Pair with the radio adapter (medium) | Quanzhou KST Electronics |
+| [IKEA DIRIGERA Hub](ikea-dirigera.md) | WiFi (HTTPS JSON, WebSocket) | Spec Available (untested) | Press the hub's button (medium) | IKEA (active) |
+| [Jibo Social Robot](jibo-robot.md) | WiFi (WebSocket) | Spec Available (untested) | Community server (low) | Jibo Inc. |
+| [Lenovo Watch 9 and Watch X](lenovo-hybrid-watches.md) | BLE | Spec Available (untested) | Shake or press to confirm | Lenovo |
+| [LG NetCast Smart TV](lg-netcast.md) | WiFi (HTTP XML) | Spec Available (untested) | TV menu, then a six digit key on screen (medium) | LG (unsupported) |
+| [LG soundbars](lg-soundbar.md) | Wi-Fi TCP 9741 (encrypted JSON) or Bluetooth serial | Spec Available (untested) | Bluetooth LE or access point (medium) | LG Electronics (active) |
+| [LG ThinQ Appliances](lg-thinq.md) | WiFi, BLE (cloud control) | Identify-only (untested) | LG ThinQ app and account (low) | LG |
+| [Linksys Velop Mesh Wi-Fi](linksys-velop.md) | WiFi (HTTP JSON, JNAP) | Spec Available (untested) | Linksys app over Bluetooth, then the admin password (medium) | Linksys (active) |
+| [Loops Lab Loopstage](loops-lab.md) | BLE | Identify-only (untested) | No pairing seen | Loops Lab |
+| [Lume Cube Lume Control Lights](lume-control-mesh-lights.md) | BLE (Bluetooth Mesh, maker messages) | Identify-only (untested) | Bluetooth Mesh provisioning (medium) | Lume Cube (active) |
+| [Lume Cube RGB Panel Pro](lume-cube-panel-pro.md) | BLE (Telink mesh, encrypted) | Identify-only (untested) | Log in with the mesh name and password (medium) | Lume Cube (active) |
+| [Lume Cube 1.0 / 2.0 / Air](lume-cube.md) | BLE | Spec Available (untested) | None (medium) | Lume Cube (active) |
+| [Kuri Home Robot](mayfield-kuri.md) | BLE for setup, then WiFi | Spec Available (untested) | BLE Wi-Fi provisioning (medium) | Mayfield Robotics |
+| [Mellow Sous Vide Cooker](mellow-sous-vide.md) | WiFi (vendor cloud, dead) | Identify-only (untested) | Screen flash, no longer completes (medium) | Mellow Inc (shut down) |
+| [Melnor RainCloud Water Timer Hub](melnor-raincloud.md) | LAN (WebSocket and HTTP, client is the server) | Spec Available (untested) | DNS redirect to your own server | Melnor |
+| [Microsoft Xbox Console (SmartGlass)](microsoft-xbox-smartglass.md) | WiFi (UDP) | Spec Available (untested) | On the TV or in the Xbox app (medium) | Microsoft |
+| [Mill Gen 3 Wi-Fi Heaters and Socket](mill-heat.md) | Wi-Fi/LAN (HTTP JSON) | Spec Available (untested) | Local API option, optional API key | Mill International |
+| [Muse headbands](muse-headband.md) | BLE | Spec Available (untested) | No pairing | InteraXon |
+| [Nixplay Photo Frame](nixplay-frame.md) | Wi-Fi, cloud | Identify-only (untested) | On the frame | Nixplay |
+| [Nokē Bluetooth Smart Padlock](noke-padlock.md) | BLE (vendor GATT, AES session) | Spec Available (untested) | Account + cloud enrolment; unlock cloud-gated (medium) | Nokē / Fuz Designs (abandoned) |
+| [CMF Buds 2a](nothing-cmf-buds.md) | Bluetooth Classic serial (RFCOMM), private service | Spec Available (untested) | Bluetooth pairing (medium) | Nothing Technology (active) |
+| [Novatek Dashcam](novatek-dashcam.md) | Wi-Fi (HTTP, RTSP) | Spec Available (untested) | Camera's own Wi-Fi | Many brands (Novatek chip) |
+| [OpenEPaperLink Access Point](openepaperlink-ap.md) | WiFi (HTTP and WebSocket) | Spec Available (untested) | SoftAP web page (medium) | OpenEPaperLink community |
+| [Paradox alarm (IP150/PCS module)](paradox-ip-module.md) | WiFi (TCP 10000 Neware-IP, AES-256-ECB) | Identify-only (untested) | Module password + user code on the LAN (medium) | Paradox Security Systems (active) |
+| [PETKIT Bluetooth Accessories](petkit-ble-accessories.md) | BLE (framed, app-layer login) | Spec Available (untested) | None needed; an app-owned unit needs its secret (low) | PETKIT (active) |
+| [PETKIT Wi-Fi Feeders and Litter Boxes](petkit-wifi-appliances.md) | BLE setup, then vendor cloud | Identify-only (untested) | Vendor app (low) | PETKIT (active) |
+| [Phomemo Label Printers](phomemo-label-printers.md) | Bluetooth Classic | Spec Available (untested) | Bluetooth pairing (medium) | Zhuhai Quin Technology |
+| [Poshiji PSJ E-Paper Tag](poshiji-esl.md) | BLE | Spec Available (untested) | None (medium) | Poshiji |
+| [PowerUp 3.0 Paper Airplane](powerup-3-paper-airplane.md) | BLE | Spec Available (untested) | None (medium) | TailorToys |
+| [PPPP / P2P Camera](pppp-p2p-camera.md) | Wi-Fi (UDP) | Spec Available (untested) | Vendor app | Many brands |
+| [Pure Electric scooter](pure-electric-scooter.md) | BLE | Spec Available (untested) | None on the wire; PIN lock exists | Pure Electric |
+| [Qingping on a Private MQTT Broker](qingping-private-mqtt.md) | WiFi (MQTT) | Spec Available (untested) | Vendor developer site once, then your broker (medium) | Qingping (Cleargrass) (active) |
+| [Rademacher HomePilot / SmartHome Box](rademacher-homepilot.md) | WiFi (HTTP, salted-SHA256 login) | Spec Available (untested) | On the LAN, no setup if networked (medium) | Rademacher (active) |
+| [Ring Doorbell, Camera and Chime](ring-doorbell.md) | BLE for setup, cloud | Identify-only (untested) | Ring app | Ring (Amazon) |
+| [Rokid Glasses](rokid-glasses.md) | BLE, Bluetooth Classic, Wi-Fi Direct | Identify-only (untested) | Vendor app or SDK | Rokid |
+| [Ryze Tello](ryze-tello.md) | Wi-Fi (UDP) | Spec Available (untested) | Drone's own Wi-Fi | Ryze / DJI |
+| [Salus iT600 Smart Home Gateway](salus-it600.md) | Wi-Fi/LAN (encrypted HTTP JSON) | Spec Available (untested) | EUID from the label, local mode on | Salus Controls |
+| [SENEC.Home V2.1 / V3 Battery](senec-home-v3.md) | WiFi/LAN (HTTPS) | Spec Available (untested) | None for readings; a portal-approved token for port 4424 (medium) | SENEC (active) |
+| [SkyBell Chime](skybell-chime.md) | Wi-Fi (UDP search, HTTP) | Spec Available (untested) | SkyBell app | SkyBell |
+| [SkyBell Video Doorbell](skybell-doorbell.md) | Wi-Fi (HTTP or CoAP in setup) | Spec Available (untested) | SkyBell app | SkyBell |
+| [Somfy Bluetooth motor](somfy-ble-motor.md) | BLE (vendor GATT, PIN + ECDH) | Identify-only (untested) | Pair with PIN; encrypted auth (low) | Somfy (active) |
+| [Sony 1000X headphones](sony-headphones-mdr.md) | Bluetooth Classic serial (RFCOMM), private service | Spec Available (untested) | Bluetooth pairing (medium) | Sony (active) |
+| [Sony PlayStation 4 (Second Screen)](sony-ps4-second-screen.md) | WiFi (UDP, encrypted TCP) | Spec Available (untested) | Console menu, then PIN and a PSN credential (medium) | Sony |
+| [SPAN Panel (MAIN 32)](span-panel.md) | WiFi/LAN (MQTT over TLS, REST) | Spec Available (untested) | Door switch or passphrase, then register (medium) | SPAN (active) |
+| [Starlink Dish and Router](starlink-dish.md) | LAN (gRPC) | Spec Available (untested) | Starlink app (medium); local control needs no account | SpaceX |
+| [SteelSeries Free](steelseries-free.md) | Bluetooth Classic HID (gamepad or iCade keyboard) | Identify-only (untested) | Bluetooth pairing, code 0000 if asked (medium) | SteelSeries (abandoned) |
+| [Sungrow Inverter with WiNet-S / WiNet-S2](sungrow-winet.md) | Modbus TCP (502) | Spec Available (untested) | Ethernet with DHCP, or the vendor app over the dongle's hotspot (medium) | Sungrow (active) |
+| [Super73 connected e-bike](super73-ebike.md) | BLE | Identify-only (untested) | Account login (gates the bike) | Super73 / Comodule |
+| [Tapplock ONE / ONE+](tapplock.md) | BLE (Nordic UART, cloud-key) | Identify-only (untested) | Account + cloud claiming; fingerprint local (low) | Tapplock (unsupported) |
+| [Tesla vehicle (local BLE)](tesla-vehicle-ble.md) | BLE | Spec Available (untested) | Key enrolment (NFC card / paired phone) | Tesla, Inc. |
+| [Therabody Theragun and Recovery Devices](therabody-theragun.md) | BLE (framed commands) | Spec Available (untested) | None needed (low) | Therabody (active) |
+| [TP-Link Archer Routers](tplink-archer-routers.md) | WiFi (HTTP, RSA and AES encrypted forms) | Spec Available (untested) | Web page or Tether, then the admin password (medium) | TP-Link (active) |
+| [TP-Link Deco Mesh Wi-Fi](tplink-deco.md) | WiFi (HTTPS, RSA and AES encrypted JSON) | Spec Available (untested) | Deco app and TP-Link ID once, then the owner password (medium) | TP-Link (active) |
+| [Typhur Sync Gold Meat Thermometer](typhur-sync-gold.md) | 915 MHz radio, BLE | Identify-only (untested) | Vendor app (low) | Typhur (active) |
+| [Uplift / Jiecang standing desk](uplift-desk-ble.md) | BLE | Spec Available (untested) | None needed (unauthenticated) | Jiecang (retailed as Uplift Desk) |
+| [Upright GO](upright-go.md) | BLE | Spec Available (untested) | No pairing seen | Upright |
+| [Urtopia smart e-bike](urtopia-ebike.md) | BLE | Spec Available (untested) | Cloud-assisted binding | New Urtopia |
+| [Viatom / Wellue O2Ring Oximeters](viatom-o2ring.md) | BLE (framed requests) | Spec Available (untested) | None needed (low) | Viatom (Shenzhen Viatom Technology) (active) |
+| [WD My Cloud NAS](wd-mycloud.md) | LAN (HTTP, XML and JSON) | Spec Available (untested) | Web page, then the administrator password (low) | Western Digital (active) |
+| [Worx Landroid Robot Mowers](worx-landroid.md) | Wi-Fi/LAN (HTTP JSON) on 2014-2016 models, BLE on later ones | Spec Available (untested) | Mower PIN (old models) | Worx (Positec) |
+| [xBloom Studio / Original Coffee Machine](xbloom-ble.md) | BLE | Spec Available (untested) | None, connect directly (medium) | xBloom (active) |
+| [Yamaha MusicCast](yamaha-musiccast.md) | Wi-Fi/Ethernet, HTTP JSON on port 80 and UDP events | Spec Available (untested) | Ethernet, or Wi-Fi with the vendor app or WPS (medium) | Yamaha (active) |
+| [Yamaha AV receivers (YNCA)](yamaha-ynca.md) | Ethernet/Wi-Fi TCP 50000 or RS-232, text lines | Spec Available (untested) | Ethernet or RS-232, turn on Network Standby (medium) | Yamaha (active) |
+| [YI Home Camera](yi-home-camera.md) | Wi-Fi | Spec Available (untested) | YI Home app | YI Technology |
+| [Zeemote JS1](zeemote-js1.md) | Bluetooth Classic (RFCOMM) | Identify-only (untested) | PIN 0000 | Zeemote |
+| [Zendure SolarFlow](zendure-solarflow.md) | BLE (JSON) | Spec Available (untested) | None, connect directly (medium) | Zendure (active) |
+| [Zeo Sleep Manager Pro](zeo-sleep-manager.md) | Bluetooth Classic (RFCOMM) | Identify-only (untested) | Lift off dock, pair | Zeo |
+| [Zhsunyco easyTag E-Paper Tag](zhsunyco-easytag-esl.md) | BLE | Spec Available (untested) | None (low) | Zhsunyco |
+| [Zhsunyco WOLINK E-Paper Tag](zhsunyco-wolink-esl.md) | BLE | Spec Available (untested) | None (medium) | Zhsunyco |
+| [Eve Matter accessories](eve-matter.md) | Matter (Thread/Wi-Fi) | Identify-only (untested) | Matter commissioning with setup code (medium) | Eve Systems (active) |
+| [Futurehome Smarthub](futurehome-smarthub.md) | Local MQTT (FIMP, TCP 1884) | Spec Available (untested) | Enable local broker in app, then LAN MQTT (low) | Futurehome (active) |
+| [Homematic IP (CCU/HCU hub)](homematic-ip.md) | WiFi (XML-RPC/JSON-RPC, or HCU WebSocket) | Spec Available (untested) | Teach-in on hub; LAN API, enable auth (medium) | eQ-3 / Homematic IP (active) |
 
 ## Not everything here was liberated
 

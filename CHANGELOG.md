@@ -8,6 +8,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **124 more devices from the research archive that had no spec.** As in the first batch, none was
+  tried on our hardware, each fact is graded, and each page has a "How sure are we?" section.
+  `aiper-pool-robot`, `amazon-echo-dot`, `apple-airplay-raop`, `atc-ble-oepl`, `atmotube-pro`,
+  `atmotube-pro-2`, `aura-digital-frame`, `avm-fritzbox`, `awox-eglo-connect`, `baseus-x1-pro`,
+  `beyond-power-voltra`, `blipblox`, `brivo-mobile-key`, `broadlink-rm4`, `bwt-pool-robot`,
+  `cambridge-audio-streammagic`, `canary-camera`, `carrier-infinity`, `casio-watches`,
+  `cielo-mrcool-smarthvac`, `colmi-yawell-rings`, `coros-pace-3`, `delonghi-pinguino-ble-remote`,
+  `dexcom-g7`, `dji-osmo`, `dymo-labelwriter-550`, `echonet-lite`, `elegoo-sdcp-printer`,
+  `eq3-max-cube`, `escea-fireplace`, `eufy-t9140-scale`, `eufy-t9170-thermometer`,
+  `eufy-t9201-blood-pressure`, `eve-matter`, `eyezon-envisalink`, `ezviz-camera`,
+  `fender-tone-master-pro`, `fermob-linkio-lamps`, `flywheel-home-bike`, `furrion-rv`,
+  `futurehome-charge`, `futurehome-smarthub`, `garmin-wearables`, `ge-itwinkle`, `ge-itwinkle-wifi`,
+  `gicisky-esl`, `glowforge-forgefirm`, `google-wifi-onhub`, `homematic-ip`, `homerunpet-appliances`,
+  `huawei-sun2000`, `huawei-watch-fit-4`, `hubspace-afero`, `iammeter-energy`, `ifit-fitpro`,
+  `ifreqtech-wm500`, `ikea-dirigera`, `jibo-robot`, `lenovo-hybrid-watches`, `lg-netcast`,
+  `lg-soundbar`, `lg-thinq`, `linksys-velop`, `loops-lab`, `lume-control-mesh-lights`, `lume-cube`,
+  `lume-cube-panel-pro`, `mayfield-kuri`, `mellow-sous-vide`, `melnor-raincloud`,
+  `microsoft-xbox-smartglass`, `mill-heat`, `muse-headband`, `nixplay-frame`, `noke-padlock`,
+  `nothing-cmf-buds`, `novatek-dashcam`, `openepaperlink-ap`, `paradox-ip-module`,
+  `petkit-ble-accessories`, `petkit-wifi-appliances`, `phomemo-label-printers`, `poshiji-esl`,
+  `powerup-3-paper-airplane`, `pppp-p2p-camera`, `pure-electric-scooter`, `qingping-private-mqtt`,
+  `rademacher-homepilot`, `ring-doorbell`, `rokid-glasses`, `ryze-tello`, `salus-it600`,
+  `senec-home-v3`, `skybell-chime`, `skybell-doorbell`, `somfy-ble-motor`, `sony-headphones-mdr`,
+  `sony-ps4-second-screen`, `span-panel`, `starlink-dish`, `steelseries-free`, `sungrow-winet`,
+  `super73-ebike`, `tapplock`, `tesla-vehicle-ble`, `therabody-theragun`, `tplink-archer-routers`,
+  `tplink-deco`, `typhur-sync-gold`, `uplift-desk-ble`, `upright-go`, `urtopia-ebike`,
+  `viatom-o2ring`, `wd-mycloud`, `worx-landroid`, `xbloom-ble`, `yamaha-musiccast`, `yamaha-ynca`,
+  `yi-home-camera`, `zeemote-js1`, `zendure-solarflow`, `zeo-sleep-manager`, `zhsunyco-easytag-esl`,
+  `zhsunyco-wolink-esl`.
+- **More facts for 19 existing specs** from research that had not been checked against them. The
+  Lippert spec also gets back the blocks it was first published without. Its cipher constants stay out.
+  `airthings-wave-family`, `apple-airpods-pro-3-aap`, `brother-embroidery-lan`,
+  `casambi-evolution-ble`, `enphase-iqbattery-ble`, `eufymake-e1`, `fichero-d11-printer`,
+  `ikea-tradfri-gateway`, `laifen-wave-tb92`, `lippert-onecontrol-ble`, `neeo-brain`,
+  `nest-learning-thermostat-gen2-nolongerevil`, `rain-bird`, `roku-ecp`, `sengled-wifi-bulb`,
+  `somfy-tahoma-developer-mode`, `sonoff-ewelink-lan`, `tplink-kasa-smart-plug`, `tplink-tapo-klap`.
+
 - **115 devices from the research archive that had no spec.** None was tried on our hardware. Each fact is
   graded `reported` or `hypothesis`, and each page has a "How sure are we?" section naming the weak
   points. Uncertain commands that move, heat, unlock or erase something are not bound to a control. Some
