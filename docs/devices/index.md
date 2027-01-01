@@ -149,6 +149,7 @@ spec's `device.setup` block; the patterns are explained in
 | [NIU Electric Scooter](niu-escooter.md) | Cloud HTTP + BLE | Research | Cloud account only (low) | Niu Technologies |
 | [WLED Addressable LED Controller](wled-controller.md) | WiFi | Complete | SoftAP portal (medium) | WLED project (open firmware) |
 | [Rabbit Air Purifiers](rabbit-air-purifier.md) | WiFi (UDP 9009) | Complete | BLE-assisted / SoftAP via vendor app (medium) | Rabbit Air (vendor publishes the LAN library) |
+| [Beast Sensor (Beast Technologies)](beast-sensor.md) | BLE GATT | Spec Available (untested) | None needed (connect and subscribe) | Beast Technologies (shutdown) |
 | [Beurer BM69 / Series 800 Blood Pressure Monitor](beurer-bm69-blood-pressure.md) | BLE (standard BP profile) | Spec Available | Not known if it bonds (low) | Beurer |
 | [Beurer PO60 Pulse Oximeter](beurer-po60-pulse-oximeter.md) | BLE | Spec Available | BLE passkey bonding (medium) | Beurer |
 | [Beurer Premium 800 (BM92) Blood Pressure Monitor](beurer-series800-blood-pressure.md) | BLE (standard BP profile) | Spec Available | Not known if it bonds (low) | Beurer |
@@ -541,6 +542,7 @@ spec's `device.setup` block; the patterns are explained in
 | [GoodWe Inverter](goodwe-inverter.md) | WiFi/Ethernet (UDP, Modbus TCP) | Spec Available (untested) | Already-networked: none; new setup over the dongle's own Wi-Fi, Bluetooth or cable (medium) | GoodWe |
 | [GoPoint BT1 OBD-II Adapter](gopoint-bt1.md) | Bluetooth Classic | Identify-only (untested) | `bt_classic_pairing` (low) | GoPoint Technology |
 | [Green Throttle Atlas Controller](green-throttle-atlas.md) | Bluetooth Classic RFCOMM/SPP | Identify-only (untested) | bt_classic_pairing (low) | Green Throttle Games |
+| [HAPIfork (Hapilabs)](hapifork.md) | BLE GATT | Spec Available (untested) | None needed (connect and subscribe) | Hapilabs (shutdown) |
 | [Hatch Rest (1st Generation)](hatch-rest.md) | BLE | Spec Available (untested) | None needed (connect and write) | Hatch (active) |
 | [Horizon Fitness treadmill / bike](horizon-fitness-equipment.md) | BLE | Spec Available (untested) | `ble_direct` (medium) | Horizon Fitness (Johnson Health Tech) |
 | [Hoymiles DTU and HMS-W Microinverter](hoymiles-dtu.md) | WiFi/Ethernet (TCP; Modbus on DTU-Plus) | Spec Available (untested) | Already-networked: none; new setup over the device's own Wi-Fi or by cable (medium) | Hoymiles |

@@ -1,5 +1,9 @@
 # Beast Sensor — Research Notes
 
+> **Update 2027-01-01.** There is a spec now: `device-specs/devices/beast-sensor.yaml`. It wins
+> where this note differs.
+
+
 ## What it is
 Small magnetic IMU pod (Beast Technologies, Italy) that clips to a barbell or wrist
 and streams motion data over BLE to the "Beast" app for velocity-based training:

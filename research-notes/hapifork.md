@@ -1,5 +1,9 @@
 # HAPIfork (Hapilabs) — Research Notes
 
+> **Update 2027-01-01.** There is a spec now: `device-specs/devices/hapifork.yaml`. It wins
+> where this note differs.
+
+
 ## What it is
 HAPIfork (Hapilabs, Paris; Kickstarter 2013, shipped Oct 2013, $99): the
 "connected fork" that times bites ("fork servings"), vibrates + lights an LED
