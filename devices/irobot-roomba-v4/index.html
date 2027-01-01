@@ -12272,8 +12272,10 @@ us about.</p>
 </ol>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="err">GET https://disc-prod.iot.irobotapi.com/v1/discover/endpoints?country_code=&lt;CC&gt;</span>
 </code></pre></div>
-<p>Read the Gigya API key/data-center domain and the selected deployment's
-   <code>httpBase</code>, <code>httpBaseAuth</code>, <code>mqttAts</code>, <code>irbtTopics</code> and <code>awsRegion</code>.</p>
+<p>Read the Gigya API key/data-center domain. <code>deployments</code> has an <code>httpBase</code>,
+   <code>httpBaseAuth</code>, <code>mqttAts</code>, <code>irbtTopics</code> and <code>awsRegion</code> for each of several
+   deployments. Log in at the <code>httpBase</code> of the one in <code>current_deployment</code>, and
+   keep the others: step 4 needs them.</p>
 <ol>
 <li><strong>Gigya account login</strong></li>
 </ol>
@@ -12305,12 +12307,22 @@ us about.</p>
 <ol>
 <li><strong>Select the robot/token</strong></li>
 </ol>
-<p>Accept both response shapes: top-level IoT fields in the held app and
-   <code>connection_tokens</code> lists in newer clients. The selected token's <code>devices</code>
-   must include the intended BLID, and its <code>clientid</code> claim must equal the MQTT
-   client ID. The <code>password</code> in robot metadata is the robot's local MQTT
-   password (<code>:1:&lt;epoch&gt;:&lt;value&gt;</code>, used whole), never the cloud one. Local
-   control with it is reported only on W155040.</p>
+<p>Use the entry of <code>connection_tokens</code> whose <code>devices</code> include the robot's
+   BLID. If there is none, read the same fields at the top level of the reply,
+   where the client ID is called <code>iot_clientid</code>. If they aren't there either, take
+   the first entry: roombapy-prime has confirmed <code>devices</code> only in replies for
+   robots from before V4. Take the token, its signature, the authorizer name and
+   the client ID from the same place.</p>
+<p>The token is base64 of a JSON object. Its <code>devices</code> must have a key for the
+   BLID, because the token is good for no other robot, and its <code>clientid</code> must
+   equal the MQTT client ID.</p>
+<p>The robot's <code>svcDeplId</code> names its own deployment, which isn't always the
+   current one. Take <code>mqttAts</code> and <code>irbtTopics</code> from that one.</p>
+<p>The spec says all of this under <code>issues_credentials</code>, in a form a program
+   can follow.</p>
+<p>The <code>password</code> in robot metadata is the robot's local MQTT password
+   (<code>:1:&lt;epoch&gt;:&lt;value&gt;</code>, used whole), never the cloud one. Local control with
+   it is reported only on W155040.</p>
 <p>Tokens live for roughly five minutes in the public implementation, which
 refreshes <code>/v2/login</code> every four minutes. Treat those as observed timings, not a
 guaranteed server policy.</p>
@@ -12330,7 +12342,7 @@ resource path/query, <code>X-Amz-Date</code>, <code>x-amz-security-token</code>,
 credentials 600,000 ms before their expiration. These three systems—Gigya,
 SigV4 and the IoT custom authorizer—are distinct.</p>
 <h2 id="custom-authorizer-mqtt">Custom-authorizer MQTT<a class="headerlink" href="#custom-authorizer-mqtt" title="Permanent link">&para;</a></h2>
-<p>Connect to the deployment's <code>mqttAts</code>. The app-compatible route is MQTT 3.1.1
+<p>Connect to the <code>mqttAts</code> of the robot's deployment. The app-compatible route is MQTT 3.1.1
 over WebSocket/TLS:</p>
 <table>
 <thead>
@@ -12377,11 +12389,14 @@ evidence of the IoT signature scheme.</p>
 <p>Serialize connection attempts with the same client ID and refresh/reconnect
 before expiry; duplicate IDs can evict one another.</p>
 <h2 id="topics-and-commands">Topics and commands<a class="headerlink" href="#topics-and-commands" title="Permanent link">&para;</a></h2>
-<p>Commands use the deployment's prefix:</p>
+<p>Commands use the prefix of the robot's own deployment:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>{irbtTopics}/things/{blid}/cmd
 </code></pre></div>
 <p><code>v011-irbthbu</code> is one observed production value, not a universal constant.
-Payloads have the same shape as the legacy command envelope:</p>
+roombapy-prime reports a Combo 105 that had moved to <code>v011</code> while <code>v007</code> was
+still the current deployment. Under <code>v007</code>'s prefix it acknowledged commands and
+ignored them.</p>
+<p>Payloads have the same shape as the legacy command envelope:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span><span class="nt">"command"</span><span class="p">:</span><span class="s2">"start"</span><span class="p">,</span><span class="nt">"time"</span><span class="p">:</span><span class="mi">1700000000</span><span class="p">,</span><span class="nt">"initiator"</span><span class="p">:</span><span class="s2">"localApp"</span><span class="p">}</span>
 </code></pre></div>
 <p><code>time</code> is the sender's current Unix seconds. <code>initiator</code> is a label, not a
