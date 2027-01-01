@@ -1228,6 +1228,29 @@ mobile app carries the path along as text and doesn't follow it yet.
 
 **Effort.** Schema, one spec, script, tests and docs: done.
 
+### P27 — Services the client hosts { #p27 }
+
+**Status: landed (schema).** Top-level `client_hosted_services` is in
+`schema.json` and used by the Beurer BM69 and BM92, PineTime and Pebble. The
+mobile app does not read it yet.
+
+**Problem.** `services` means "what the device serves". Some devices use services
+on the phone instead, and each spec said so in its own words: `ble_roles` in
+PineTime, `ppogatt_forward` in Pebble, `gps_remote_emulation` in Insta360, and a
+comment above `services` in Kwikset Kevo.
+
+**As landed.** A separate list, with whether the device needs the service, which
+side opens the link, and the characteristics as the client serves them.
+
+**Why not a flag on `services`.** A client that did not know the flag would look
+for the service on the device and write to it. An unknown top-level key is ignored.
+
+**Still to move.** Kwikset Kevo lists the phone's service under `services`, and
+Insta360's remote is under `protocol_details`. Both carry commands, which this key
+does not hold yet.
+
+**Compatibility.** Additive.
+
 ## Strategic / optional
 
 ### P7 — A normalized capability vocabulary { #p7 }
@@ -1344,6 +1367,7 @@ this page classifiable.
 | [P24](#p24) | Breaking ties between matches | Medium | Low | **Landed (schema)** — needs the mobile consumer |
 | [P25](#p25) | The name in a router's lease list | Medium | Very low | **Landed** |
 | [P26](#p26) | One device's values in a reply about several | Medium | Very low | **Landed** |
+| [P27](#p27) | Services the client hosts | Medium | Very low | **Landed (schema)** — needs the mobile consumer |
 | [P7](#p7) | Normalized capability vocabulary | High | Medium | Needs a design pass |
 | [P8](#p8) | Rename `command_class` → `adapter_class` | Low | Low | Governance |
 | [P9](#p9) | SemVer the schema | Medium | Low | Governance — enables the rest |

@@ -258,6 +258,35 @@ description, where the condition can be explained. When a device drops idle
 links and nothing fixed can hold it, say so in `protocol_details.idle_disconnect`
 (SOMA V2, QuietCool, Wyze Lock Bolt).
 
+### `client_hosted_services` — when the device is the one asking
+
+`services` lists what the device serves and a client uses. Some devices also work
+the other way round: a PineTime reads the time *from the phone*. Those services go
+in top-level `client_hosted_services`:
+
+```yaml
+client_hosted_services:
+  - uuid: "00001805-0000-1000-8000-00805f9b34fb"
+    name: "Current Time Service"
+    requirement: "unknown"        # required | optional | unknown
+    link: "unknown"               # client_connects | device_connects | either | unknown
+    advertised: true              # the vendor app advertises it connectably
+    characteristics:
+      - uuid: "00002a2b-0000-1000-8000-00805f9b34fb"
+        name: "Current Time"
+        properties: ["read", "notify"]   # the DEVICE reads or subscribes
+    verification: "reported"
+```
+
+Two questions are easy to mix up. **Who opens the connection** is `link`. **Who
+serves the data** is which of the two lists the service is in. They are
+independent: once a phone has connected to a watch in the ordinary way, the watch
+can still read the phone's services over that link.
+
+`verification` says how sure we are that the client serves it as written;
+`requirement` says whether the device needs it. Finding a server in a vendor app
+proves only the first. Write `unknown` until a capture shows the device using it.
+
 ### `identification` — what a scanner sees before connecting
 
 `device.discovery` says how to go looking. `device.identification` is the
