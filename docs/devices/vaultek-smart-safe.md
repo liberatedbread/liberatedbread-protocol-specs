@@ -37,9 +37,11 @@ Newer safes use service `00000000-f08f-5765-9ebc-c429ce264e7b`, older ones
 - **Good:** The services, and the advertised names: `VS_` on newer safes, `VT_` or `VAULTEK` on older ones.
 - **Good:** How the newer messages are wrapped (libsodium). The spec has the steps.
 - **Maybe:** The services are probably in the advertisement, but the app looks at the name.
-- **Left out on purpose:** The newer app's commands can be read: open the safe, status, settings, log,
-  fingerprints and keep-alive. We do not list them, because it is not known whether the safe itself
-  refuses a phone that was never paired. The project's maintainer will decide.
+- **Documented, handle with care:** The newer app's commands are listed in the spec — open the safe,
+  status, settings, read and clear the log, list and manage fingerprints, keep-alive. It is **not
+  established that the safe refuses a phone that was never paired**, so on the evidence the open
+  command may work without the owner's key. They are facts for a client to recognise, not a control to
+  send blind; test only a safe you own, emptied, with the key to hand.
 - **Not known:** The cipher and commands of the older safes.
 - **Not known:** The Wi-Fi models.
 

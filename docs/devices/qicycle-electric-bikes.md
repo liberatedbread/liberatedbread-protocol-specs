@@ -60,12 +60,15 @@ first wants a handshake: it sends 8 random bytes and takes their MD5 back.
 needs the handshake first, and must only be sent while the bike stands still.
 
 The T2 can also open and close its handlebar lock (command `0x3a`) and battery
-lock (command `0x3b`). The command channel's only gate is a keyless handshake
-(an MD5 of the bike's challenge, no secret), so anyone in range could work the
-locks; the exact unlock bytes are therefore described by role only, not spelled
-out. Never send a lock command to a moving bike. A separate one-click unlock
-(`0x50`/`0x51`) carries AES-encrypted bytes under a key the app derives, so that
-path needs the key. A reset that only rewrites recorded usage is out of scope.
+lock (command `0x3b`), with a data byte of `00` to unlock or `01` to lock, in
+the same CRC-16/CCITT-FALSE frame the other commands use. The command channel's
+only gate is a keyless handshake (an MD5 of the bike's challenge, no secret), so
+anyone in range who completes it could work the locks — they are documented, not
+offered as a control the app sends by itself. Never send a lock command to a
+moving bike. A separate one-click unlock (`0x50` reads its state, `0x51` unlocks)
+carries 16 AES-256/ECB bytes over a timestamp under a SHA-256 key the app
+derives, so that path, unlike `0x3a`/`0x3b`, needs the key. The exact frames are
+in the spec. A reset that only rewrites recorded usage is out of scope.
 
 The full machine-readable spec is `device-specs/devices/qicycle-electric-bikes.yaml`.
 
