@@ -173,3 +173,19 @@ def test_cooling_table_matches_hardware_and_tsonic_role() -> None:
     assert "Pro persists in the handset after disconnect" in pro["advanced_reason"]
     assert "level 1 in Pro is not Basic level 1" in pro["advanced_reason"]
     assert "read the mode back" not in pro["advanced_reason"]
+
+
+def test_conditional_wakeup_characteristic_is_reported_not_required() -> None:
+    """0A30 is static-analysis only and absent from the captured GATT table."""
+    spec = yaml.safe_load(SPEC_PATH.read_text(encoding="utf-8"))
+    chars = {
+        item["uuid"]: item
+        for service in spec["services"]
+        for item in service.get("characteristics", [])
+    }
+    wake = chars["00000a30-0000-1000-8000-00805f9b34fb"]
+    assert wake["verification"] == "reported"
+    assert wake["properties"] == ["read", "write"]
+    assert "must not require it" in wake["notes"]
+    assert wake["commands"]["set_wakeup"]["value"] == [0x01]
+    assert wake["commands"]["set_wakeup"]["verification"] == "reported"

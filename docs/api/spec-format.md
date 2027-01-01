@@ -771,6 +771,12 @@ repository is `false` no matter how sure the source seems, the same way
 `verification: reported` — not `confirmed` — is the label for a byte sequence
 that was read out of someone else's code rather than off the wire.
 
+An unconfirmed fact is kept in the spec, not deleted: facts recovered from pure
+RE are left in and flagged `verification: reported` (or `hypothesis` where the
+source is uncertain). Only a fact shown *wrong* is removed. A conditional fact —
+one that exists only on some firmware or models — stays in with its condition
+spelled out in `notes`.
+
 ### Methods
 
 Each method has a `type` from a fixed set:

@@ -198,6 +198,14 @@ that are routinely confused:
   `mostly-verified` only under `verified`), and anything above a bare
   `untested` has to name its evidence in `notes` so a reviewer can check it.
 
+**An unconfirmed fact is kept, not deleted.** We leave in facts recovered only
+from RE — static analysis of an app, a community client, a manual — and flag
+them `verification: reported` (or `hypothesis` where the source itself is
+uncertain) rather than removing them. Removal is for a fact shown *wrong*, not
+for one merely unconfirmed: a reader can act on a reported fact, and cannot act
+on silence. If a fact is conditional (present only on some firmware), say so in
+its `notes` and keep the condition with it.
+
 Byte-level detail recovered from a decompiled app is `reported`, however
 convincing it looks — `confirmed` means someone ran it against the device. An
 unverified reset procedure or pairing procedure must cite a `basis`; that is
