@@ -1,0 +1,206 @@
+# Beast Sensor (Beast Technologies) — Device Specification
+# Copyright 2026 Pigs Can Fly Labs LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# Sources:
+#   - research-notes/beast-sensor.md: static analysis of the Android app
+#     com.thisisbeast.beast 2.3.7 (GATT family) and prior art.
+#   - BojanMakivic/beast-sensor, commit 41075b93ea3eb300b53fa202dd097350210c3c76:
+#     Agile VBT sensor tracker (no licence; facts only).
+# Nothing here was run on a Beast unit, so every fact is reported. Vectors are
+# invented (tests/test_beast_sensor_spec.py).
+
+device:
+  name: "Beast Sensor"
+  manufacturer: "Beast Technologies"
+  manufacturer_status: "shutdown"
+  aliases: ["Beast", "Agile VBT sensor (shared GATT family, inferred)"]
+  type: "inertial-sensor"
+  openness:
+    status: "undocumented"
+    reverse_engineered: true
+  testing:
+    status: "untested"
+    notes: >
+      No Beast unit, scan or capture was used. Facts come from the app's GATT
+      literals and a community tracker for the Agile VBT sensor, which shares
+      the UUID family; nobody reports running that tracker on a Beast-branded
+      unit. Vectors are synthetic.
+  protocol: "ble"
+  transport: "ble-gatt"
+  category: "sensor"
+  category_hierarchy: ["measurement", "other"]
+  notes: >
+    Small magnetic IMU pod that clips to a barbell or wrist and streams motion
+    data over BLE for velocity-based training. Beast Technologies' cloud and
+    app are gone (the app is delisted, 404 on Google Play), but the sensor
+    streams locally over BLE with no cloud dependency. The IMU stream is
+    notifications on one characteristic of service A; the roles of the other
+    characteristics are not recovered.
+
+    The Agile VBT sensor tracker decodes the stream as eight little-endian
+    16-bit values at about 47.6 packets per second: an unsigned sequence
+    counter, a signed world-to-body quaternion in x, y, w, z order, and signed
+    X, Y, Z acceleration in milli-g. That the Agile VBT sensor is Beast
+    hardware is an inference from the shared UUIDs.
+
+  identification:
+    notes: >
+      The advertised name is unverified. Confirm the two custom service UUIDs
+      after connecting before using the stream.
+
+  discovery:
+    none: >
+      No verified advertisement matcher. Choose the sensor by hand, then
+      confirm service A bea5760d-503d-4920-b000-101e7306b000 and service B
+      bea5760d-503d-4920-b001-101e7306b000 are present.
+    identity:
+      stable_keys: ["address"]
+      display: "local_name"
+      notes: "The source does not state whether the address is public or random-static."
+    static_ip_required: false
+
+  setup:
+    required: false
+    confidence: "low"
+    notes: "Connect and subscribe to the IMU notification characteristic. No pairing step was observed."
+    methods:
+      - type: "ble_direct"
+        name: "Connect and subscribe to the IMU stream"
+        role: "primary"
+        verified: false
+        basis: "Static GATT sweep and the Agile VBT tracker."
+        description: >
+          Connect, confirm the two custom services, enable notifications on
+          bea5760d-503d-4920-b000-101e7306b003, and decode the 16-byte IMU
+          frames.
+        ble:
+          pairing_required: false
+          service_uuid: "bea5760d-503d-4920-b000-101e7306b000"
+          read_characteristic: "bea5760d-503d-4920-b000-101e7306b003"
+        steps:
+          - action: "Power the sensor on and connect."
+            actor: "user"
+          - action: "Confirm service A and service B are present."
+            actor: "client"
+          - action: "Enable notifications on bea5760d-503d-4920-b000-101e7306b003 and decode 16-byte frames."
+            actor: "client"
+            expect: "A stream of 16-byte frames at roughly 47.6 per second."
+    factory_reset:
+      applicable: "unknown"
+      confidence: "low"
+      effect: "Not recorded."
+    rejoin:
+      in_place_supported: true
+      requires_factory_reset: false
+      notes: "Bluetooth only; reconnect to the sensor."
+    credentials:
+      wifi_passphrase_protection: "not_applicable"
+      stored_on_device: ["Calibration and sensor configuration (contents not recovered)"]
+      issued_to_client: []
+
+  pairing:
+    required: "unknown"
+    confidence: "low"
+    security_mode: "unknown"
+    bonding: "unknown"
+    enter_pairing_mode:
+      required: false
+    notes: >
+      The Agile VBT sensor connects without a pairing step; whether
+      Beast-branded units require bonding or authentication is not known.
+
+initialization:
+  - characteristic: "bea5760d-503d-4920-b000-101e7306b003"
+    subscribe: true
+
+services:
+  - uuid: "bea5760d-503d-4920-b000-101e7306b000"
+    name: "Beast service A"
+    verification: "reported"
+    notes: >
+      Six characteristics were recovered from the app's GATT literals; roles
+      are unknown except that ...b003 carries the IMU stream on the Agile VBT
+      sensor. At least four characteristics are notification-enabled in the
+      app's discovered-service setup code; others are write targets.
+    characteristics:
+      - uuid: "bea5760d-503d-4920-b000-101e7306b001"
+        name: "Characteristic A1 (role not recovered)"
+        properties: ["read", "write", "notify"]
+      - uuid: "bea5760d-503d-4920-b000-101e7306b002"
+        name: "Characteristic A2 (role not recovered)"
+        properties: ["read", "write", "notify"]
+      - uuid: "bea5760d-503d-4920-b000-101e7306b003"
+        name: "IMU stream"
+        properties: ["notify"]
+        verification: "reported"
+        notes: >
+          Notifications are eight little-endian 16-bit values: unsigned
+          sequence counter, signed quaternion x, y, w, z, then signed
+          acceleration X, Y, Z in milli-g. About 47.6 packets per second.
+        format:
+          - {offset: 0, length: 2, name: "sequence", type: "uint16", endianness: "little", role: "framing"}
+          - {offset: 2, length: 2, name: "quaternion_x", type: "int16", endianness: "little", notes: "World-to-body quaternion x; raw signed value, normalized by the client."}
+          - {offset: 4, length: 2, name: "quaternion_y", type: "int16", endianness: "little", notes: "World-to-body quaternion y."}
+          - {offset: 6, length: 2, name: "quaternion_w", type: "int16", endianness: "little", notes: "World-to-body quaternion w."}
+          - {offset: 8, length: 2, name: "quaternion_z", type: "int16", endianness: "little", notes: "World-to-body quaternion z."}
+          - {offset: 10, length: 2, name: "accel_x", type: "int16", endianness: "little", scale: 0.001, unit: "g"}
+          - {offset: 12, length: 2, name: "accel_y", type: "int16", endianness: "little", scale: 0.001, unit: "g"}
+          - {offset: 14, length: 2, name: "accel_z", type: "int16", endianness: "little", scale: 0.001, unit: "g"}
+      - uuid: "bea5760d-503d-4920-b000-101e7306b004"
+        name: "Characteristic A4 (role not recovered)"
+        properties: ["read", "write", "notify"]
+      - uuid: "bea5760d-503d-4920-b000-101e7306b005"
+        name: "Characteristic A5 (role not recovered)"
+        properties: ["read", "write", "notify"]
+      - uuid: "bea5760d-503d-4920-b000-101e7306b006"
+        name: "Characteristic A6 (role not recovered)"
+        properties: ["read", "write", "notify"]
+  - uuid: "bea5760d-503d-4920-b001-101e7306b000"
+    name: "Beast service B"
+    verification: "reported"
+    notes: "Three characteristics; roles not recovered."
+    characteristics:
+      - uuid: "bea5760d-503d-4920-b001-101e7306b001"
+        name: "Characteristic B1 (role not recovered)"
+        properties: ["read", "write", "notify"]
+      - uuid: "bea5760d-503d-4920-b001-101e7306b002"
+        name: "Characteristic B2 (role not recovered)"
+        properties: ["read", "write", "notify"]
+      - uuid: "bea5760d-503d-4920-b001-101e7306b003"
+        name: "Characteristic B3 (role not recovered)"
+        properties: ["read", "write", "notify"]
+
+local_access:
+  status: "native"
+  internet_block_safe: true
+  summary: "Bluetooth streaming is local; only the dead vendor app's login/sync used the cloud."
+
+protocol_details:
+  imu_stream:
+    verification: "reported"
+    packet: "16 bytes = <Hhhhhhhh (little-endian): sequence u16, quaternion x/y/w/z i16, accel X/Y/Z i16"
+    rate_hz: "about 47.6"
+    acceleration_unit: "milli-g (divide by 1000 for g)"
+    quaternion: "World-to-body, x, y, w, z; the client normalizes it and conjugates to body-to-world x, y, z, w."
+  test_vectors:
+    origin: "Built here from the documented decode rule; not captured from a sensor."
+    frame_sequence_1_qw_quarter_accel_1g_up: "01 00 00 00 00 00 00 40 00 00 00 00 00 00 e8 03"
+
+evidence:
+  documentation_review: >
+    Read from research-notes/beast-sensor.md (app 2.3.7 GATT literals) and
+    BojanMakivic/beast-sensor (no licence; facts only) for the Agile VBT
+    stream layout.
+
+remaining_unknowns:
+  - "Which characteristics carry commands, and what the other five in service A and three in service B do."
+  - "Whether Beast-branded units use the Agile VBT frame format."
+  - "Advertised name prefix."
+  - "Whether pairing requires bonding or authentication."
+
+helpful_urls:
+  - title: "Agile VBT sensor tracker"
+    url: "https://github.com/BojanMakivic/beast-sensor"
+    kind: "implementation"
+    description: "Community tracker that decodes the shared GATT family's IMU stream."
