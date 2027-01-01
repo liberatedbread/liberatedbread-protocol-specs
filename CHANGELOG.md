@@ -8,6 +8,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **115 devices from the research archive that had no spec.** None was tried on our hardware. Each fact is
+  graded `reported` or `hypothesis`, and each page has a "How sure are we?" section naming the weak
+  points. Uncertain commands that move, heat, unlock or erase something are not bound to a control. Some
+  specs only identify the device, because nothing more is known or the schema cannot carry the rest.
+  `ampler-ebike`, `ankuoo-neo`, `apsystems-ecu`, `asus-router`, `balboa-spa`, `beewi-bt-toys`,
+  `blackvue-dashcam`, `boogey-lights-gen1`, `boogey-lights-gen2`, `bosch-home-connect`,
+  `bowflex-c6-schwinn-ic4`, `braven-ready-speakers`, `brmesh`, `brother-scanncut`, `daly-bms`,
+  `danfoss-eco-ble`, `davis-airlink`, `davis-weatherlink-live`, `decent-espresso-de1`,
+  `delonghi-coffee-link`, `difluid-microbalance`, `difluid-r2-extract`, `drayton-wiser`,
+  `dreem-2-headband`, `ecowitt-gateways`, `epever`, `eufy-security`, `fellow-stagg-ekg`,
+  `fellow-stagg-ekg-pro`, `flightscope-mevo-gen2`, `gametel-gamepad`, `gardena-bluetooth`,
+  `garmin-varia`, `ge-cync-xlink-wifi`, `gecko-spa`, `goal-zero-alta-fridge`, `goal-zero-yeti`,
+  `goodwe-inverter`, `gopoint-bt1`, `green-throttle-atlas`, `hatch-rest`, `horizon-fitness-equipment`,
+  `hoymiles-dtu`, `icade-controllers`, `imou-camera`, `intex-spa`, `iqair-airvisual-pro`, `jk-bms`,
+  `jura-smart-connect`, `kano-4sb`, `kestrel-4500bt`, `kinetic-inride`, `lametric-time`,
+  `lascar-el-bt-2`, `lennox-icomfort`, `libratone-zipp`, `lifescan-onetouch-select-plus-flex`,
+  `linak-idasen`, `litime-bluetooth-battery`, `meater-2-plus`, `meater-probe`, `melnor-bluetooth`,
+  `metawatch-sw12`, `microsoft-band`, `mitsubishi-kumo`, `moga-controllers`, `motionblinds`,
+  `motiv-ring`, `mycoolman-mcmr-fridge`, `neeo-brain`, `nest-protect`, `neurometrix-quell`,
+  `ouya-controller`, `owlet-smart-sock-2`, `parrot-flower-power`, `parrot-minidrones`,
+  `petkit-eversweet`, `philips-sonicare`, `phin-pool-monitor`, `pit-boss-grills`, `playbulb`,
+  `polaroid-instant-cameras`, `polaroid-zip`, `qstarz-bt-q1000x`, `rain-bird`, `rainforest-eagle-200`,
+  `ray-ban-meta-gen2`, `recon-snow2-hud`, `renpho-qn-scale`, `roca-inwash-toilet`, `roli-blocks`,
+  `schlage-sense-pro`, `seplos-bms-v2`, `seplos-bms-v3`, `shelly`, `sleep-number-sleepiq`,
+  `sma-webconnect`, `somfy-mylink`, `sonos`, `sony-ericsson-liveview`, `sony-smartwatch-sw2`,
+  `sphero-classic`, `suunto-watch`, `swimmo-watch`, `tesla-wall-connector`, `trace-snow-tracker`,
+  `trackr-bravo-pixel`, `tractive-motion`, `vestaboard`, `wahoo-kickr-headwind`, `wallbox-pulsar`,
+  `wink-hub`, `withings-steel-hr`, `wowwee-mip`, `zwift-controllers`.
+
 - **Beurer BM69 / Series 800 blood pressure monitor** (`beurer-bm69-blood-pressure`): stored readings
   for both users over the standard profile, and the setup steps. Not tried on hardware.
 
