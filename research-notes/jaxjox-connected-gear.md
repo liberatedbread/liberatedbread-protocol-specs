@@ -1,5 +1,9 @@
 # JAXJOX Connected Strength Gear — Research Notes
 
+> **Update 2027-01-01.** There is a spec now: `device-specs/devices/jaxjox-connected-gear.yaml`. It wins
+> where this note differs.
+
+
 ## What it is
 JAXJOX (Redmond, WA) made a family of BLE-connected strength devices managed by one
 app (`com.jaxjox.mobile`):

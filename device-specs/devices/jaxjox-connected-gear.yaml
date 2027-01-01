@@ -1,0 +1,343 @@
+# JAXJOX Connected Strength Gear — Device Specification
+# Copyright 2026 Pigs Can Fly Labs LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# Sources:
+#   - research-notes/jaxjox-connected-gear.md: static analysis of the Android
+#     app com.jaxjox.mobile 3.3.3 and prior art.
+#   - rbp/zombiejox (GPL-3.0; facts only): docs/ble_protocol.md, decompiled
+#     app 3.1.0 with hardware-verified DumbbellConnect exchanges.
+# Nothing here was run on a unit by this project, so every fact is reported.
+# Vectors are invented (tests/test_jaxjox_spec.py).
+
+device:
+  name: "JAXJOX Connected Strength Gear"
+  manufacturer: "JAXJOX (DumbbellConnect hardware OEM Chileaf)"
+  manufacturer_status: "shutdown"
+  aliases: ["JAXJOX DumbbellConnect", "JAXJOX KettlebellConnect", "JAXJOX FoamRollerConnect", "DB200", "KB200", "KB42"]
+  type: "fitness-equipment"
+  openness:
+    status: "undocumented"
+    reverse_engineered: true
+    source_code: "https://github.com/rbp/zombiejox"
+  testing:
+    status: "untested"
+    notes: >
+      No JAXJOX device was used by this project. Facts come from the app's
+      static analysis and a community replacement whose author reports
+      hardware-verified DumbbellConnect exchanges (set weight, status query,
+      time sync, username). Packet vectors here are synthetic.
+  protocol: "ble"
+  transport: "ble-gatt"
+  category: "fitness"
+  notes: >
+    JAXJOX made a family of BLE-connected strength devices: the DumbbellConnect
+    adjustable dumbbell pair, KettlebellConnect and KettlebellConnect 2.0, a
+    FoamRollerConnect, a push-up device and a scale. The app is account- and
+    subscription-centric and delisted, and the backend is presumed dead; the
+    hardware still works without the app, and the DumbbellConnect changes weight
+    from base buttons or over BLE.
+
+    The DumbbellConnect protocol is a framed opcode protocol on a custom
+    service: FF <length> <opcode> <payload> <checksum>. Length is the whole
+    frame length (payload + 4). The checksum is ((-sum of every byte before it)
+    XOR 0x3A) & 0xFF. Multi-byte payload integers are big-endian. The device
+    rejects OS-level bonding but GATT writes and notifications work without it.
+
+    SAFETY: set_weight moves real weight plates. Keep hands clear. Never send
+    opcode 0x27: it knocks the dumbbell offline for a while (the author
+    recovered it after about 45 minutes).
+  safety_advisory:
+    severity: "warning"
+    summary: >-
+      Set-weight commands move physical weight plates, and opcode 0x27 takes
+      the dumbbell offline.
+    detail: >-
+      Keep hands clear of the mechanism when changing weight. Never send
+      opcode 0x27 (FF 04 27 EC); it disconnects the dumbbell and it refuses
+      reconnection until it self-recovers.
+    acknowledge_required: false
+
+  identification:
+    notes: >
+      Devices are matched by advertised name prefix: DB200 (DumbbellConnect),
+      KB200 (KettlebellConnect 2.0), KB42 (legacy KettlebellConnect), PB220
+      (PushUpConnect), FR100 (FoamRollerConnect), JJ Scale, and JJ HRM/CL8xx
+      heart-rate monitors. Names ending in U are DFU/firmware-update mode and
+      are filtered out.
+
+  discovery:
+    methods:
+      - type: "ble_scan"
+        ble:
+          local_name:
+            match: "prefix"
+            values:
+              - "DB200"
+              - "KB200"
+              - "KB42"
+              - "PB220"
+              - "FR100"
+              - "JJ Scale"
+              - "JJ HRM"
+              - "CL800"
+              - "CL803"
+              - "CL813"
+              - "CL820"
+              - "CL830"
+              - "CL831"
+              - "CL880"
+        notes: >
+          Prefix match from the app's device manager. Filter out names ending
+          in U (DFU/firmware-update mode).
+        verification: "reported"
+    identity:
+      stable_keys: ["address"]
+      display: "local_name"
+      notes: "The source does not state whether the address is public or random-static."
+    static_ip_required: false
+
+  setup:
+    required: false
+    confidence: "medium"
+    notes: >
+      Nothing to provision — Bluetooth only, no account needed for direct BLE.
+      Connect without bonding, subscribe to the notify characteristic, and
+      write framed commands.
+    methods:
+      - type: "ble_direct"
+        name: "Connect without bonding"
+        role: "primary"
+        verified: false
+        basis: "Community protocol document with hardware-verified DumbbellConnect exchanges."
+        description: >
+          Connect, discover the custom service, enable notifications on
+          AAE28F01-71B5-42A1-8C3C-F9CF6AC969D0, then write framed commands to
+          AAE28F02-71B5-42A1-8C3C-F9CF6AC969D0.
+        ble:
+          pairing_required: false
+          service_uuid: "aae28f00-71b5-42a1-8c3c-f9cf6ac969d0"
+          write_characteristic: "aae28f02-71b5-42a1-8c3c-f9cf6ac969d0"
+          read_characteristic: "aae28f01-71b5-42a1-8c3c-f9cf6ac969d0"
+        steps:
+          - action: "Power on the device and scan for a matching name prefix; skip names ending in U."
+            actor: "user"
+          - action: "Connect without attempting a bond and enable notifications on AAE28F01-71B5-42A1-8C3C-F9CF6AC969D0."
+            actor: "client"
+          - action: "Write framed commands to AAE28F02-71B5-42A1-8C3C-F9CF6AC969D0."
+            actor: "client"
+            expect: "Replies and the ~1 Hz 0xD2 state broadcast arrive on AAE28F01."
+    factory_reset:
+      applicable: "unknown"
+      confidence: "low"
+      effect: "Not recorded."
+    rejoin:
+      in_place_supported: true
+      requires_factory_reset: false
+      notes: "Bluetooth only; reconnect to the device."
+    credentials:
+      wifi_passphrase_protection: "not_applicable"
+      stored_on_device:
+        - "Current weight index and user account name"
+      issued_to_client: []
+
+  pairing:
+    required: false
+    confidence: "medium"
+    security_mode: "none"
+    bonding: "none"
+    notes: >
+      The dumbbell rejects OS-level BLE bonding (createBond returns
+      AUTH_REJECTED) by design. GATT writes and notifications work without a
+      bond.
+
+initialization:
+  - characteristic: "aae28f01-71b5-42a1-8c3c-f9cf6ac969d0"
+    subscribe: true
+
+services:
+  - uuid: "aae28f00-71b5-42a1-8c3c-f9cf6ac969d0"
+    name: "JAXJOX control"
+    verification: "reported"
+    notes: >
+      Frames are FF <length> <opcode> <payload> <checksum>. Length is the
+      total frame byte count (payload + 4). Checksum is
+      ((-sum of bytes before it) XOR 0x3A) & 0xFF. Multi-byte payload fields
+      are big-endian. Reply layouts are in protocol_details.notifications.
+    characteristics:
+      - uuid: "aae28f02-71b5-42a1-8c3c-f9cf6ac969d0"
+        name: "Command write (TX)"
+        properties: ["write", "write_without_response"]
+        role: "command"
+        verification: "reported"
+        commands:
+          query_status:
+            description: "Query the dumbbell status (opcode 0xD1, empty payload). Reply arrives on 0xD1."
+            value: [0xFF, 0x04, 0xD1, 0x16]
+            verification: "reported"
+          set_weight:
+            description: >
+              Set the DumbbellConnect weight step index 0-7 (8, 14, 20, 26, 32,
+              38, 44, 50 lbs). The byte is an index, not pounds. Reply 0xD6
+              carries 0x00 accepted or 0x01 rejected. The exact frame per index
+              is in protocol_details.weight_table; the encoder must fill the
+              checksum as ((-sum) XOR 0x3A) & 0xFF.
+            template: [0xFF, 0x05, 0xD6, "{index}", "{checksum}"]
+            parameters:
+              index:
+                type: "uint8"
+                min: 0
+                max: 7
+                labels: ["8 lb", "14 lb", "20 lb", "26 lb", "32 lb", "38 lb", "44 lb", "50 lb"]
+              checksum:
+                type: "uint8"
+                description: "((-sum of bytes 0..3) XOR 0x3A) & 0xFF. For index 3 this is 0x19."
+            advanced: true
+            advanced_reason: "Moves physical weight plates. Keep hands clear."
+            verification: "reported"
+          sync_timestamp:
+            description: >
+              Sync the clock (opcode 0x08): four-byte big-endian epoch
+              milliseconds, local-as-UTC. The encoder must fill the checksum.
+            template: [0xFF, 0x08, 0x08, "{epoch_3}", "{epoch_2}", "{epoch_1}", "{epoch_0}", "{checksum}"]
+            parameters:
+              epoch_3:
+                type: "uint8"
+              epoch_2:
+                type: "uint8"
+              epoch_1:
+                type: "uint8"
+              epoch_0:
+                type: "uint8"
+              checksum:
+                type: "uint8"
+                description: "((-sum of bytes 0..6) XOR 0x3A) & 0xFF."
+            verification: "reported"
+      - uuid: "aae28f01-71b5-42a1-8c3c-f9cf6ac969d0"
+        name: "Notification (RX)"
+        properties: ["notify"]
+        role: "notify"
+        verification: "reported"
+        notes: "Replies, 0xD1 status/motor pushes, 0xD2 ~1 Hz state broadcast, 0xD3/0xD4 history and 0xD6 set-weight result. See protocol_details.notifications."
+      - uuid: "aae21541-71b5-42a1-8c3c-f9cf6ac969d0"
+        name: "OEM-reserved notify (Chileaf)"
+        properties: ["notify"]
+        notes: "Exposed by firmware but absent from the app; almost certainly a Chileaf OEM-reserved characteristic. Ignore it."
+  - uuid: "0000180f-0000-1000-8000-00805f9b34fb"
+    name: "Battery"
+    characteristics:
+      - uuid: "00002a19-0000-1000-8000-00805f9b34fb"
+        name: "Battery Level"
+        properties: ["read", "notify"]
+        format:
+          - {offset: 0, length: 1, name: "battery_percent", type: "uint8", unit: "%", device_class: "battery"}
+  - uuid: "0000180a-0000-1000-8000-00805f9b34fb"
+    name: "Device Information"
+    notes: "Manufacturer Name reads 'chileaf'; Model Number e.g. DB200; hardware/firmware/software revisions and an 8-byte System ID."
+    characteristics:
+      - uuid: "00002a29-0000-1000-8000-00805f9b34fb"
+        name: "Manufacturer Name String"
+        properties: ["read"]
+      - uuid: "00002a24-0000-1000-8000-00805f9b34fb"
+        name: "Model Number String"
+        properties: ["read"]
+      - uuid: "00002a27-0000-1000-8000-00805f9b34fb"
+        name: "Hardware Revision String"
+        properties: ["read"]
+      - uuid: "00002a26-0000-1000-8000-00805f9b34fb"
+        name: "Firmware Revision String"
+        properties: ["read"]
+      - uuid: "00002a28-0000-1000-8000-00805f9b34fb"
+        name: "Software Revision String"
+        properties: ["read"]
+
+features:
+  - type: "firmware_update"
+    dfu:
+      mechanisms: ["unknown"]
+      transport: "ble"
+      image:
+        signing: "unknown"
+        source: "unknown"
+      enter:
+        how: "unknown"
+        notes: "Names ending in U are filtered by the app as DFU/firmware-update mode. The exact stack and entry are not recorded."
+      recovery:
+        interrupted: "unknown"
+      verification: "reported"
+      notes: "A Nordic DFU library is present in the app. No image is known; leave it alone."
+
+entities:
+  - platform: "sensor"
+    name: "Battery"
+    device_class: "battery"
+    unit: "%"
+    state_characteristic: "00002a19-0000-1000-8000-00805f9b34fb"
+    state_mapping:
+      value: "battery_percent"
+
+local_access:
+  status: "native"
+  internet_block_safe: true
+  summary: "Bluetooth only; the stock app's account/subscription gate is bypassed by a direct client."
+
+protocol_details:
+  framing:
+    layout: "FF <length> <opcode> <payload> <checksum>"
+    length: "Total frame byte count = payload length + 4."
+    checksum: "((-sum of every byte before it) XOR 0x3A) & 0xFF"
+    endianness: "Big-endian for multi-byte payload fields."
+  weight_table:
+    verification: "reported"
+    note: "Set-weight frames for the DumbbellConnect; the payload byte is a step index 0-7."
+    frames:
+      - {index: 0, lbs: 8, hex: "ff 05 d6 00 1c"}
+      - {index: 1, lbs: 14, hex: "ff 05 d6 01 1f"}
+      - {index: 2, lbs: 20, hex: "ff 05 d6 02 1e"}
+      - {index: 3, lbs: 26, hex: "ff 05 d6 03 19"}
+      - {index: 4, lbs: 32, hex: "ff 05 d6 04 18"}
+      - {index: 5, lbs: 38, hex: "ff 05 d6 05 1b"}
+      - {index: 6, lbs: 44, hex: "ff 05 d6 06 1a"}
+      - {index: 7, lbs: 50, hex: "ff 05 d6 07 25"}
+  notifications:
+    verification: "reported"
+    "0xD1": "Length 10; six bytes at offsets 3-8: person (always 0), weight index 0-7, unknown 'battery' byte, flag (0x0C motor active, 0x04 idle), user-facing battery %, unit (0x00 lbs, 0x01 kg). Used both as query reply and motor-state push."
+    "0xD2": "Periodic ~1 Hz state broadcast, length 16; byte 11 is the current weight index 0-7."
+    "0xD3": "History chunk (untested)."
+    "0xD4": "History complete; entries 12 bytes each (type 1, timestamp 4 BE, data 3, data 1, data 3). Untested."
+    "0xD6": "Set-weight result, length 5; byte 3 is 0x00 accepted or 0x01 rejected (not an echo of the index)."
+  other_products:
+    note: "Other UUIDs recovered from the app; their packet formats were not recovered."
+    kettlebell_legacy: "service 0000fd00-0000-1000-8000-00805f9b34fb, characteristics fd19 and fd1a; newer kettlebell manager UUIDs not pinned."
+    smart_scale: "service fc00, characteristics fc22 and fc23."
+    foam_roller: "service 6e40fe01-b5a3-f393-e0a9-e50e24dcca9e, characteristics 6e408e02 and 6e408e03."
+    heart_rate: "standard 180d / 2a37 / 2a38."
+  do_not_send:
+    "0x27": "Frame FF 04 27 EC. Knocks the dumbbell offline temporarily; it refuses reconnection until self-recovery (observed ~45 minutes). Dead code in the app. Never send it."
+  test_vectors:
+    origin: "Built here from the framing and checksum rule; matches the source's worked examples."
+    query_status: "ff 04 d1 16"
+    set_weight_index_3_26lbs: "ff 05 d6 03 19"
+    rejected_weight_index_8: "ff 05 d6 08 24"
+
+evidence:
+  documentation_review: >
+    Read from rbp/zombiejox docs/ble_protocol.md (GPL-3.0; facts only) and
+    research-notes/jaxjox-connected-gear.md. The source reports hardware
+    verification on a DumbbellConnect (DB200-0161997, FW V1.0, SW V1.1.4db).
+
+remaining_unknowns:
+  - "Meaning of the 0xD1 byte 5 'battery' field."
+  - "Exact layout of the 0xD2 24-bit fields and history sync (0xD3/0xD4)."
+  - "New-generation kettlebell manager UUID set and rep/set frame formats."
+  - "Whether BLE can command weight changes on the kettlebells."
+
+helpful_urls:
+  - title: "zombiejox JaxJox BLE protocol document"
+    url: "https://github.com/rbp/zombiejox/blob/main/docs/ble_protocol.md"
+    kind: "protocol_writeup"
+    description: "Decompiled JAXJOX app protocol notes with hardware-verified DumbbellConnect exchanges."
+  - title: "zombiejox"
+    url: "https://github.com/rbp/zombiejox"
+    kind: "implementation"
+    description: "Community replacement app for the DumbbellConnect (GPL-3.0)."
