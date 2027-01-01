@@ -1011,6 +1011,28 @@ The pieces:
   method's `response_mapping`. A credential read from a *different* request than
   `result.from` (a separate per-device key fetch) names that request in its
   `issues_credentials.request`.
+- **`reply_path`** says where a value is, from the top of the reply: one path, and
+  nothing else, because a program follows it. The validator refuses a sentence.
+  What a person should know goes in `notes`. In a capture, `[]` takes the value from
+  every entry of a list, and `{name}` in brackets is an earlier capture. In a
+  credential, the path can say which device it means:
+    - `[]` is this device's entry in a list: the one that has its id in `id_field`.
+      That is `result.id_field`, unless the credential names its own. The field may
+      hold a list or an object of ids instead, for an entry that serves several
+      devices.
+    - `<name>` is the device's key in a map, as in `robots.<blid>.password`. The path
+      of the map itself, `robots`, means that key.
+- **`reply_path_fallback`** lists more places in the same reply, for a vendor whose
+  reply comes in more than one shape. Try them in order when `reply_path` leads
+  nowhere: no such field, no entry for this device, or `null`.
+
+```yaml
+iot_token:                                      # from irobot-roomba-v4.yaml
+  request: "irobot_login"
+  reply_path: "connection_tokens[].iot_token"   # one token serves up to five robots
+  id_field: "devices"                           # and lists their ids here
+  reply_path_fallback: ["iot_token"]            # or else it is at the top of the reply
+```
 
 Worked examples: `irobot-roomba.yaml` and `irobot-roomba-v4.yaml` (a Gigya
 assertion chained into the iRobot API), and `eufymake-e1.yaml` (an ECDH-sealed

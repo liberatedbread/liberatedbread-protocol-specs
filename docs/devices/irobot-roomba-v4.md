@@ -113,12 +113,15 @@ The list is from roombapy-prime. Owners have reported `G1`, `N1`, `W1`, `Y3` and
 
 4. **Select the robot/token**
 
-   Accept both response shapes: top-level IoT fields in the held app and
-   `connection_tokens` lists in newer clients. The selected token's `devices`
-   must include the intended BLID, and its `clientid` claim must equal the MQTT
-   client ID. The `password` in robot metadata is the robot's local MQTT
-   password (`:1:<epoch>:<value>`, used whole), never the cloud one. Local
-   control with it is reported only on W155040.
+   Use the entry of `connection_tokens` whose `devices` include the robot's
+   BLID. If there is none, read the same fields at the top level of the reply,
+   where the client ID is called `iot_clientid`. The spec gives both places
+   under `issues_credentials`, in a form a program can follow.
+
+   Check the claims inside the token: `devices` must include the BLID, and
+   `clientid` must equal the MQTT client ID. The `password` in robot metadata
+   is the robot's local MQTT password (`:1:<epoch>:<value>`, used whole), never
+   the cloud one. Local control with it is reported only on W155040.
 
 Tokens live for roughly five minutes in the public implementation, which
 refreshes `/v2/login` every four minutes. Treat those as observed timings, not a

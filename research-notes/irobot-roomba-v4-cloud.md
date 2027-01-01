@@ -43,8 +43,11 @@ Sources:
   short-lived IoT fields and temporary Cognito credentials.
 - Held app 7.18.0 exposes top-level IoT fields. Newer implementations request
   `multiple_authorizer_token_support: true` and iterate `connection_tokens`.
-- Select the entry whose `devices` includes the BLID and whose deployment
-  matches. The token's `clientid` claim must equal the MQTT client ID.
+- Select the entry whose `devices` includes the BLID. An entry names no
+  deployment; the robot's own is `robots.<blid>.svcDeplId`. The token's
+  `clientid` claim must equal the MQTT client ID.
+- Clients that don't request the list read the same fields at the top level,
+  where the client ID is `iot_clientid`.
 - Reported token lifetime is about 300 seconds, with refresh every 240 seconds.
   These are implementation timings, not a guaranteed server policy.
 

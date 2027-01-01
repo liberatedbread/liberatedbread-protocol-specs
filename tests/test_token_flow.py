@@ -33,8 +33,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs
 
 import pytest
+from jsonschema import Draft202012Validator
 
 import _token_flow as flow
+from _specs import load_schema
 from catalogue import catalogue, load_spec
 
 _PLACEHOLDER = re.compile(r"\{([a-zA-Z0-9_]+)\}")
@@ -146,9 +148,48 @@ def test_every_source_and_placeholder_resolves_in_order(method):
         issues = method.get("issues_credentials", {})
         for name in result.get("per_device", []):
             assert name in issues, f"result.per_device {name!r} not in issues_credentials"
+            issued = issues[name]
+            for path in [issued["reply_path"], *issued.get("reply_path_fallback", [])]:
+                picked = "[]" not in path or issued.get("id_field") or result.get("id_field")
+                assert picked, f"{name}: nothing says which entry of {path} is this device's"
+                assert "<" not in path or result["container"] == "map", f"{name}: {path} needs a map"
     for name, spec in method.get("issues_credentials", {}).items():
         if "request" in spec:
             assert spec["request"] in req_ids, f"{name}.request {spec['request']!r} unknown"
+
+
+@pytest.mark.parametrize(
+    "issued, ok",
+    [
+        ({"reply_path": "[0].success.username"}, True),
+        ({"reply_path": "robots.<blid>.password"}, True),
+        ({"reply_path": "."}, True),
+        ({"reply_path": "derived:first 4 bytes of the HMAC"}, True),  # worked out, so in no reply
+        ({"reply_path": "tokens[].t", "id_field": "devices", "reply_path_fallback": ["t", "token"]}, True),
+        ({"reply_path": "robots map key"}, False),
+        ({"reply_path": "iot_token (or connection_tokens[].iot_token)"}, False),
+        ({"reply_path": "a.b,c.d"}, False),
+        ({"reply_path": ""}, False),
+        ({"reply_path": "a", "reply_path_fallback": ["b or c"]}, False),
+        ({"reply_path": "a", "reply_path_fallback": ["derived:from a"]}, False),
+        ({"reply_path": "a", "reply_path_fallback": "b"}, False),
+        ({"reply_path": "a", "reply_path_fallback": []}, False),
+        ({"user_entered": True, "reply_path_fallback": ["b"]}, False),
+        ({"user_entered": True, "id_field": "b"}, False),
+    ],
+)
+def test_the_schema_takes_a_path_and_not_a_sentence(issued, ok):
+    """A program follows a path. What only a person can read belongs in `notes`."""
+    schema = Draft202012Validator({"$defs": load_schema()["$defs"], "$ref": "#/$defs/setup_method"})
+    assert schema.is_valid({"type": "cloud_account", "issues_credentials": {"token": issued}}) == ok
+    if "reply_path" in issued and "derived:" not in issued["reply_path"] and len(issued) == 1:
+        call = {"id": "a", "method": "GET", "path": "https://example.com/"}
+        for part in (
+            {"captures": [{"name": "x", **issued}]},
+            {"success": {**issued, "equals": 0}},
+            {"outcomes": [{**issued, "equals": 1, "meaning": "other"}]},
+        ):
+            assert schema.is_valid({"type": "cloud_account", "token_flow": {"requests": [call | part]}}) == ok, part
 
 
 # --------------------------------------------------------------------------- #
@@ -251,6 +292,86 @@ def test_a_constant_that_reads_as_json_is_sent_as_that_value():
     assert body["authorizer_params"] == {"devices_per_token": 5}
     assert robot.id == BLID
     assert flow._literal('"0"') == "0"  # in quotes, it is text
+
+
+# --------------------------------------------------------------------------- #
+# The 2025 robots: one token serves several of them, and its place varies.
+# --------------------------------------------------------------------------- #
+AWS = {"AccessKeyId": "id", "SecretKey": "key", "SessionToken": "session", "CognitoId": "us-east-1:0"}
+
+
+def _token(n, *blids, **fields):
+    """An entry of `connection_tokens`, as the public clients know it."""
+    return {
+        "client_id": f"client {n}", "iot_token": f"token {n}", "iot_signature": f"signature {n}",
+        "iot_authorizer_name": f"authorizer {n}", "expires": 1700000300, "devices": list(blids), **fields,
+    }  # fmt: skip
+
+
+def _v4(*blids, **reply):
+    """What each of these robots gets out of a last reply with these fields."""
+    last = {"robots": {blid: {"password": f"password of {blid}"} for blid in blids}, "credentials": AWS, **reply}
+    found = flow.run(_load("irobot-roomba-v4"), ME, Vendor(DIRECTORY, SIGNED_IN, last))
+    return {robot.id: robot.credentials for robot in found}
+
+
+def _from_token(n, blid):
+    """Everything the spec promises for a robot, out of the n-th token."""
+    return {
+        "blid": blid, "local_password": f"password of {blid}", "cognito": AWS, "client_id": f"client {n}",
+        "iot_token": f"token {n}", "iot_signature": f"signature {n}", "iot_authorizer_name": f"authorizer {n}",
+    }  # fmt: skip
+
+
+def test_each_robot_gets_the_token_that_names_it():
+    got = _v4("A", "B", "C", connection_tokens=[_token(1, "Z"), _token(2, "C", "A"), None, _token(3, "B")])
+    assert got == {"A": _from_token(2, "A"), "B": _from_token(3, "B"), "C": _from_token(2, "C")}
+    assert set(got["A"]) == set(_load("irobot-roomba-v4")["token_flow"]["result"]["per_device"])
+    # The claims inside a token hold its robots as an object, so that is fine here too.
+    assert _v4("A", connection_tokens=[_token(1, devices={"B": 1}), _token(2, devices={"A": 1})])["A"] == (
+        _from_token(2, "A")
+    )
+
+
+@pytest.mark.parametrize("client_id", ["iot_clientid", "client_id"])
+@pytest.mark.parametrize("listed", [{}, {"connection_tokens": None}, {"connection_tokens": []}])
+def test_a_token_at_the_top_of_the_reply_is_found_too(client_id, listed):
+    top = _token(1)
+    top[client_id] = top.pop("client_id")
+    assert _v4("A", "B", **top, **listed) == {"A": _from_token(1, "A"), "B": _from_token(1, "B")}
+
+
+def test_the_places_to_look_are_tried_in_order():
+    top = _token(1, client_id="second choice", iot_clientid="client 1")
+    got = _v4("A", "B", **top, connection_tokens=[_token(2, "B")])
+    assert got == {"A": _from_token(1, "A"), "B": _from_token(2, "B")}
+    # A null is no value, in the last place as in the first.
+    half = _token(2, "A", iot_token=None, iot_signature=None)
+    got = _v4("A", iot_token="token 1", iot_signature=None, connection_tokens=[half])["A"]
+    assert (got["iot_token"], got["client_id"], "iot_signature" in got) == ("token 1", "client 2", False)
+
+
+def test_a_reply_about_a_single_device():
+    """No spec has one yet. Its paths start at the top of the reply too, and the map's path is no id here."""
+    method = {
+        "issues_credentials": {"token": {"reply_path": "data.token"}, "all": {"reply_path": "data"}},
+        "token_flow": {
+            "requests": [{"id": "only", "method": "GET", "path": "https://example.com/"}],
+            "result": {"container": "single", "from": "only", "key_path": "data", "per_device": ["token", "all"]},
+        },
+    }
+    (device,) = flow.run(method, {}, Vendor({"data": {"token": "t"}}))
+    assert (device.entry, device.credentials) == ({"token": "t"}, {"token": "t", "all": {"token": "t"}})
+
+
+@pytest.mark.parametrize(
+    "tokens", [None, [], {}, "text", [None, "A", ["A"], {}], [_token(1, "B")], [_token(1, devices=None)]]
+)
+def test_a_robot_that_no_token_names_still_gets_the_rest(tokens):
+    """And never one that is for another robot."""
+    assert _v4("A", connection_tokens=tokens) == {
+        "A": {"blid": "A", "local_password": "password of A", "cognito": AWS}
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -500,6 +621,39 @@ def test_a_reply_path_leads_somewhere(path, want):
 def test_a_reply_path_that_leads_nowhere_says_so(path):
     with pytest.raises(flow.MISSING):
         flow.dig({"a": {}, "b": [1], "text": "t", "none": None}, path)
+
+
+@pytest.mark.parametrize(
+    "path, want",
+    [
+        ("by_id.<sn>.k", "mine"),
+        ("one[].k", "mine"),  # the id itself
+        ("many[].k", "mine"),  # a list of ids
+        ("keys[].k", "mine"),  # an object of ids
+        ("one[0].k", "other"),
+        ("other[].k", None),
+        ("unnamed[].k", None),
+        ("by_id.<sn>.x", None),
+        ("one.<sn>.k", None),
+        ("nothing[].k", None),
+        ("nothing.<sn>", None),
+    ],
+)
+def test_a_reply_path_can_be_followed_for_one_device(path, want):
+    reply = {
+        "by_id": {"S2": {"k": "mine"}, "S22": {"k": "other"}},
+        "one": [{"sn": "S22", "k": "other"}, {"sn": "S2", "k": "mine"}],
+        "many": [{"sn": ["S22"], "k": "other"}, {"sn": ["S1", "S2"], "k": "mine"}],
+        "keys": [{"sn": {"S22": 1}, "k": "other"}, {"sn": {"S2": 0}, "k": "mine"}],
+        "other": [{"sn": "S22", "k": "other"}],  # an id that only starts the same
+        "unnamed": [{"k": "nobody's"}, {"sn": None, "k": "nobody's"}, "S2"],
+        "nothing": None,
+    }
+    if want is None:
+        with pytest.raises(flow.MISSING):
+            flow.dig(reply, path, ("S2", "sn"))
+    else:
+        assert flow.dig(reply, path, ("S2", "sn")) == want
 
 
 class _Server(BaseHTTPRequestHandler):

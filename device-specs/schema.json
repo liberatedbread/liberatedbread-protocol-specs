@@ -154,6 +154,11 @@
       "description": "Home Assistant device-class vocabulary for a reading or control -- 'battery', 'temperature', 'humidity', 'voltage', 'current', 'power', 'speed', 'distance', 'weight', 'illuminance', 'atmospheric_pressure', ... One definition shared by `entities[].device_class` and a BLE characteristic's `format[].device_class`, so the class a field states is spelled exactly as the entity that renders it. A free string rather than an enum, on the `key` precedent: Home Assistant's list grows, and an enum would hard-fail strict parsers on every addition.",
       "$comment": "Hoisted so the two places a spec can state a device class draw from one definition. The catalogue's actual usage is checked by pytest (a format field's class must match the entity bound to it)."
     },
+    "reply_path": {
+      "type": "string",
+      "pattern": "^[^\\s(),;|]+$",
+      "description": "Where a value is in a reply, from the top of the reply: names joined by dots, with a list's index or a map's key in brackets ('data.auth_token', '[0].success.username'). '.' is the whole reply. A program follows it, so it is one path and nothing else. What a person should know goes in `notes`."
+    },
     "hex_bytes": {
       "type": "string",
       "pattern": "^[0-9A-Fa-f?]{2}( [0-9A-Fa-f?]{2})*$",
@@ -1373,7 +1378,21 @@
               },
               "reply_path": {
                 "type": "string",
-                "description": "Dotted path with bracketed indices into that reply: '[0].success.username'."
+                "pattern": "^(?:derived:.+|[^\\s(),;|]+)$",
+                "description": "Where the value is in that reply, as in `$defs/reply_path`: '[0].success.username'. Where one reply serves several devices, as in a `token_flow`, `[]` is this device's entry in a list ('data[].secret_key', found by `id_field`), `<name>` is its key in a map ('robots.<blid>.password'), and the path of the map itself ('robots', the same as `result.key_path`) means that key. A value that no reply has, because the client works it out, starts with 'derived:' and says how."
+              },
+              "id_field": {
+                "type": "string",
+                "description": "How to find this device's entry for the `[]` in `reply_path`: the field that holds its id, or a list or an object of ids with this one among them. iRobot issues one token for up to five robots and names them in the token's `devices`. Defaults to `token_flow.result.id_field`."
+              },
+              "reply_path_fallback": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/$defs/reply_path"
+                },
+                "description": "More places in the same reply to look, in this order, when `reply_path` leads nowhere: no such field, no entry for this device, or null. For a vendor whose reply comes in more than one shape: iRobot's has the tokens in a list or at the top, depending on what the login asked for. Like a command's `path_fallback`, it holds only what the spec's sources document."
               },
               "reply_cookie": {
                 "type": "string",
@@ -1408,7 +1427,15 @@
                   "user_entered"
                 ]
               }
-            ]
+            ],
+            "dependentRequired": {
+              "id_field": [
+                "reply_path"
+              ],
+              "reply_path_fallback": [
+                "reply_path"
+              ]
+            }
           }
         },
         "token_flow": {
@@ -1740,8 +1767,8 @@
                           "description": "Where in the response it lives."
                         },
                         "reply_path": {
-                          "type": "string",
-                          "description": "Dotted path with bracketed indices into the reply body, as `issues_credentials.reply_path` -- 'data.auth_token', 'sessionInfo.sessionToken'."
+                          "$ref": "#/$defs/reply_path",
+                          "description": "Where the value is in the reply body: 'data.auth_token', 'sessionInfo.sessionToken'. `[]` takes it from every entry of a list ('data[].station_sn'), and `{name}` in brackets is an earlier capture ('deployments[{current_deployment}].httpBase')."
                         },
                         "header": {
                           "type": "string",
@@ -1759,8 +1786,8 @@
                     "description": "How a client knows the request succeeded at the application layer, where a 200 can still carry a business error (eufyMake answers 200 with `code != 0`). State one of `equals`/`in` against `reply_path`, or rely on `http_status`.",
                     "properties": {
                       "reply_path": {
-                        "type": "string",
-                        "description": "Dotted path to the status field, e.g. 'code' or 'errorCode'."
+                        "$ref": "#/$defs/reply_path",
+                        "description": "Path to the status field, e.g. 'code' or 'errorCode'."
                       },
                       "equals": {
                         "description": "The value of `reply_path` that means success (often 0)."
@@ -1786,8 +1813,8 @@
                       ],
                       "properties": {
                         "reply_path": {
-                          "type": "string",
-                          "description": "Status field this condition reads, when the signal is in the body."
+                          "$ref": "#/$defs/reply_path",
+                          "description": "Path to the status field this condition reads, when the signal is in the body."
                         },
                         "equals": {
                           "description": "Body-status value that triggers this outcome."
@@ -1872,11 +1899,11 @@
                 },
                 "id_field": {
                   "type": "string",
-                  "description": "For `container: list`, the field in each element that is the stable device id ('device_sn'/'station_sn')."
+                  "description": "For `container: list`, the field in each element that is the stable device id ('device_sn'/'station_sn'). Also how to find a device's element for the `[]` in a credential's `reply_path`, unless that credential names an `id_field` of its own."
                 },
                 "per_device": {
                   "type": "array",
-                  "description": "The `issues_credentials` names stored per device from this reply. Names only; the paths live on the credential entries, read relative to each device's object.",
+                  "description": "The `issues_credentials` names stored per device. Names only: each credential's own entry says where its value is, in this reply or the one its `request` names.",
                   "items": {
                     "type": "string"
                   }

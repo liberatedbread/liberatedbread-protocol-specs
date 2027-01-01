@@ -8,6 +8,8 @@ from pathlib import Path
 
 import yaml
 
+import _token_flow as flow
+
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = yaml.safe_load(
     (ROOT / "device-specs/devices/irobot-roomba-v4.yaml").read_text(encoding="utf-8")
@@ -46,14 +48,11 @@ def test_exact_custom_authorizer_headers_and_transport():
     assert lifecycle["refresh_interval_seconds"] < lifecycle["expected_lifetime_seconds"]
 
 
-def select_token(response, blid):
-    entries = response.get("connection_tokens")
-    if entries is None:
-        return response
-    for entry in entries:
-        if blid in entry.get("devices", []):
-            return entry
-    raise ValueError("no token for BLID")
+def mqtt_credentials(response, blid):
+    """What the spec's own paths find for a robot in a /v2/login reply."""
+    (method,) = SPEC["device"]["setup"]["methods"]
+    found = flow._credentials(method, {"irobot_login": response}, blid)
+    return {name: value for name, value in found.items() if name.startswith("iot_") or name == "client_id"}
 
 
 def test_top_level_and_connection_token_response_shapes():
@@ -61,9 +60,14 @@ def test_top_level_and_connection_token_response_shapes():
         "iot_token": "top-token",
         "iot_signature": "top-signature",
         "iot_authorizer_name": "top-authorizer",
+        "iot_clientid": "top-client",
+    }
+    assert mqtt_credentials(top_level, "BLID") == {
+        "iot_token": "top-token",
+        "iot_signature": "top-signature",
+        "iot_authorizer_name": "top-authorizer",
         "client_id": "top-client",
     }
-    assert select_token(top_level, "BLID") == top_level
 
     listed = {
         "connection_tokens": [
@@ -83,9 +87,13 @@ def test_top_level_and_connection_token_response_shapes():
             },
         ]
     }
-    selected = select_token(listed, "BLID")
-    assert selected["iot_token"] == "selected-token"
-    assert selected["client_id"] == "selected-client"
+    assert mqtt_credentials(listed, "BLID") == {
+        "iot_token": "selected-token",
+        "iot_signature": "selected-signature",
+        "iot_authorizer_name": "selected-authorizer",
+        "client_id": "selected-client",
+    }
+    assert mqtt_credentials(listed, "UNKNOWN") == {}
 
 
 def test_token_claims_are_json_not_a_client_derived_secret():

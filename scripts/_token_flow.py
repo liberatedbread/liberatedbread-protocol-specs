@@ -57,17 +57,35 @@ def printable(text: str, limit: int = 200) -> str:
     return "".join(c for c in text if c.isprintable())[:limit].strip()
 
 
-def dig(body: object, path: str) -> object:
-    """What a ``reply_path`` leads to: ``data.token``, ``list[0].id``, or ``data[].id`` for every one."""
+def dig(body: object, path: str, device: tuple[object, str] | None = None) -> object:
+    """What a ``reply_path`` leads to: ``data.token``, ``list[0].id``, or ``data[].id`` for every one.
+
+    For one *device*, its id and the field that says so in a list, ``data[].id`` is in its own entry
+    and ``map.<name>.id`` in what the map has under its id.
+    """
     step = re.match(r"\.?(?:\[([^\]]*)\]|([^.\[\]]+))", path)
     if not step:
         return body
     index, name = step.groups()
     rest = path[step.end() :]
-    if index == "":
+    if index == "" and not device:
         return [dig(item, rest) for item in body]
-    key = name if index is None else index
-    return dig(body[int(key) if isinstance(body, list) else key], rest)
+    if index == "":
+        body = [item for item in body if _is_for(item, *device)][0]
+    elif device and name and name.startswith("<"):
+        body = body[device[0]]
+    else:
+        key = name if index is None else index
+        body = body[int(key) if isinstance(body, list) else key]
+    return dig(body, rest, device)
+
+
+def _is_for(entry: object, id_: object, id_field: str) -> bool:
+    """Whether an entry in a list is for this device. One may be for several, and hold all their ids."""
+    if not isinstance(entry, dict) or id_field not in entry:
+        return False
+    ids = entry[id_field]
+    return id_ in ids if isinstance(ids, (list, dict)) else ids == id_
 
 
 # -------------------------------------------------------------------- one call
@@ -267,24 +285,25 @@ def _devices(result: dict, reply: object) -> list[tuple[str, dict]] | None:
     return [(e[result["id_field"]], e) for e in held if isinstance(e, dict) and result["id_field"] in e]
 
 
-def _credentials(method: dict, replies: dict[str, object], id_: str, entry: dict) -> dict[str, object]:
+def _credentials(method: dict, replies: dict[str, object], id_: str) -> dict[str, object]:
     """The values the spec says a device comes with, as far as the replies have them."""
     result = method["token_flow"]["result"]
     out: dict[str, object] = {}
     for name in result.get("per_device", []):
         issued = method["issues_credentials"][name]
-        path, source, holder = issued["reply_path"], issued.get("request", result["from"]), entry
-        if path == result.get("key_path"):
+        if result["container"] == "map" and issued["reply_path"] == result.get("key_path"):
             out[name] = id_  # its key in the map is the credential
             continue
-        try:
-            if source != result["from"]:
-                # In a list in another reply. Its order may differ, so go by the id.
-                others = dig(replies[source], path.rpartition("[]")[0])
-                holder = next(other for other in others if other[result["id_field"]] == id_)
-            out[name] = holder[re.split(r"[.\[\]]+", path)[-1]]
-        except (*MISSING, StopIteration):
-            pass  # what this device lacks shouldn't cost you the others
+        reply = replies.get(issued.get("request", result["from"]))
+        device = id_, issued.get("id_field", result.get("id_field", ""))
+        for path in [issued["reply_path"], *issued.get("reply_path_fallback", [])]:
+            try:
+                value = dig(reply, path, device)
+            except MISSING:
+                continue  # what this device lacks shouldn't cost you the others
+            if value is not None:
+                out[name] = value
+                break
     return out
 
 
@@ -315,4 +334,4 @@ def run(
             if devices is None:  # a refusal can come with a status of 200
                 raise _refusal(url, status, reply)
         replies[request["id"]] = reply
-    return [Found(id_, entry, _credentials(method, replies, id_, entry)) for id_, entry in devices]
+    return [Found(id_, entry, _credentials(method, replies, id_)) for id_, entry in devices]

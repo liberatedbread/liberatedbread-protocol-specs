@@ -1181,6 +1181,34 @@ router's lease list, but the same names turn up in mDNS, so it could.
 
 **Effort.** Schema, eight specs, script, tests and docs: done.
 
+### P26 — Which list entry is this device's, and where else to look { #p26 }
+
+**Status: landed.** `id_field` and `reply_path_fallback` are in `schema.json` on an
+`issues_credentials` entry, `irobot-roomba-v4` states them, and
+`scripts/_token_flow.py` follows them.
+
+**Problem.** A credential had one path, and `[]` in it could only mean the list entry
+whose id is the device's. The cloud tokens of the 2025 Roombas fit neither. One token
+serves up to five robots and lists them, and the login's reply has the tokens in a list
+or at its top level. So the spec said it in words, `iot_token (or
+connection_tokens[].iot_token)`, in the field that a program reads.
+
+**Evidence.** roombapy-prime asks the login for the list, and picks the entry whose
+`devices` has the robot's id. irobot-explore and roomba-v4 don't ask, and read the top
+level, where the client ID goes by another name.
+
+**Proposal, as landed.** Two optional fields. `id_field` names the field that holds the
+device's id, or a list or an object of ids with this one among them. `reply_path_fallback`
+lists more paths, tried in order when the first leads nowhere. `reply_path` stays one
+string, and the schema now refuses a sentence in it, so the next such case shows up when
+the spec is written.
+
+**Compatibility.** Additive. A client that knows only `reply_path` now gets a path it can
+follow where it got a sentence. The mobile app carries the path along as text and doesn't
+follow it yet.
+
+**Effort.** Schema, one spec, script, tests and docs: done.
+
 ## Strategic / optional
 
 ### P7 — A normalized capability vocabulary { #p7 }
@@ -1296,6 +1324,7 @@ this page classifiable.
 | [P23](#p23) | A name and a service together | High | Low | **Landed (schema)** — needs the mobile consumer |
 | [P24](#p24) | Breaking ties between matches | Medium | Low | **Landed (schema)** — needs the mobile consumer |
 | [P25](#p25) | The name in a router's lease list | Medium | Very low | **Landed** |
+| [P26](#p26) | Which list entry is this device's, and where else to look | Medium | Very low | **Landed** |
 | [P7](#p7) | Normalized capability vocabulary | High | Medium | Needs a design pass |
 | [P8](#p8) | Rename `command_class` → `adapter_class` | Low | Low | Governance |
 | [P9](#p9) | SemVer the schema | Medium | Low | Governance — enables the rest |
