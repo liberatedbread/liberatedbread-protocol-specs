@@ -1,0 +1,412 @@
+# Kamigami (Dash Robotics) — Device Specification
+# Copyright 2026 Pigs Can Fly Labs LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# Sources:
+#   - rkj/open-kamigami (MIT), commit 0a494853b844550aea263523da107ea52e85f139:
+#     docs/protocol.md and the shared protocol module. An independent
+#     clean-room controller whose author reports it working on real robots.
+#   - research-notes/kamigami.md: company history and the GATT anchors from
+#     the app com.dashrobotics.kamigami2 v1.4.0.
+# Nothing here was run on a robot by this project, so every fact is reported.
+# Test vectors are invented (tests/test_kamigami_spec.py).
+
+device:
+  name: "Kamigami (Dash Robotics)"
+  manufacturer: "Dash Robotics (retail line distributed by Mattel)"
+  manufacturer_status: "shutdown"
+  aliases: ["Kamigami", "Kamigami Robot", "Kamigami Controller"]
+  type: "educational-coding-robot"
+  openness:
+    status: "undocumented"
+    reverse_engineered: true
+    source_code: "https://github.com/rkj/open-kamigami/tree/0a494853b844550aea263523da107ea52e85f139"
+  testing:
+    status: "untested"
+    notes: >
+      No Kamigami robot, scan or capture was used. Facts come from the
+      independent open controller open-kamigami and the static sweep of the
+      vendor app recorded in research-notes/kamigami.md. All packet vectors
+      are synthetic encodings.
+  protocol: "ble"
+  transport: "ble-gatt"
+  category: "robot"
+  notes: >
+    Build-it-yourself origami-style hexapod robot sold from a 2015 Kickstarter
+    and a 2017 Mattel retail line. Dash Robotics folded around 2019 and the
+    apps were delisted, but the robot was never cloud-dependent: a phone
+    controls it over a plain BLE GATT service with no pairing or account.
+
+    The robot MCU is a TI CC25xx: the TI OAD service is present alongside the
+    control service. The control protocol is a small opcode-and-payload
+    packet format on one write characteristic, with replies and events on one
+    notify characteristic. There is no framing, length or checksum.
+
+    Two sensors and one radio share the notify stream: the IMU, the infrared
+    battle receivers and the battery. A controller must queue GATT operations,
+    rate-limit drive writes, and send stop-drive when input is released or the
+    app loses focus. Disconnects and Android GATT status 133 are recoverable;
+    reconnect.
+
+  identification:
+    notes: >
+      The vendor app and the open controller both scan for manufacturer data
+      with company ID 0xC002 (50434). The open controller also accepts the
+      control service UUID in the advertisement or a local name containing
+      "kamigami" (case-insensitive); either is a candidate hint, not proof.
+      Confirm the control service 708a96f0-f200-4e2f-96f0-9bc43c3a31c8 after
+      connecting before sending commands.
+
+  discovery:
+    methods:
+      - type: "ble_scan"
+        ble:
+          manufacturer_data:
+            company_id: 50434
+          local_name:
+            match: "regex"
+            value: "(?i)kamigami"
+        notes: >
+          Company ID 0xC002 is the primary signal. The open controller treats
+          manufacturer data, the control service UUID, or a "kamigami" name
+          substring as any-one-is-enough; that OR can admit unrelated devices,
+          so prefer company data and verify the control service after connect.
+        verification: "reported"
+    identity:
+      stable_keys: ["address"]
+      display: "local_name"
+      notes: >
+        The source does not say whether the address is public or
+        random-static; the open controller reconnects by the scanned address.
+    static_ip_required: false
+
+  setup:
+    required: false
+    confidence: "medium"
+    notes: >
+      Nothing to provision — no network, no account, no cloud. Connect and
+      subscribe to the notify characteristic; the robot starts answering.
+    methods:
+      - type: "ble_direct"
+        name: "Connect and subscribe"
+        role: "primary"
+        verified: false
+        basis: "open-kamigami protocol document and transport code."
+        description: >
+          Scan for company ID 0xC002, connect, confirm the control service,
+          enable notifications, then write opcode-and-payload commands.
+        ble:
+          pairing_required: false
+          service_uuid: "708a96f0-f200-4e2f-96f0-9bc43c3a31c8"
+          write_characteristic: "708a96f1-f200-4e2f-96f0-9bc43c3a31c8"
+          read_characteristic: "708a96f2-f200-4e2f-96f0-9bc43c3a31c8"
+        steps:
+          - action: "Turn the robot on and scan for manufacturer data with company ID 0xC002."
+            actor: "user"
+          - action: "Connect and confirm the robot control service 708a96f0-f200-4e2f-96f0-9bc43c3a31c8 is present; stop on a mismatch."
+            actor: "client"
+          - action: "Enable notifications on 708a96f2-f200-4e2f-96f0-9bc43c3a31c8, optionally also on Battery Level 00002a19-0000-1000-8000-00805f9b34fb."
+            actor: "client"
+          - action: "Queue GATT operations and keep drive writes rate-limited; send stop_drive when input is released or focus is lost."
+            actor: "client"
+    factory_reset:
+      applicable: "unknown"
+      confidence: "low"
+      effect: "Not recorded. The sources describe no reset procedure."
+    rejoin:
+      in_place_supported: true
+      requires_factory_reset: false
+      notes: "Bluetooth only; there is no network to rejoin. Reconnect to the robot."
+    credentials:
+      wifi_passphrase_protection: "not_applicable"
+      stored_on_device:
+        - "Robot UUID/USN (writable over BLE)"
+        - "IMU and update-frequency configuration"
+      issued_to_client: []
+
+  pairing:
+    required: false
+    confidence: "medium"
+    security_mode: "none"
+    bonding: "none"
+    enter_pairing_mode:
+      required: false
+    notes: >
+      No pairing, password or bond was observed in the app or the open
+      controller; the link is an unauthenticated GATT service. Whether some
+      firmware insists on a bond is not known.
+
+initialization:
+  - characteristic: "708a96f2-f200-4e2f-96f0-9bc43c3a31c8"
+    subscribe: true
+
+services:
+  - uuid: "708a96f0-f200-4e2f-96f0-9bc43c3a31c8"
+    name: "Kamigami robot control"
+    verification: "reported"
+    notes: >
+      The robot command write characteristic takes opcode-prefixed packets
+      with no header, length or checksum. Replies and events arrive on the
+      notify characteristic. protocol_details.read_responses lists the
+      response codes.
+    characteristics:
+      - uuid: "708a96f1-f200-4e2f-96f0-9bc43c3a31c8"
+        name: "Robot command write"
+        properties: ["write"]
+        role: "command"
+        verification: "reported"
+        notes: >
+          Every packet starts with one opcode byte. Some opcodes carry a
+          one-byte sub-command. Multi-byte fields are little-endian where the
+          source says so (yaw); the drive bytes are signed two's complement.
+        commands:
+          power_down:
+            description: "Power the robot down."
+            value: [0x00]
+            verification: "reported"
+            advanced: true
+            advanced_reason: "Turns the robot off."
+          set_eye_color:
+            description: "Set the eye LED colour."
+            template: [0x01, 0x00, "{red}", "{green}", "{blue}", 0x00, 0x00]
+            parameters:
+              red:
+                type: "uint8"
+                min: 0
+                max: 255
+              green:
+                type: "uint8"
+                min: 0
+                max: 255
+              blue:
+                type: "uint8"
+                min: 0
+                max: 255
+            verification: "reported"
+          drive_direct:
+            description: >
+              Direct motor drive. The open controller scales a normalized
+              -1..1 input by 63; reverse motion expects a negative (signed)
+              byte. Which wheel each byte drives is not stated.
+            template: [0x02, 0x00, "{left}", "{right}", 0x00, 0x00]
+            parameters:
+              left:
+                type: "int8"
+                min: -63
+                max: 63
+              right:
+                type: "int8"
+                min: -63
+                max: 63
+            verification: "reported"
+          drive_stabilized:
+            description: >
+              Stabilized drive with a 16-bit reference yaw. yaw_low and
+              yaw_high are the low and high bytes of the reference yaw.
+            template: [0x02, 0x01, "{left}", "{right}", "{yaw_low}", "{yaw_high}"]
+            parameters:
+              left:
+                type: "int8"
+                min: -63
+                max: 63
+              right:
+                type: "int8"
+                min: -63
+                max: 63
+              yaw_low:
+                type: "uint8"
+              yaw_high:
+                type: "uint8"
+            verification: "reported"
+          stop_drive:
+            description: "Stop both motors. Send on input release or loss of focus."
+            value: [0x02, 0x00, 0x00, 0x00, 0x00, 0x00]
+            verification: "reported"
+          infrared:
+            description: >
+              Send an infrared battle command. The caller chooses the packet
+              id; the original app sent each action twice with the same id.
+              Known commands: 0x03 attack shot; the original app also used
+              0x01 for a heal action, which the open controller does not
+              expose yet.
+            template: [0x03, "{id}", "{command}"]
+            parameters:
+              id:
+                type: "uint8"
+                description: "Caller-chosen packet id, used to ignore duplicate IR receives."
+              command:
+                type: "uint8"
+                min: 0
+                max: 255
+            verification: "reported"
+          attack_shot:
+            description: "Infrared attack shot (command 0x03) with packet id 0."
+            value: [0x03, 0x00, 0x03]
+            verification: "reported"
+          request_imu_config:
+            description: "Request the IMU configuration. Answer code 0x40."
+            value: [0x20, 0x40]
+            verification: "reported"
+          request_imu2_config:
+            description: "Request the IMU2 configuration. Answer code 0x41."
+            value: [0x20, 0x41]
+            verification: "reported"
+          configure_update_frequency:
+            description: "Set the IMU and motor update frequencies."
+            template: [0x21, "{imu_frequency}", "{motor_frequency}"]
+            parameters:
+              imu_frequency:
+                type: "uint8"
+              motor_frequency:
+                type: "uint8"
+            verification: "reported"
+          configure_imu:
+            description: "Set IMU scale and filtering."
+            template: [0x40, "{acceleration_scale}", "{rotation_scale}", "{filtered}"]
+            parameters:
+              acceleration_scale:
+                type: "uint8"
+              rotation_scale:
+                type: "uint8"
+              filtered:
+                type: "uint8"
+                min: 0
+                max: 1
+                labels: ["disabled", "enabled"]
+            verification: "reported"
+          configure_imu2:
+            description: >
+              Set the IMU2 configuration: a 17-byte configuration buffer after
+              the 0x41 opcode (18 bytes total).
+            template: [0x41, "{config}"]
+            parameters:
+              config:
+                type: "bytes"
+                min_length: 17
+                max_length: 17
+            verification: "reported"
+          update_robot_uuid:
+            description: >
+              Update the robot UUID/USN: the 0x44 opcode followed by the UUID
+              bytes.
+            template: [0x44, "{uuid_bytes}"]
+            parameters:
+              uuid_bytes:
+                type: "bytes"
+                min_length: 1
+                max_length: 16
+            advanced: true
+            advanced_reason: "Overwrites the robot's stored UUID/USN."
+            verification: "reported"
+          update_command_count:
+            description: "Update the command count: opcode 0x0e followed by eight zero bytes."
+            value: [0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+            verification: "reported"
+      - uuid: "708a96f2-f200-4e2f-96f0-9bc43c3a31c8"
+        name: "Robot notification"
+        properties: ["notify"]
+        role: "notify"
+        verification: "reported"
+        notes: >
+          Replies and events. The first byte is a response type; see
+          protocol_details.read_responses. Incoming infrared is
+          [0x03, direction, id, command].
+  - uuid: "0000180f-0000-1000-8000-00805f9b34fb"
+    name: "Battery"
+    characteristics:
+      - uuid: "00002a19-0000-1000-8000-00805f9b34fb"
+        name: "Battery Level"
+        properties: ["read", "notify"]
+        format:
+          - {offset: 0, length: 1, name: "battery_percent", type: "uint8", unit: "%", device_class: "battery"}
+  - uuid: "0000180a-0000-1000-8000-00805f9b34fb"
+    name: "Device Information"
+    characteristics:
+      - uuid: "00002a26-0000-1000-8000-00805f9b34fb"
+        name: "Firmware Revision String"
+        properties: ["read"]
+  - uuid: "f000ffc0-0451-4000-b000-000000000000"
+    name: "TI OAD"
+    notes: "Firmware update service. Leave it alone; see features[type: firmware_update]."
+  - uuid: "00001530-1212-efde-1523-785feabcd123"
+    name: "Nordic legacy DFU"
+    notes: >
+      Also present in the app's UUID set, possibly a development-board
+      leftover. Which bootloader the shipped robot uses is not established.
+
+features:
+  - type: "firmware_update"
+    dfu:
+      mechanisms: ["ti_oad"]
+      transport: "ble"
+      image:
+        signing: "unknown"
+        source: "unknown"
+      enter:
+        how: "unknown"
+        notes: "The TI OAD service is served by the running application; no separate entry command is documented."
+      services: ["f000ffc0-0451-4000-b000-000000000000"]
+      recovery:
+        interrupted: "unknown"
+      verification: "reported"
+      notes: "No firmware image or recovery route is known. Leave it alone."
+
+entities:
+  - platform: "button"
+    name: "Stop"
+    command_characteristic: "708a96f1-f200-4e2f-96f0-9bc43c3a31c8"
+    commands:
+      press: "stop_drive"
+
+local_access:
+  status: "native"
+  internet_block_safe: true
+  summary: "Bluetooth only. No account or cloud was ever used."
+
+protocol_details:
+  read_responses:
+    verification: "reported"
+    layout: "First byte of a notification is the response type."
+    codes:
+      "0x01": "LED"
+      "0x02": "Motor"
+      "0x03": "Infrared"
+      "0x05": "IMU"
+      "0x06": "IMU2"
+      "0x07": "Data"
+      "0x0c": "Command count"
+      "0x0d": "Command notify"
+      "0x0f": "Stabilization config"
+      "0x40": "IMU config"
+      "0x41": "IMU2 config"
+  infrared_notification:
+    layout: "[0x03, direction, id, command]"
+    directions:
+      "0x01": "Front receiver"
+      "0x02": "Back receiver"
+      "0xff": "Any receiver"
+  test_vectors:
+    origin: "Built here from the open-kamigami encoders; not captured from a robot."
+    stop_drive: "02 00 00 00 00 00"
+    eye_color_red: "01 00 ff 00 00 00 00"
+    drive_direct_left_63_right_minus_63: "02 00 3f c1 00 00"
+    attack_shot_id0: "03 00 03"
+
+evidence:
+  documentation_review: >
+    Read from rkj/open-kamigami at the pinned commit (docs/protocol.md and the
+    shared protocol module). The note in research-notes/kamigami.md records
+    the same UUIDs from the vendor app's static sweep, and a UC Berkeley lab
+    drove real Kamigami hardware over BLE in published work.
+
+remaining_unknowns:
+  - "Which wheel each drive byte controls, and the exact sign convention."
+  - "Whether any firmware requires a Bluetooth bond."
+  - "What the IMU2 17-byte configuration buffer contains."
+  - "Whether the shipped robots use TI OAD or the Nordic legacy DFU path."
+
+helpful_urls:
+  - title: "Open Kamigami protocol notes"
+    url: "https://github.com/rkj/open-kamigami/blob/main/docs/protocol.md"
+    kind: "protocol_writeup"
+    description: "Clean-room BLE controller's opcode and payload reference for Kamigami robots."

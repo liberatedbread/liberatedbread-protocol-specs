@@ -550,6 +550,7 @@ spec's `device.setup` block; the patterns are explained in
 | [IQAir AirVisual Pro](iqair-airvisual-pro.md) | WiFi (SMB file share) | Identify-only (untested) | On the monitor's screen (low) | IQAir |
 | [JK-BMS (Jikong Smart BMS)](jk-bms.md) | BLE | Spec Available (untested) | None needed | Chengdu Jikong Technology |
 | [JURA Smart Connect](jura-smart-connect.md) | BLE | Identify-only (untested) | Plug in the module; optional PIN | JURA |
+| [Kamigami (Dash Robotics)](kamigami.md) | BLE GATT | Spec Available (untested) | None needed (connect and subscribe) | Dash Robotics (shutdown) |
 | [Kano Motion Sensor Kit](kano-4sb.md) | BLE GATT | Spec Available (untested) | ble_direct (medium) | Kano Computing |
 | [Kestrel 4500 BT (4000-series Bluetooth)](kestrel-4500bt.md) | Bluetooth Classic (serial text) | Spec Available (untested) | Bluetooth Classic pairing, PIN on the meter's screen (medium) | Nielsen-Kellerman (discontinued series) |
 | [Kinetic inRide / Smart Control](kinetic-inride.md) | BLE | Spec Available (untested) | `ble_direct` (medium) | Kinetic by Kurt (Kurt Manufacturing) |
