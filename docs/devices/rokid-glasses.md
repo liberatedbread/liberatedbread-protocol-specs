@@ -32,6 +32,7 @@ The glasses stop advertising once a phone has connected.
 
 Messages are lists of typed values. The type letters are known, but the bytes are
 not. Photos and apps go over Wi-Fi Direct to an HTTP server on port 8848.
+The spec lists its paths.
 
 ## How sure are we?
 
@@ -43,8 +44,7 @@ from the firmware.
 
 **Maybe:** whether other firmware works the same way.
 
-**Not known:** the login, the message bytes, the HTTP paths and the advertised
-name.
+**Not known:** the login, the message bytes and the advertised name.
 
 ## References
 

@@ -96,7 +96,7 @@ device:
     factory_reset:
       applicable: "unknown"
       confidence: "low"
-      effect: "No reset procedure was found."
+      effect: "No button procedure was found. The vendor app has a command that resets the memory, but what it clears is not known."
     rejoin:
       in_place_supported: true
       requires_factory_reset: false
@@ -155,20 +155,21 @@ services:
             verification: "reported"
             notes: "Send set_mode with 4 first."
           get_speed:
-            description: "Probably asks for the fan speed. The reply layout has not been seen."
+            description: "Ask for the fan speed. The reply is fe 01 and the speed."
             encoding: "bytes"
             value: [0x01]
-            verification: "hypothesis"
-            notes: "From the vendor app's encoder. Reading the characteristic or waiting for the fd state is the safer way to get the speed."
+            verification: "reported"
+            notes: "The request and the reply are in the vendor app's code. Nobody recorded a reply. Waiting for the fd state also gives the speed."
           get_mode:
-            description: "Probably asks for the mode. The reply layout has not been seen."
+            description: "Ask for the mode. The reply is fe 03 and the mode."
             encoding: "bytes"
             value: [0x03]
-            verification: "hypothesis"
+            verification: "reported"
+            notes: "From the vendor app's code. Nobody recorded a reply."
         format_match: {offset: 0, value: 0xfd}
         format:
           - {offset: 0, length: 1, name: "message_type", type: "uint8", role: "framing", notes: "fd for this layout."}
-          - {offset: 1, length: 1, name: "unknown_1", type: "uint8", role: "framing", notes: "Meaning not known."}
+          - {offset: 1, length: 1, name: "state_type", type: "uint8", role: "framing", notes: "1 is this 4-byte layout. 2 is a longer one that starts the same. See protocol_details.longer_state."}
           - {offset: 2, length: 1, name: "fan_speed", type: "uint8", unit: "%"}
           - {offset: 3, length: 1, name: "fan_mode", type: "uint8", values: {1: "off", 2: "heart_rate", 3: "speed", 4: "manual", 5: "sleep"}}
 
@@ -178,11 +179,12 @@ payload_formats:
     fields:
       - {index: 0, length: 1, name: "message_type", role: "framing", description: "fe."}
       - {index: 1, length: 1, name: "command", role: "framing", description: "02 for a speed command, 04 for a mode command."}
-      - {index: 2, length: 1, name: "unknown_2", role: "framing", description: "Meaning not known."}
+      - {index: 2, length: 1, name: "result_code", role: "framing", description: "A result code. Its values are not known."}
       - {index: 3, length: 1, name: "result", description: "The speed now set for 02, or the mode now set for 04."}
     parse_rules:
       - "The reply to manual mode does not carry a speed."
-      - "Replies with command 03, 05 or 06 have been seen while the vendor app is in use. They are probably device information; do not decode them."
+      - "Replies to the queries have no result code: fe 01 <speed> and fe 03 <mode>."
+      - "Replies with command 05 or 06 have been seen while the vendor app is in use. The app reads them as settings. They are not decoded here."
 
 protocol_details:
   sensor_mixing:
@@ -192,6 +194,9 @@ protocol_details:
       the app each source has a bit: 1 heart rate, 2 bike speed, 4 core
       temperature, 8 running speed, 16 power.
     not_known: "How that choice is sent to the fan. These bits are not the mode byte. Do not send them as one."
+  longer_state:
+    verification: "hypothesis"
+    notes: "The vendor app also reads a state message with 2 in byte 1. After it come five pairs of bytes. The first pair is probably the speed and the mode, as in the short form. The other pairs are probably one per sensor."
   timing: "The third-party client waits one second for a reply. That is its own choice, not a rule of the fan."
 
 entities:
@@ -217,8 +222,8 @@ cloud:
   notes: "No account is needed to run the fan over Bluetooth."
 
 remaining_unknowns:
-  - "Byte 1 of the state message and byte 2 of the reply."
-  - "Whether newer firmware sends longer messages."
+  - "The values of the result code in a reply."
+  - "What the later pairs in the longer state message mean."
   - "How sensor mixing is sent over the air."
   - "What sleep mode does."
   - "Whether two apps can be connected at once."

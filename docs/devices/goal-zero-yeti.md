@@ -22,7 +22,8 @@ The Alta fridges have [their own page](goal-zero-alta-fridge.md).
 ## Older models: web API
 
 Port 80, JSON, no sign-in. It works on the Yeti's own Wi-Fi, at the address in the
-spec under `softap.gateway_ip`.
+spec under `softap.gateway_ip`. The Wi-Fi password is `GOALZERO` until somebody
+changes it.
 
 - `GET /state` gives battery level, power in and out, temperature and outputs.
 - `POST /state` with `{"acPortStatus":1}` turns the AC outlets on. `v12PortStatus`
@@ -65,13 +66,13 @@ does it.
 
 **Maybes.**
 
-- The web API on the home network with current firmware. Users say it works, but
-  the maker's app never uses it.
+- The web API on the home network. Users say it works, but the files inside
+  firmware 1.7.6 and 1.9.5 turn it on only in pairing and direct mode.
 - Everything about Bluetooth comes from the app.
 - Switching an output on a 6th generation unit: we put that message together from
   pieces, so it is marked as a guess.
-- Factory reset over the web: one source says POST, another GET.
-- What `/password-set` changes.
+- Factory reset over the web: one source says POST, another GET, and the path is
+  missing from firmware after 0.7.2. Use the buttons.
 
 ## References
 

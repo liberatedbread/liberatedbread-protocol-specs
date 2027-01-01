@@ -66,8 +66,11 @@ The login and encryption are the same as in [GE Cync](ge-cync-ble-mesh.md). V1 a
 | `v2_turn_off` | `ff ff d0 11 02 00` | Panel Pro 2.0 (V0.C): off. |
 | `v2_set_color` | `ff ff e2 11 02 04 {red} {green} {blue}` | Panel Pro 2.0 (V0.C): color. |
 | `v2_set_white` | `ff ff e2 11 02 06 {temperature} {level}` | Panel Pro 2.0 (V0.C): white and brightness. |
+| `v1_scene` | `00 00 e2 11 02 0a {scene}` | Panel Pro V1: scene 1 to 4. **Advanced.** |
+| `v1_strobe_off` | `00 00 e2 11 02 80 00 00` | Panel Pro V1: stop the strobe. |
+| `v1_forget_network` | `00 00 e3 11 02 01` | Panel Pro V1: leave the app's mesh. **Advanced.** |
 | `v2_effect` | `ff ff e2 11 02 0a {effect} {speed} {level}` | Panel Pro 2.0 (V0.C): an effect. **Advanced.** |
-| `v2_get_status` | `ff ff da 11 02 10` | Panel Pro 2.0 (V0.C): ask for the state. The answer is a db packet. |
+| `v2_get_status` | `ff ff da 11 02` | Panel Pro 2.0 (V0.C): ask for the state. The answer is a db packet. |
 
 ## How sure are we?
 

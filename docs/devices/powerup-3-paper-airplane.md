@@ -51,13 +51,16 @@ second group.
 | Characteristic | Use | Value |
 |----------------|-----|-------|
 | `86c3810e-0010-…` | Motor | 0 to 254, 0 is off |
-| `86c3810e-0021-…` | Rudder | −126 to 126, negative is left |
-| `86c3810e-0040-…` | Charging | 0 is no |
+| `86c3810e-0021-…` | Rudder | −126 to 126, left or right: see below |
+| `86c3810e-0040-…` | Charging | 0 is no. Can notify |
 | `2a19` | Battery | percent |
 
 Set the motor and the rudder to 0 right after you connect. The motor spins a propeller, so
 keep hands and hair away. If the connection is lost, the motor stops and the rudder goes
 straight, says the user guide.
+
+A brand-new module does not have the flight service. PowerUp's app has to connect once and
+update it first.
 
 ## How sure are we?
 
@@ -66,11 +69,12 @@ same numbers.
 
 **Maybe**:
 
-- An older profile with service `75b64e51-f181-…` is in the source. It is probably an
-  early SmartPlane.
+- An older profile with service `75b64e51-f181-…` is in the source. It is probably
+  the factory test service of a new module.
+- The hacker guide says a negative rudder value is left. The app and the MicroPython
+  example both use positive for left. Test on the ground.
 - The firmware update is probably Texas Instruments' usual one. The app we read does not
   use it.
-- The library goes up to speed 254, the MicroPython example only to 200.
 
 We have not tried one.
 

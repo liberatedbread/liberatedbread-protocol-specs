@@ -177,11 +177,13 @@ characteristic base `16fe0d80-c111-11e3-b8c8-0002a5d5cXXX`:
 
 - Read and verify the box certificate (`…540` + `…541`, concatenated) against the
   bundled CA.
+- Write control `…553` = 1 to start, and watch status on `…550`. Wait for 0
+  (scanning) or 1 (awaiting credentials).
 - Read the scanned SSIDs (`…530`–`…53d`).
 - Write the SSID (`…52a`, Base64) and the password (`…52b`, **RSA-OAEP** encrypted
-  to the box certificate key — so the passphrase is protected on the wire).
-- Write control `…553` = 1 to start; watch status on `…550` (0 scanning … 4
-  connected, 6 SSID not found, 7 wrong password, …).
+  to the box certificate key, then Base64 — so the passphrase is protected on the wire).
+- Watch `…550` again: 2 received, 3 connecting, 4 connected, 6 SSID not found,
+  7 wrong password.
 
 This detail is recovered from the app, not the OpenAPI.
 

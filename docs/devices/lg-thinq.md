@@ -36,7 +36,8 @@ is, for example `LG_Smart_Fridge`, `LG_Smart_Laundry` or `LGE_AC`. The spec has
 the whole list.
 
 Over Bluetooth, LG devices use company number `0x00C4` and service `FEB9`. TVs
-and speakers may use them too.
+and speakers may use them too. Some appliances also send a kind number in the
+advertisement, for example 201 for a washer.
 
 ## Protocol Summary
 
@@ -48,7 +49,9 @@ In setup mode the appliance takes JSON over TLS at `192.168.120.254` port 5500.
 
 The spec also records:
 
-- The ports and messages of Hom-Bot robot vacuums, with one worked frame.
+- The ports and messages of Hom-Bot robot vacuums, with one worked frame. They
+  include start, pause and go home.
+- How a ThinQ Hub speaker answers a search on UDP port 5500.
 - The message shape of older refrigerators and air conditioners. Their command
   values are not known.
 - Bluetooth services for setup, product data, air products and the door lock.

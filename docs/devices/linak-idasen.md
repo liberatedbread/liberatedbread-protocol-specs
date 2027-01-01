@@ -46,6 +46,12 @@ One up or down command moves the desk for about a second. To reach a height, sen
 then the target every 0.4 seconds until the speed is 0. For 800 mm on a 620 mm base, that is
 `08 07`.
 
+## Other LINAK products
+
+Beds and recliners from LINAK use the same Bluetooth service with other codes. See
+[LINAK beds](linak-bed-control.md). The spec also lists the numbers for Wi-Fi setup, timers and more motor
+groups, read from LINAK's apps. Their contents are mostly unknown.
+
 ## How sure are we?
 
 - **Good:** moving, stopping and reading the height of an IDÅSEN. Many people use the client this

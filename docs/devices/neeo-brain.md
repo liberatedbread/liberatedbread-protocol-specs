@@ -55,20 +55,19 @@ target, so setting yours removes the one before.
 | Emit an IR code | `/irblaster/send_ir?code=sendir,…` |
 | Register an SDK device adapter | `POST /v1/api/registerSdkDeviceAdapter` |
 
-**Finding it without mDNS:** sweep the `/24` and `GET /systeminfo` on each host; a
-secondary service sits on port **3200** (`eui`/`iui`) and a rescue service on port
+**Finding it without mDNS:** sweep the `/24` and `GET /systeminfo` on each host; the
+Brain's own web pages sit on port **3200** (`/eui/`, `/iui/`) and a rescue service on port
 **80** (the main API is on 3000). The `_neeo._tcp` TXT record carries `hon` (host
-name), `rel` (release), `reg` (region) and `upd` (update available).
+name), `rel` (release), `reg` (region) and `upd` (date of the last update).
 
 **Secrets:** Wi-Fi join and account data are sent OpenPGP-encrypted to the key
-from `GET /v1/secure/pubkey`, in an `X-NEEO-Secure` envelope — ordinary control
+from `GET /v1/secure/pubkey`, with the header `X-NEEO-Secure: true` — ordinary control
 stays plain HTTP. During a firmware update the API returns **503** and emits
 Socket.IO `fw:updating` events; treat 503 as "busy", not a failure.
 
 !!! note "Not a Logitech product"
 
-    NEEO was an independent company. Logitech acquired the assets later but did not
-    make this hardware. Use "NEEO" in user-facing text.
+    NEEO was an independent Swiss company. Control4 bought it in 2019.
 
 ## How sure are we?
 

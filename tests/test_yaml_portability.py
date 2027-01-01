@@ -42,3 +42,36 @@ def test_no_spec_uses_the_merge_key():
         if re.search(r"(?m)(^|[{,-])\s*<<\s*:", path.read_text(encoding="utf-8"))
     ]
     assert not found, f"write the shared fields out in full, the app ignores `<<`: {found}"
+
+
+# Field keys whose value is a byte count or position the app parses as a
+# usize. JSON Schema accepts ``2.0`` as an integer, so schema validation lets
+# it through; the app's parser refuses the float and the whole spec fails to
+# load. ``offset`` and ``byte`` are left out on purpose -- they also name
+# scale factors in reading formulas, where a fraction is correct. The
+# lookbehind keeps ``heat_index`` and the like from matching ``index``.
+FLOAT_FIELD = re.compile(
+    r"""(?<![\w])["']?(?P<key>index|length)["']?\s*:\s*(?P<val>\d+\.\d+)\b"""
+)
+
+
+def test_byte_counting_fields_are_whole_numbers():
+    found = {}
+    for path in sorted(DEVICES_DIR.glob("*.yaml")):
+        hits = [
+            f"{m.group('key')}: {m.group('val')}"
+            for m in FLOAT_FIELD.finditer(path.read_text(encoding="utf-8"))
+        ]
+        if hits:
+            found[path.name] = hits
+    assert not found, (
+        "these count bytes or positions and must be written as whole numbers "
+        f"-- a float like 2.0 passes schema but the app's parser refuses it: {found}"
+    )
+
+
+def test_the_whole_number_check_ignores_keys_that_merely_end_in_index():
+    # A reading example that contains "heat_index":76.0 is not an offender.
+    assert not FLOAT_FIELD.search('{"heat_index":76.0}')
+    assert FLOAT_FIELD.search('{"index": 2.0}')
+    assert FLOAT_FIELD.search("- index: 12.0")

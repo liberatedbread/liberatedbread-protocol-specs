@@ -5,9 +5,9 @@ from pathlib import Path
 import yaml
 
 DEVICES = Path(__file__).resolve().parents[1] / "device-specs/devices"
-VECTORS = yaml.safe_load((DEVICES / "parrot-flower-power.yaml").read_text())[
-    "protocol_details"
-]["conversions"]["vectors"]
+VECTORS = yaml.safe_load((DEVICES / "parrot-flower-power.yaml").read_text())["protocol_details"][
+    "conversions"
+]["vectors"]
 
 
 def _temperature(raw: int) -> float:
@@ -21,6 +21,8 @@ def _moisture(raw: int) -> float:
 
 
 def test_conversions():
-    assert round(_temperature(VECTORS["temperature"]["raw"]), 2) == VECTORS["temperature"]["celsius"]
+    assert (
+        round(_temperature(VECTORS["temperature"]["raw"]), 2) == VECTORS["temperature"]["celsius"]
+    )
     for name in ("moisture", "moisture_at_the_limit"):
         assert round(_moisture(VECTORS[name]["raw"]), 2) == VECTORS[name]["percent"]

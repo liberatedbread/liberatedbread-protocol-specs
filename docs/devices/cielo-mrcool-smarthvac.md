@@ -15,7 +15,7 @@ answer is not known, so a client can send settings but cannot show the state.
 ## Initial Setup
 
 Newer models take Wi-Fi details over Bluetooth: `MAC:?`, `SCAN`, the network
-name, then `PWD:<password>`. Older models make their own network at
+name as `SSID1:<name>`, then `PWD:<password>`. Older models make their own network at
 `192.168.4.1` and use encrypted text on TCP port 9998.
 
 ## Bluetooth
@@ -28,7 +28,8 @@ name, then `PWD:<password>`. Older models make their own network at
 Names start with `Cielo_`, `SmartHVAC_` or `mrcool_`. The service numbers are
 generic and do not identify the device.
 
-Commands look like `TTM(SC1)` and end with CR LF. The spec lists them.
+Commands look like `TTM(SC1)` and end with CR LF. The spec lists them. A PIN is different: write
+the PIN twice, as twelve plain digits, to `ffc1`.
 
 ## How sure are we?
 
@@ -39,9 +40,12 @@ or tried.
 
 **Maybe.**
 
-- Which digit is which mode or fan speed in the action command. The spec does
-  not offer that command, because a wrong digit could start heating.
-- What the answers to the PIN mean.
+- The action command. Its mode and fan digits come from the app's own tables. It
+  is not offered as a command, because nobody has tried it and it can start
+  heating.
+- The firmware (FOTA) image framing is in the spec but not offered as a
+  command; a wrong image can ruin the module.
+- PIN answer 2.
 - Which models have Bluetooth. The MSTAT names a module without it.
 
 ## References

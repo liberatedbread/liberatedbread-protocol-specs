@@ -60,7 +60,7 @@ Writing to the chip can break the frame for good. Save everything first.
 
 **Maybe**:
 
-- The W10P probably has an RK3288 chip. A close model has an RK3126C.
+- The W10P probably has an RK3126 chip, going by its USB id. The write-up suggests an RK3288.
 - The app has no local protocol. Whether a frame opens a port by itself, nobody has looked.
 
 ## References

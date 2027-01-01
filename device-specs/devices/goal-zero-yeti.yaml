@@ -4,7 +4,7 @@
 #
 # Sources: a public write-up of a Yeti 3000, the tkdrob/goalzero Python client used
 # by Home Assistant, Goal Zero's user guides and public wiki, and our own notes on
-# how the maker's phone app talks to the units.
+# how the maker's phone app talks to the units, and text inside firmware 0.7.2 to 1.9.5.
 # Nothing here was run by this project against a power station.
 
 device:
@@ -83,12 +83,13 @@ device:
         description: "The unit has its own Wi-Fi network. All web commands work there."
         softap:
           gateway_ip: "10.1.1.1"
-          passphrase_source: "See the unit or the app guide. Not recorded in our sources."
+          passphrase_source: "GOALZERO in capitals on every unit, until somebody changes it with set_password."
         steps:
           - action: "Hold the Wi-Fi button for about 3 seconds until the Wi-Fi symbol flashes."
             actor: "user"
           - action: "Join the power station's Wi-Fi network."
             actor: "user"
+            expect: "Its name is Yeti and 12 hex digits."
           - action: "Send get_sysinfo."
             actor: "client"
       - type: "ble_provisioning"
@@ -257,6 +258,39 @@ commands:
     verification: "reported"
     description: "Turn the USB outputs off."
     body: '{"usbPortStatus":0}'
+  backlight_on:
+    description: "Turn the display light on."
+    transport: "http"
+    method: "POST"
+    path: "/state"
+    headers: {Cache-Control: "no-cache", Content-Type: "application/json"}
+    body: '{"backlight":1}'
+    body_encoding: "text"
+    verification: "reported"
+  backlight_off:
+    description: "Turn the display light off."
+    transport: "http"
+    method: "POST"
+    path: "/state"
+    headers: {Cache-Control: "no-cache", Content-Type: "application/json"}
+    body: '{"backlight":0}'
+    body_encoding: "text"
+    verification: "reported"
+  set_charge_profile:
+    description: "Set the battery levels to stop using, stop charging and start charging again. X series."
+    transport: "http"
+    method: "POST"
+    path: "/state"
+    headers: {Cache-Control: "no-cache", Content-Type: "application/json"}
+    body: '{"chargeProfile":{"min":{min},"max":{max},"re":{recharge}}}'
+    body_encoding: "text"
+    parameters:
+      min: {type: "uint8", min: 0, max: 100, unit: "%", description: "Lowest level."}
+      max: {type: "uint8", min: 0, max: 100, unit: "%", description: "Highest level."}
+      recharge: {type: "uint8", min: 0, max: 100, unit: "%", description: "Charge again below this level."}
+    advanced: true
+    advanced_reason: "A wrong profile can leave the battery empty or stop it charging. The unit's own limits are not recorded."
+    verification: "reported"
   use_direct_wifi:
     description: "Leave the home network and go back to the unit's own Wi-Fi."
     transport: "http"
@@ -269,7 +303,7 @@ commands:
     advanced_reason: "The unit leaves the home network. You must then join its own Wi-Fi to reach it."
     verification: "reported"
   set_password:
-    description: "Set a new password. Probably the one for the unit's own Wi-Fi; the sources do not say."
+    description: "Set a new password for the unit's own Wi-Fi. It counts after that Wi-Fi restarts."
     transport: "http"
     method: "POST"
     path: "/password-set"
@@ -277,10 +311,10 @@ commands:
     body: '{"new_password":"{password}"}'
     body_encoding: "text"
     parameters:
-      password: {type: "string", description: "Limits are not recorded."}
+      password: {type: "string", min_length: 8, max_length: 63, description: "New Wi-Fi password, 8 to 63 characters."}
     advanced: true
     advanced_reason: "Changes a password. If it is lost, a factory reset is probably the only way back."
-    verification: "hypothesis"
+    verification: "reported"
   restart:
     description: "Restart the unit's controller."
     transport: "http"
@@ -290,7 +324,7 @@ commands:
     advanced_reason: "The unit leaves the network while it restarts. Whether outputs stay on is not recorded."
     verification: "reported"
   factory_reset:
-    description: "Two sources disagree: the write-up sends POST with an empty object, the Python client sends GET."
+    description: "Two sources disagree: the write-up sends POST with an empty object, the Python client sends GET. The path is in firmware 0.7.2. It is not in 0.8.1 to 1.9.5, so use the buttons there."
     transport: "http"
     method: "POST"
     path: "/factory-reset"
@@ -344,7 +378,7 @@ commands:
     parameters: *rpc_id
     verification: "reported"
   ble_set_ac:
-    description: "Probably switches the AC outlets of a 6th generation unit. The pieces come from the app; the whole message was put together by us."
+    description: "Probably switches the AC outlets of a 6th generation unit. The app sends params in this form. That the method is status is our reading."
     characteristic: "5f6d4f53-5f52-5043-5f64-6174615f5f5f"
     body: '{"id":{id},"method":"status","params":{"action":"PATCH","body":{"ports":{"acOut":{"s":{state}}}}}}'
     body_encoding: "text"
@@ -413,18 +447,23 @@ protocol_details:
     timeToEmptyFull: "Minutes. isCharging tells whether it is to full. -1 means no activity"
     temperature: "°C"
     wifiStrength: "Negative number, probably dBm"
+    inputDetected: "1 when a charger is connected. Newer firmware"
+    ssid_ipAddr: "Home network name and the unit's address. Newer firmware. Do not log them"
+    chargeProfile: "min, max and re, in %. Newer firmware"
     timestamp: "Meaning not known"
   home_network:
     confidence: "medium"
-    note: "The write-up (firmware 0.7.2) and Home Assistant say the web API stays up on the home network. The maker's app only ever uses the unit's own Wi-Fi. Firmware 1.9.5 was not checked."
+    note: "The write-up (firmware 0.7.2) and Home Assistant say the web API stays up on the home network. The maker's app only ever uses the unit's own Wi-Fi. The settings files in firmware 1.7.6 and 1.9.5 turn the web server on in pairing and direct mode only, so on those versions expect no answer on the home network."
   http_habits: "Send one request at a time. Check the HTTP status, because error replies can contain valid JSON."
   join:
-    note: "POST /join takes the home Wi-Fi name and password together with cloud settings. We do not have the full field list, so it is not offered as a command."
-  start_pair: "POST /start-pair exists. Its effect is not known."
+    body: '{"wifi":{"name":"<network>","pass":"<password>"},"iot":{"env":"<environment>","hostname":"<cloud broker>","endpoint":"<cloud address>"}}'
+    note: "POST /join with this body. The password is needed unless the unit has the network stored. The iot part points the unit at the maker's cloud, so it is not offered as a command. 6th generation: method config, action PATCH, body iot.sta with wlan.ssid, wlan.pass and the cloud addresses."
+  start_pair: "POST /start-pair with no body. By its name it starts pairing mode."
   bluetooth:
     firmware: "Older models need firmware 0.7.8 or later, and pairing mode."
     request: "1. Ask for an MTU of 512. 2. Write the length of the JSON text to the request length characteristic as a 4-byte number, high byte first. 3. Write the JSON to the data characteristic in pieces."
     reply: "Read the reply length characteristic until it is not zero (4 bytes, high byte first). Then read the data characteristic until you have that many bytes."
+    changes: "6th generation: params is {\"action\":\"PATCH\",\"body\":{...}}. The reply has the new values in result.body."
     envelope: "The request has id, method and, when there is something to send, args (older models) or params (6th generation). The reply repeats id. Ignore a reply with another id."
     older_methods: ["state", "sysinfo", "wifi", "join", "join-direct", "start-pair", "ota"]
     sixth_generation_methods: ["status", "config", "device", "lifetime", "ota"]
@@ -442,22 +481,20 @@ protocol_details:
       ports.acOut_v12Out_usbOut_aux: "Outputs. s is the state and w the power in W"
       ports.acIn_lvDcIn_hvDcIn: "Inputs. s is 0 inactive, 1 detected, 2 charging, 3 error. w is the power in W"
     v12_state: "0 off, 1 on, 2 discharging, 3 warning, 4 24 V auxiliary on, 5 fault"
-    config: "ports.acIn.wall.aLmt and aChgLmt are AC input and charge limits in A. chgPrfl has the lowest and highest battery level."
+    config: "ports.acIn.wall.aLmt and aChgLmt are AC input and charge limits in A. chgPrfl has min, max and rchg battery levels in %."
     lifetime: "batt.soh health in %, batt.cyc cycles, whIn and whOut totals"
     device: "fw firmware, batt.whCap capacity in Wh, sn serial number"
 
 evidence:
   documentation_review: "The web API agrees between a write-up and an open client, except for factory reset. Bluetooth was read from the maker's app, version 4.4.0."
   open_questions:
-    - "Does current firmware still serve the web API on the home network?"
+    - "Do any units with firmware 1.7.6 or later answer on the home network? The firmware files say no."
     - "Is the message in ble_set_ac right?"
-    - "Is factory reset a POST or a GET?"
+    - "Is factory reset a POST or a GET, and what replaced it after firmware 0.7.2?"
 
 remaining_unknowns:
-  - "Full contents of the join message."
-  - "Meaning of timestamp and of the start-pair request."
+  - "Meaning of timestamp."
   - "Whether blocking the internet changes local access."
-  - "The app contains one more Bluetooth UUID, d12beb59-6259-4fa1-a733-adcd523d72dc, with no known use."
 
 helpful_urls:
   - title: "Goal Zero Yeti local Wi-Fi REST API"

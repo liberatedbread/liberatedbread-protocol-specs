@@ -17,7 +17,7 @@ The machine-readable spec is [`fellow-stagg-ekg-pro.yaml`](https://github.com/li
 | Property | Value |
 |---|---|
 | Setup required | Yes, Wi-Fi from the kettle's menu and the Fellow app |
-| Found by | Its address. No announcement is known |
+| Found by | Bluetooth name `EKG-` and three hex pairs, then the address it gives there. Or the router |
 | Password | None |
 | Confidence | Low |
 
@@ -63,4 +63,3 @@ second owner published the output.
 ## References
 
 - [staggassistant](https://github.com/fabiankirchen/staggassistant)
-- [stagg-ekg-pro notes](https://github.com/tomtastic/stagg-ekg-pro)

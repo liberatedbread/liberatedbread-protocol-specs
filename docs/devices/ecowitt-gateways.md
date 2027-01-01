@@ -100,7 +100,8 @@ and which models have HTTP.
 - Two ids are read differently by different clients: `0x6D` is the wind run or a wind
   direction, and `0x7C` is the rain of the last 24 hours or of the day.
 - For `0x10`, the maker and Ecowitt's own client say rain of the day. One client says the hour.
-- The steps of wind, rain and light over TCP are not in the document. 0.1 is likely.
+- The steps of wind, rain and light over TCP are not in the document. The maker's app for Ambient
+  Weather consoles reads the same items in steps of 0.1.
 - Nobody here knows whether the newest gateways answer on TCP 45000 or UDP 46000.
 
 ## References

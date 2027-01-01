@@ -48,7 +48,7 @@ All the vendor's numbers have the form `4d16xxxx-37b9-e213-60de-c20a3692e96f`.
 |----------------|-----|
 | `5001` | Date, time and time zone |
 | `5002` | Everyday watch face on or off |
-| `5003` | Pool length |
+| `5003` | Pool length: unit (1 yards, 2 metres), then the length |
 | `5004` | Swimmer: gender, age, weight |
 | `5005` | Vibration alerts |
 | `5101` | Ten workout slots of 3 bytes |
@@ -66,7 +66,6 @@ workout layouts, the swim record, and the firmware page checksum.
 
 **Maybe:**
 
-- Pool unit 1 is probably yards and 2 metres. This was worked out from preset pools.
 - Bytes 12 and 13 of a swim are the lap count, but the app also stores them as distance.
 - Which password strings work.
 - The manufacturer data in the advertisement.

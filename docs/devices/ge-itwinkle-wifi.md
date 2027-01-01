@@ -53,6 +53,7 @@ Each message is the text `kleCMD`, a command, values, and the four characters `(
 | `turn_on` | `6b 6c 65 43 4d 44 32 38 66 66 30 66 30 30 30 30 28 26 27 2b 00` | Lights on, blue at full. The text is kleCMD28ff0f0000(&'+ and one zero byte. |
 | `turn_off` | `6b 6c 65 43 4d 44 32 38 30 30 30 30 30 30 30 30 28 26 27 2b 00 00` | Lights off. The text is kleCMD2800000000(&'+ and two zero bytes. |
 | `wave` | `6b 6c 65 43 4d 44 32 61 30 30 30 30 30 30 30 30 28 26 27 2b 2e` | Start the wave effect. The text is kleCMD2a00000000(&'+. with no zero byte. |
+| `fade` | `6b 6c 65 43 4d 44 32 31 30 30 30 30 30 30 30 30 28 26 27 2b 2e` | Start the fade effect. The text is kleCMD2100000000(&'+. with no zero byte. |
 
 A full color is `kleCMD28ff`, then blue, green and red as two hex digits each, `00` to `0f`, then `(&'+` and a zero byte. Commands for groups of three bulbs are in the spec.
 

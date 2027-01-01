@@ -51,7 +51,7 @@ A job looks like this:
    After the last one send `1b 45`.
 3. `1b 51` to end the job.
 
-`1b 41` asks for the status: 32 bytes with the state, the roll, the labels left and errors.
+`1b 41 00` asks for the status, and `1b 41 01` also asks for the lock. The answer is 32 bytes with the state, the roll, the labels left and errors.
 The spec has all commands and both answer layouts.
 
 ## How sure are we?
@@ -60,8 +60,10 @@ The spec has all commands and both answer layouts.
 
 **Maybe**:
 
-- The manual does not give the network port. It is probably 9100.
-- It does not show how a host asks for the lock that it needs before printing.
+- The manual does not give the network port. It is probably 9100, which DYMO's app uses for an older
+  wireless model.
+- It does not show how a host asks for the lock that it needs before printing. That byte is from
+  DYMO's app.
 - It prints two command codes that do not match their letters. The spec notes both.
 - We assume that numbers go low byte first.
 

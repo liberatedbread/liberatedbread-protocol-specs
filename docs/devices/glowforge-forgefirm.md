@@ -73,7 +73,6 @@ look like.
 **Maybe**:
 
 - It is a beta, so paths and fields can change.
-- We do not know which value of the lid switch means closed.
 - The description of Glowforge's own cloud comes from the same community, not from
   Glowforge.
 

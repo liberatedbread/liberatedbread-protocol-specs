@@ -2,7 +2,7 @@
 
 > **Status**: Spec Available, untested against hardware
 > **Protocol**: Wi-Fi/LAN. UPnP (SOAP) on port 1400, and a JSON API on port 1443
-> **Integration**: Volume, mute and play state. Play, pause and skip are not confirmed
+> **Integration**: Volume, mute and play state. Play, pause and skip
 > **Manufacturer**: Sonos
 > **Manufacturer Status**: Active
 
@@ -21,7 +21,8 @@ not respond to control, look there first.
 Send an SSDP search for `urn:schemas-upnp-org:device:ZonePlayer:1`, or look for
 `_sonos._tcp` on mDNS. The description file is at
 `http://<player>:1400/xml/device_description.xml`. It lists every service with
-its control address.
+its control address. The mDNS TXT key `location` holds its address, and `sslport`
+the port of the JSON API.
 
 ## Control over UPnP
 
@@ -49,7 +50,7 @@ not publish those.
 ## How sure are we?
 
 - **Fairly sure:** discovery, service names, action names and port 1400. All of them are in the vendor's own apps. We did not run them on a player.
-- **Fuzzy:** `Play`, `Pause`, `Next` and `Previous`. They are standard for this UPnP service, but we did not see the calls themselves.
+- **Fairly sure:** `Play`, `Pause`, `Next`, `Previous` and the control addresses. They come from the community list below.
 - **Fuzzy:** the JSON API. Paths and frames come from the app, and the login is open.
 - **Fuzzy:** Bluetooth. We list the ids for players and for the Ace headphones, but not what to send.
 - **Missing:** setup and factory reset steps.

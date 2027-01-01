@@ -74,19 +74,15 @@ Nothing here was run on our own hardware.
 **Well supported**
 
 - Services, most commands and the text replies. WowWee's document and an independent project agree.
+- Turn direction (0 is left), the 5 degree turn step, and `8a` for the eye lights. Only WowWee's SDK says otherwise.
 
 **Maybe**
 
-- Turn direction in the distance command. WowWee's document and its SDK say opposite things.
-- The angle step for turns: 5 degrees or 4.
-- Whether `8a` or `8b` sets the eye lights.
 - Reboot and boot check, found only in the SDK.
 
 **Not known**
 
 - The Bluetooth name.
-- Which source is right where the document and the SDK differ.
-- How the battery code maps to volts between its two end points.
 - The unit of the clap delay.
 - Formats of the signal strength and module setting services.
 
@@ -95,5 +91,6 @@ Nothing here was run on our own hardware.
 - [MiP BLE protocol](https://github.com/WowWeeLabs/MiP-BLE-Protocol)
 - [MiP Node.js SDK](https://github.com/WowWeeLabs/MiP-Node.js-SDK)
 - [adamgreen/MiP](https://github.com/adamgreen/MiP)
+- [MiP-Capi](https://github.com/adamgreen/MiP-Capi)
 - [MiP user manual](https://www.theoldrobots.com/images7b/MiP_User_Manual.pdf)
 - [WowWee MiP](https://wowwee.com/mip/)

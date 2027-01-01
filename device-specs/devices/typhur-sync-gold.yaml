@@ -29,7 +29,7 @@ device:
   notes: |-
     Wireless meat probes with a base. The probes send to the base at 915 MHz without encryption, so a software radio can read them. The base talks to the app over Bluetooth and Wi-Fi.
 
-    Bluetooth reading is not possible yet: the message envelope is known, but how the app and base agree on a key is not.
+    Nobody has read the base over Bluetooth yet. The app's code shows the whole message format, but the base answers only an account that it trusts.
   safety_advisory:
     severity: "caution"
     summary: "Do not rely on a radio reading alone for food safety."
@@ -89,7 +89,7 @@ device:
     bonding: "unknown"
     enter_pairing_mode:
       required: false
-    notes: "The app encrypts messages itself. How it gets the key was not read."
+    notes: "After connecting, the app sends its account number and waits to be trusted. See protocol_details.bluetooth.trust."
   companion_apps:
     - name: "Typhur"
       role: "primary"
@@ -152,14 +152,26 @@ protocol_details:
     checksum_example: {made_up: true, covered: "000f7b22636d6454797065223a2278227d", crc: "7ed9"}
     packet_size: "The app asks for an MTU of 251 and falls back to 20 bytes."
     encryption: >-
-      The payload is encrypted with a 16-byte start value whose first byte is the sequence number. The key exchange
-      was not read.
+      Only during setup, as in Espressif's BluFi: a Diffie-Hellman exchange with a fixed 1024-bit prime and generator 2,
+      then AES-128-CFB. The key is the MD5 of the shared secret. The start value is 16 bytes: the sequence number, then
+      zeros. In normal use the app starts no key exchange and sends the messages below without encryption.
+    custom_type: "4D: data, subtype 13 hex. All JSON messages travel in this type."
+    json_wrapper: >-
+      For models starting with WT: AA AA, compressed length (2 bytes), JSON length (2), the JSON compressed with
+      Zstandard, a checksum (2) over the two lengths and the compressed data, and a checksum (2) over the plain JSON.
+      Numbers have the low byte first. The checksum is CRC-16, polynomial 1021, start 0. This goes inside the
+      envelope.
+    trust: >-
+      The first message is BT:apply:trust. Its cmdData has the account number (userId), the phone model, the mode
+      (pair or direct) and units. Probably only the account that owns the thermometer is accepted.
     messages:
       format: "JSON with cmdId, cmdSeqNo, cmdType, deviceId, deviceType, cmdData and protocol."
       types:
         - {cmdType: "BT:apply:trust", purpose: "first contact"}
         - {cmdType: "BT:Config:WIFI", purpose: "SSID and password"}
         - {cmdType: "BT:cooking:data", purpose: "cooking data"}
+        - {cmdType: "BT:cooking:data:request", purpose: "probably asks for cooking data"}
+        - {cmdType: "device:status:request", purpose: "probably asks for the status"}
       also: "Probe pair, list and unpair, and a status report."
       status_fields: ["batteryValue", "batteryStatus", "connectStatus", "wifiRssi", "lastSetTemperature", "probes[].deviceSn",
         "probes[].curTemperature", "probes[].curAmbientTemperature", "probes[].batteryValue", "probes[].cookingState",
@@ -169,11 +181,11 @@ evidence:
   app_static_analysis: "Service, characteristics, envelope and message names are from app 5.0.5."
   open_questions:
     - "What name does the base advertise?"
-    - "How is the Bluetooth key agreed?"
+    - "Does the base accept a made-up account number in the trust message?"
     - "What is byte 3 of the radio frame?"
 
 remaining_unknowns:
-  - "Control over Bluetooth is not known: the key exchange is missing."
+  - "Whether the base trusts anyone but the account that owns it."
   - "The Sync One (WT01) and the plain Sync are other products and may differ."
   - "The unit of the temperatures in the Bluetooth status report."
 

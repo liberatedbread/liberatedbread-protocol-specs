@@ -45,7 +45,7 @@ The monitor has a bonding mode, shown by a blue blinking light. Which reads need
 | `bda3c095-…` | Time of the newest stored record | read, notify |
 | `8d53dc1d-…` | Shell, history files and firmware | write, notify |
 
-Numbers are low byte first. `ffff` means no value and `fffe` means warming up. Test for them before scaling.
+Numbers are low byte first. `ffff` means no value and `fffe` means warming up. Test for them before scaling. The vendor's document is for firmware 3.1.0 and later.
 
 !!! note "Particle values changed in firmware 3.0.17"
     Before it, divide by 10. From it, bit 15 clear means divide by 10, and bit 15 set means the low 15 bits are whole µg/m³. Read the firmware version first.

@@ -68,8 +68,9 @@ clients and the vendor app agree.
 
 **Maybe**:
 
-- Drink bytes beyond strength, water and temperature. They are a guess from names in the app.
-- PIN, settings and restart. They were read from the app and never tried.
+- Drink bytes beyond strength, water and temperature, the stop command (`47 ff`) and the
+  progress layout. They were read from the app and never tried.
+- PIN, settings and restart. Also read from the app and never tried.
 - The longer advertisement. The app and one client use different offsets.
 - Which serial characteristic sends and which receives.
 

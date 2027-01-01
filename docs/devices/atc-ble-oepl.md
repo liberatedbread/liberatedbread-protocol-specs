@@ -43,7 +43,7 @@ One characteristic, `1337`, takes commands and sends replies.
 | All settings | `00 11` |
 | Light on, light off | `00 01 03`, `00 01 00` |
 | Announce a picture | `00 64` and 17 bytes |
-| Show the picture | `00 03` |
+| Finish, after the picture | `00 03` |
 
 After the announcement the tag asks for the picture block by block. The spec has the steps,
 the checksums and a worked example. The advertisement gives the battery voltage and, in the
@@ -56,7 +56,7 @@ newer layout, the temperature.
 **Maybe**:
 
 - We read one version of the client and have not tried a tag.
-- The meaning of the ability bits and of most settings is not written down here.
+- The client says `00 03` shows the picture. The firmware source says the tag draws by itself.
 
 Thermometers with firmware by the same author also have names that start with `ATC_`. Check
 the company number `0x1337` too.

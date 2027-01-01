@@ -77,7 +77,7 @@ battery and the model number.
 
 **Maybe**:
 
-- Timers count from 1 in the written notes and from 0 in the code.
+- Timers count from 0 in the vendor app and in two open clients, and from 1 in one set of written notes.
 - The unit of the effect delay differs by effect. It was measured on one BTL201.
 - We don't know whether the newer products use these bytes.
 - We can't explain the notifications at `2a37`.

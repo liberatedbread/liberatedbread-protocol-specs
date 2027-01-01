@@ -1,7 +1,7 @@
 # eufy Security
 
 > **Status**: Spec Available (untested)
-> **Protocol**: Wi-Fi. Local protocol not worked out
+> **Protocol**: Wi-Fi, PPPP over UDP 32108
 > **Manufacturer**: Anker Innovations (eufy)
 > **Manufacturer Status**: Active
 
@@ -10,8 +10,8 @@
 Battery cameras, doorbells and HomeBase hubs. Most battery cameras talk to a HomeBase, which
 talks to the home network.
 
-**Local control is not known here.** This page names the models and points to the community
-project that does speak to them.
+**This page does not give local control.** It names the models, the local search and the
+community project that does speak to them.
 
 Machine-readable spec: `device-specs/devices/eufy-security.yaml`. Where this page and the
 spec disagree, the spec wins.
@@ -41,8 +41,14 @@ hole, but its hold time was not found.
 ## Protocol Summary
 
 A community project, [eufy-security-client](https://github.com/bropat/eufy-security-client),
-logs in to eufy's cloud and then talks to stations over UDP. Its ports, messages and keys are
-not copied here.
+logs in to eufy's cloud and then talks to stations over UDP with the PPPP protocol.
+
+- Search: broadcast `f1 30 00 02 00 00` to UDP 32108.
+- Reply: `f1 41`, a length, then the id of the station.
+- Cameras of other makers answer too, so compare the id with your eufy account.
+- The keys for commands come from the cloud login.
+
+See also the spec `pppp-p2p-camera`.
 
 [Thingino](https://github.com/themactep/thingino-firmware/releases/tag/firmware-2026-12-13) publishes replacement firmware for
 the C120, E220 and E210 indoor cameras. That gives a local video stream. It does not cover the
@@ -55,7 +61,7 @@ HomeBase or any battery camera.
 **Maybe**: that the local UDP protocol works on every station. We rely on the community
 project's own description.
 
-**Not known**: how to find a HomeBase on the network, and every local command.
+**Not known**: which models answer the local search.
 
 ## References
 

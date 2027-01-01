@@ -48,9 +48,10 @@ device:
   discovery:
     none: >
       The printer announces itself by mDNS, but the manual does not give the service type.
-      It is probably _pdl-datastream._tcp, which most network printers use. Look there for
-      names with DYMO LabelWriter 550 Turbo or DYMO LabelWriter 5XL in them, or look for
-      the DHCP name.
+      DYMO's app finds its LabelWriter Wireless under _http._tcp, in names that contain DYMO.
+      The 550 Turbo and the 5XL probably use the same type. _pdl-datastream._tcp is the other
+      one to try. Look for names with DYMO LabelWriter 550 Turbo or DYMO LabelWriter 5XL in
+      them, or look for the DHCP name.
     identity:
       stable_keys: ["hostname"]
       display: "hostname"
@@ -100,7 +101,7 @@ protocol_details:
   port:
     verification: "hypothesis"
     value: 9100
-    notes: "Probably. Network printers usually take raw data there. The manual does not say."
+    notes: "Probably. DYMO's app sends to this port on the LabelWriter Wireless. The manual does not say."
   usb: {vendor_id: "0x0922", product_ids: {"LabelWriter 550": "0x0028", "LabelWriter 550 Turbo": "0x0029", "LabelWriter 5XL": "0x002a"}, class: "Standard USB printer"}
   job:
     - "1b 73 and a job number (uint32): start"
@@ -118,7 +119,7 @@ protocol_details:
     "1b 47": "Move the next label to the print head. Use it between labels."
     "1b 45": "Move the label to the tear edge. Use it after the last one."
     "1b 51": "End of the job"
-    "1b 41": "Ask for the status"
+    "1b 41": "Ask for the status, then one byte: 00 only reads it, 01 also asks for the lock. The manual leaves the byte out."
     "1b 43": "Density in percent, 0 to 200. 100 is normal."
     "1b 65": "Density back to 100"
     "1b 55": "Read the label chip"
@@ -127,8 +128,9 @@ protocol_details:
     "1b 2a": "Restore the factory settings. The manual prints 1b 24 but names the character *, which is 2a. Do not send either without being sure."
     "1b 6f": "Set the label count, one byte"
   lock:
-    verification: "hypothesis"
-    notes: "The manual says that a host asks for a lock before it prints, and that the answer is a status record. It does not show the request. It is probably the status command with one more byte."
+    verification: "reported"
+    request: "1b 41 01"
+    notes: "The manual says that a host asks for a lock before it prints, and that the answer is a status record. State 5 means that the lock was not given. The request is from DYMO's app."
   status_reply:
     length: 32
     byte_order: "Low byte first, going by the order in the manual's table."
@@ -146,18 +148,20 @@ protocol_details:
       30: "Print head voltage: 0 unknown, 1 fine, 2 low, 3 very low, 4 too low to print"
   label_chip:
     notes: "Answer to 1b 55. The manual says 63 bytes but its table ends at byte 63, which makes 64. Lengths are uint16; the manual says mm."
-    bytes: {0: "b6 ca", 2: "Version, 0", 3: "Length", 4: "CRC", 8: "Product number, 12 characters", 20: "Brand, 0 is DYMO", 21: "Region, ff is all", 22: "Material", 23: "0 continuous, 1 die cut, 2 card", 24: "Label colour", 25: "Print colour", 26: "Marker type", 28: "Marker pitch", 40: "Label length", 42: "Label width", 44: "Printable area, across", 46: "Printable area, along", 48: "Liner width", 50: "Labels on a full roll", 52: "Length of the roll", 60: "Production date, DDYY", 62: "Production time, HHMM"}
+    bytes: {0: "b6 ca", 2: "Version, 0", 3: "Length", 4: "CRC", 8: "Product number, 12 characters", 20: "Brand, 0 is DYMO", 21: "Region, ff is all", 22: "Material", 23: "0 continuous, 1 die cut, 2 card", 24: "Label colour", 25: "Print colour", 26: "Marker type", 28: "Marker pitch", 40: "Label length", 42: "Label width", 44: "Printable area, offset across", 46: "Printable area, offset along", 48: "Liner width", 50: "Labels on a full roll", 52: "Length of the roll", 60: "Production date, DDYY", 62: "Production time, HHMM"}
     materials: {0: "card", 1: "clear", 2: "durable", 3: "paper", 4: "permanent", 5: "plastic", 6: "removable", 7: "time expiring"}
   other_dymo:
     "LabelWriter 450": "USB only. DYMO has a separate manual for it."
     "LabelWriter Wireless and LabelManager Wireless PnP": "On Wi-Fi. The DYMO Connect app has commands for network scan, connect, WPS and certificates, but we have not worked out their bytes."
     "LetraTag 200B and LabelManager Connect": "Bluetooth LE. The apps ask the printer for its services and name none, so a capture is needed."
   vectors:
+    read_status: "1b 41 00"
+    lock: "1b 41 01"
     job_start_1: "1b 73 01 00 00 00"
     one_black_line: "1b 44 01 02 01 00 00 00 08 00 00 00 ff"
 
 remaining_unknowns:
-  - "The network port, the mDNS service type and the lock request."
+  - "The network port and the mDNS service type of these two models."
   - "The byte order of numbers that the host sends. The worked examples assume low byte first."
 
 helpful_urls:
@@ -171,6 +175,6 @@ local_access:
   covers: ["Printing", "Status"]
 
 evidence:
-  documentation_review: "Read from DYMO's manual."
+  documentation_review: "Read from DYMO's manual. The lock byte and the wireless model's port are from DYMO's Android app."
   open_questions:
     - "No printer or capture of our own."

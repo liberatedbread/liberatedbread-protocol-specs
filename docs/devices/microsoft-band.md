@@ -65,12 +65,11 @@ The spec lists more, and names the commands to avoid.
 
 ## How sure are we?
 
-**Well supported** (an open client and the app agree): the service numbers, framing and
-command numbers.
+**Well supported** (an open client and the app agree): the service numbers, framing,
+command numbers and sensor values.
 
 **Maybe:**
 
-- Sensor values probably start at byte 10. The open client seems to read them two bytes early.
 - The channel numbers 4 and 5 come from one client. Look them up instead.
 - The pairing steps on the Band's screen.
 

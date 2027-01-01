@@ -71,7 +71,7 @@ with a real one.
 
 **Maybe**:
 
-- Pairing comes from static reading. One open project that does it calls it flaky.
+- Pairing comes from two open projects that added real lamps. One calls it flaky.
 - Effects are less certain than colour and white.
 - Newer BroadLink products use longer packets, which are not covered.
 - We don't know whether lamps pass commands on to each other.

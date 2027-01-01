@@ -1,4 +1,5 @@
 """JK-BMS vectors: request sums, and two captured frames decoded from the spec."""
+
 from pathlib import Path
 
 import pytest

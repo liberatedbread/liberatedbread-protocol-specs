@@ -1,9 +1,9 @@
-"""Check the iFit / FitPro spec's own sum-8 checksum test vector.
+"""Check the iFit / FitPro spec's message checksum and its unlock example.
 
-FitPro frames end in a one-byte modular sum of every preceding byte. This
-transcribes that sum-8 with the standard library and asserts the spec's own
-constructed vector, so the frame_hex in the YAML stays consistent with the
-checksum rule it states. No device is contacted.
+Both algorithms are transcribed here with the standard library, separately from
+the prose in the YAML. The transcription of the unlock was checked against three
+public community captures in which the console accepted the token. No device is
+contacted.
 """
 
 from pathlib import Path
@@ -13,15 +13,37 @@ import yaml
 SPEC = Path(__file__).resolve().parent.parent / "device-specs" / "devices" / "ifit-fitpro.yaml"
 
 
-def sum8(data: bytes) -> int:
-    return sum(data) & 0xFF
+def _details() -> dict:
+    return yaml.safe_load(SPEC.read_text())["protocol_details"]
 
 
-def _vector() -> bytes:
-    doc = yaml.safe_load(SPEC.read_text())
-    return bytes.fromhex(doc["protocol_details"]["test_vector"]["frame_hex"])
+def unlock_payload(serial: int, model: int, part: int, library: int) -> bytes:
+    token = bytearray()
+    for i in range(32):
+        byte = i + 1
+        if not (serial >> i) & 1:
+            byte ^= (i + model) * (i + 1)
+        elif i < 16:
+            byte ^= ((part << 16) | (part >> 16)) >> i
+        else:
+            byte ^= part >> i
+        token.append(byte & 0xFF)
+    return bytes(token) + (library * 8).to_bytes(4, "little")
 
 
-def test_trailing_sum8_matches_spec_vector():
-    frame = _vector()
-    assert sum8(frame[:-1]) == frame[-1]
+def test_message_length_and_sum8():
+    frame = bytes.fromhex(_details()["test_vector"]["frame_hex"])
+    assert frame[1] == len(frame)
+    assert sum(frame[:-1]) & 0xFF == frame[-1]
+    # Write section: mask bytes with only field 108 set, then the value 1.
+    mask = frame[4 : 4 + frame[3]]
+    assert [n for n in range(len(mask) * 8) if mask[n // 8] >> (n % 8) & 1] == [108]
+    assert frame[4 + frame[3] : -1] == bytes((1, 0))
+
+
+def test_unlock_example():
+    ex = _details()["unlock"]["example"]
+    got = unlock_payload(
+        ex["serial_record"], ex["model_number"], ex["part_number"], ex["master_library_version"]
+    )
+    assert got == bytes.fromhex(ex["payload_hex"])

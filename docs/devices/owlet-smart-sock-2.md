@@ -39,6 +39,10 @@ Sock 3, so its steps are not repeated here.
 
 None for listening. How the sock pairs with its own base station is unknown.
 
+In setup mode the base station opens its own Wi-Fi network with a name that
+starts with `Owlet-`. This comes from the vendor app and was not tested. What is
+sent over that network is not known.
+
 ## Protocol Summary
 
 Take 26 bytes from manufacturer data or service data. In some packets the

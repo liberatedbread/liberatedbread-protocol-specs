@@ -61,7 +61,20 @@ device:
       The hotspot is iMeter_ and the serial number. On the network, GET /api/monitorjson answers with a SN and a
       Data or Datas array.
   discovery:
-    none: "No announcement is recorded. Look for the meter in the router's device list and ask for /api/monitorjson."
+    methods:
+      - type: "ssdp"
+        ssdp:
+          search_targets: ["urn:lewei50.com:iot"]
+          response_mapping:
+            location:
+              url: "LOCATION"
+              action: "fetch_xml"
+              parse:
+                device_identity:
+                  stable_keys:
+                    - {source: "xml://device/UDN", key: "udn"}
+        verification: "reported"
+        notes: "The vendor app searches for this. The address is the host in LOCATION. Newer firmware can turn the answer off. Then look in the router's device list. We have not seen the XML file. UDN is a field that every UPnP device must have."
     identity:
       stable_keys: ["SN"]
       display: "SN"
@@ -98,9 +111,17 @@ device:
             actor: "user"
             expect: "The app shows the meter's new address."
     factory_reset:
-      applicable: "unknown"
-      confidence: "low"
-      effect: "Not recorded."
+      applicable: true
+      confidence: "medium"
+      effect: "Erases the settings. The energy counters can only be cleared over RS-485."
+      procedures:
+        - name: "Over HTTP"
+          verified: false
+          basis: "The vendor app's reset button."
+          steps:
+            - action: "Send GET /api/restart?reset=true to the meter."
+              actor: "client"
+              expect: "The meter restarts in about 20 seconds."
     rejoin:
       in_place_supported: true
       requires_factory_reset: false
@@ -168,29 +189,29 @@ http_endpoints:
     description: "From the vendor app."
     status: "unverified"
   - method: "GET"
-    path: "/api/restart"
+    path: "/api/restart?reset=false"
     name: "Restart"
-    description: "From the vendor app. The method is not certain."
+    description: "From the vendor app. reset=true resets the meter to factory settings instead."
     status: "unverified"
     advanced: true
-    advanced_reason: "Restarts the meter and empties the 48-hour history."
+    advanced_reason: "Restarts the meter and empties the 48-hour history. With reset=true it erases the settings."
   - method: "GET"
     path: "/api/admin/status"
     name: "Login state"
-    description: "From the vendor app: whether a login is set."
+    description: "From the vendor app. enabled, hasPassword, recoverySupported, modbusTcpEnabled and ssdpEnabled, each 0 or 1. Old firmware answers 404."
     status: "unverified"
-  - method: "POST"
+  - method: "GET"
     path: "/api/admin/check"
     name: "Check a login"
-    description: "From the vendor app."
+    description: "From the vendor app. Send the login the HTTP Basic way. The answer has successful, 1 when it is right."
     status: "unverified"
   - method: "POST"
     path: "/api/admin/enable"
-    name: "Turn the login on"
-    description: "From the vendor app."
+    name: "Turn the login on or off"
+    description: "From the vendor app. JSON with enable (1 or 0), username, password, modbusTcpEnabled and ssdpEnabled."
     status: "unverified"
     advanced: true
-    advanced_reason: "Locks out clients that do not know the login."
+    advanced_reason: "Locks out clients that do not know the login, and can turn off Modbus TCP and discovery."
   - method: "POST"
     path: "/api/admin/password"
     name: "Change the login"
@@ -438,8 +459,8 @@ protocol_details:
     unit_id: 1
     function: "0x03"
     byte_order: "Big-endian, high word first."
-    request_example: "000100000006010300000042"
-    request_meaning: "66 registers from 0, which is the whole table."
+    request_example: "000100000006010300000041"
+    request_meaning: "65 registers from 0, which is the whole table."
     registers:
       - {offset: 0, words: 1, type: "u16", name: "phase A voltage", unit: "V", scale: 0.01, notes: "Phase B starts\
           \ at 10, phase C at 20, same order"}
@@ -454,14 +475,12 @@ protocol_details:
       - {offset: 32, words: 2, type: "s32", name: "total power", unit: "W", scale: 1}
       - {offset: 34, words: 2, type: "u32", name: "total energy, forward", unit: "kWh", scale: 0.00125}
       - {offset: 36, words: 2, type: "u32", name: "total energy, reverse", unit: "kWh", scale: 0.00125}
-      - {offset: 38, words: 2, type: "s32", name: "phase A reactive power", unit: "var", scale: 1, notes: "B at\
-          \ 40, C at 42"}
-      - {offset: 44, words: 2, type: "u32", name: "phase A inductive energy", unit: "kvarh", scale: 0.001, notes: "B\
-          \ at 46, C at 48"}
-      - {offset: 50, words: 2, type: "u32", name: "phase A capacitive energy", unit: "kvarh", scale: 0.001, notes: "B\
-          \ at 52, C at 54"}
+      - {offset: 38, words: 2, type: "s32", name: "phase A reactive power", unit: "var", scale: 1, notes: "Only when\
+          \ reactive measuring is on. Phase B starts at 44, phase C at 50, same order"}
+      - {offset: 40, words: 2, type: "u32", name: "phase A inductive energy", unit: "kvarh", scale: 0.001}
+      - {offset: 42, words: 2, type: "u32", name: "phase A capacitive energy", unit: "kvarh", scale: 0.001}
       - {offset: 56, words: 8, type: "text", name: "serial number"}
-      - {offset: 64, words: 2, type: "u32", name: "time since start", unit: "s", scale: 1}
+      - {offset: 64, words: 1, type: "u16", name: "time since start", unit: "s", scale: 1}
     current_transformers: >-
       WEM3046T and WEM3046TE measure through external transformers. Multiply current, power and energy by their
       ratio.
@@ -505,8 +524,7 @@ evidence:
 
 remaining_unknowns:
   - "Which way is import. It depends on how the clamp is fitted."
-  - "How to reset the meter to factory settings."
-  - "The bodies of the admin paths."
+  - "Whether a button on the meter resets it."
 
 helpful_urls:
   - title: "Quick start WEM3080T"

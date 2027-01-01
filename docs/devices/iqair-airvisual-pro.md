@@ -68,8 +68,8 @@ file names and the fields.
 - The SMB version and port are not recorded. Try 445 and 139. An old version may be refused
   by a modern computer.
 - We don't know whether the files keep updating without internet.
-- The app holds two Bluetooth identifiers. They are probably for set-up, and nothing ties
-  them to this model.
+- The app holds two Bluetooth identifiers. It uses them to set up air purifiers, so this
+  monitor probably does not have them.
 
 ## References
 

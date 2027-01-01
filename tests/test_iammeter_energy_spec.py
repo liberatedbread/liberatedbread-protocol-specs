@@ -29,3 +29,12 @@ def test_reset_frames_carry_their_checksum():
     for entry in frames:
         frame = bytes.fromhex(entry["frame"])
         assert crc16_modbus(frame[:-2]) == int.from_bytes(frame[-2:], "little")
+
+
+def test_modbus_registers_do_not_overlap_and_fill_the_request():
+    table = SPEC["protocol_details"]["modbus_tcp"]
+    registers = table["registers"]
+    for first, second in zip(registers, registers[1:], strict=False):
+        assert first["offset"] + first["words"] <= second["offset"]
+    asked = int.from_bytes(bytes.fromhex(table["request_example"])[-2:], "big")
+    assert asked == registers[-1]["offset"] + registers[-1]["words"]

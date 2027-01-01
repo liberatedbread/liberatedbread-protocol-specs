@@ -3,7 +3,7 @@
 > **Status**: Spec Available (untested)
 > **Protocol**: WiFi (HTTP or CoAP during setup), cloud for everything else
 > **Manufacturer**: SkyBell Technologies
-> **Manufacturer Status**: Active, but the HD app and its cloud closed on 2025-03-03
+> **Manufacturer Status**: Active, but the HD app and its cloud closed on 2025-03-03. Only the HD 3.1 cannot move to the newer app
 
 ## Overview
 
@@ -44,7 +44,7 @@ During setup the doorbell makes a network that starts with `SkyBell_`. Its addre
 | `GET /ap/info` | Gen5, HTTP port 3030 | Model |
 | `GET /ap/scan` | Gen5 | Networks in range |
 | `POST /ap/provision` | Gen5 | Join a network, needs an invite from the cloud |
-| `/apscan`, `/provision` | HD, CoAP port 5683 | The same for older models |
+| `/apscan`, `/invite_token`, `/provision` | HD, CoAP port 5683 | The same for older models. Their network starts with `SkybellHD_` |
 
 The requests are not encrypted. Anyone on the setup network could read your WiFi password.
 

@@ -10,6 +10,8 @@
 A clip-on speaker and microphone with a talk button for two-way radios. The other end is an
 adapter in the radio's two-pin socket. It also pairs with a phone as a hands-free speaker.
 
+The FCC test report lists the same unit as ABBREE AR-890, BAOFENG BF-890 and Arridioter AD-890.
+
 We know how to recognise and pair it, not how to control it.
 
 Machine-readable spec: `device-specs/devices/ifreqtech-wm500.yaml`. Where this page and the spec

@@ -56,6 +56,9 @@ UUIDs are `75000d1f-XXXX-40f7-8204-ee627068ec88`.
 
 ### Byte rotation
 
+The serial number is on the unit. Reading it over Bluetooth (`2A25`) gives rotated bytes, and the spec
+says how to undo that.
+
 Take the last two digits of the serial number as a number `K`. Rotate byte
 `i` left by `(K + i) mod 8` before a write, and right by the same amount after
 a read. The time sync is not rotated.

@@ -34,7 +34,7 @@ The machine-readable spec is `device-specs/devices/gametel-gamepad.yaml`.
 3. Pair in the system settings. The PIN is `0000` if asked.
 4. In Android mode, find the private service by SDP and open it.
 
-**Factory reset:** The manual gives a button hold that removes the pairing.
+**Factory reset:** With the gamepad off, hold START and SELECT for 3 seconds. This removes the pairing of the selected mode.
 
 **Rebinding:** Firmware 1.5 remembers one host for each mode.
 
@@ -60,7 +60,7 @@ sent as `1b` and the byte XOR `20`. There is no checksum.
 | `03 10` + 6 bytes | Firmware and hardware version |
 
 Button bits from 0: up, down, left, right, left shoulder, top, bottom, left and
-right action buttons, right shoulder, Start, Select, Start chord, Select chord.
+right action buttons, right shoulder, Start, Select, Start held, Select held.
 
 Example: `02 1b 23 12 1b 22 03` is the payload `03 12 02`, low battery.
 
@@ -71,19 +71,19 @@ Nothing here was run on our own hardware.
 **Well supported**
 
 - The private service, escapes, report layouts and button bits, from the vendor app's code.
-- Modes, button holds and PIN, from the vendor manual.
+- The Bluetooth name `Gametel`. The vendor app looks for exactly this.
+- Modes, button holds and PIN, from archived copies of the maker's support site.
 
 **Maybe**
 
 - The commands to the gamepad. The app defines them and never sends them.
-- The Bluetooth name `Gametel`.
 - When the version report is sent.
 
 **Not known**
 
 - Whether the gamepad answers any host command.
 - The Bluetooth name in each mode.
-- What the two chord bits mean, and when the feature report is sent.
+- When the feature report is sent.
 - The HID report layout in gamepad and keyboard modes.
 - Where a copy of the USB update tool can be found.
 

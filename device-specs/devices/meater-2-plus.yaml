@@ -4,7 +4,7 @@
 #
 # Sources:
 #   - Emkraan/homeassistant-meater
-#   - Service list from the MEATER Android app
+#   - MEATER Android app: services, value layouts (static reading)
 #   - Nothing was run on a probe.
 
 device:
@@ -45,17 +45,15 @@ device:
   identification:
     service_uuids: ["c9e2746c-59f1-4e54-a0dd-e1e54555cf8b"]
     notes: >-
-      Two sources disagree about this service. The community integration says the probe advertises c9e2746c and its dock advertises dcbb67ca,
-      which cannot be connected to. The constants in the vendor app call c9e2746c the charger and dcbb67ca the probe. The integration runs
-      on real probes, so it is followed here. A 12-byte temperature value settles it.
+      The app takes the temperature from c9e2746c, and a community client finds the probe by it. The UUID and the name (MEATER+ or
+      meater2) come in the scan response, so scan actively. The charger is a second device: it calls itself MEATER2, advertises
+      dcbb67ca-64fb-41a3-99d1-5d9fd8cf33ca and cannot be connected to.
   discovery:
     methods:
       - type: "ble_scan"
         ble: {service_uuids: ["c9e2746c-59f1-4e54-a0dd-e1e54555cf8b"]}
-        verification: "hypothesis"
-        notes: >-
-          Sources disagree. Also try a device with service dcbb67ca-64fb-41a3-99d1-5d9fd8cf33ca if it accepts a connection, and check for
-          a 12-byte temperature value.
+        verification: "reported"
+        notes: "Scan actively. The service arrives in the scan response, sometimes late."
     identity: {stable_keys: ["address"], display: "local_name"}
     static_ip_required: false
   setup:
@@ -129,7 +127,7 @@ services:
             scale: 0.03125
             unit: "C"
             device_class: "temperature"
-            notes: "Probably the next sensor along. Only the first and last were checked."
+            notes: "The next sensor along from the tip."
           - offset: 4
             length: 2
             name: "internal_3_temperature"
@@ -161,11 +159,12 @@ services:
             scale: 0.03125
             unit: "C"
             device_class: "temperature"
+            notes: "As measured. The MEATER app shows a corrected value: internal_5 + 1.2 x (this - internal_5)."
       - uuid: "2adb4877-68d8-4884-bd3c-d83853bf27b8"
         name: "Battery"
         properties: ["read", "notify"]
         role: "notify"
-        notes: "5 bytes. The last four move with the charge and are not decoded."
+        notes: "5 bytes."
         format:
           - offset: 0
             length: 1
@@ -174,7 +173,9 @@ services:
             unit: "%"
             device_class: "battery"
             notes: "Can read 101 for a moment. Cap it at 100."
-          - {offset: 1, length: 4, name: "unknown_bytes", type: "bytes", role: "framing"}
+          - {offset: 1, length: 2, name: "battery_voltage", type: "uint16", endianness: "little", unit: "mV", device_class: "voltage"}
+          - {offset: 3, length: 1, name: "reset_counter", type: "uint8", notes: "Goes up when the probe restarts."}
+          - {offset: 4, length: 1, name: "last_reset_source", type: "uint8", notes: "Codes not known."}
 
 entities:
   - platform: "sensor"
@@ -216,6 +217,6 @@ evidence:
     - type: "static_analysis"
       artifact: "MEATER Android app, com.apptionlabs.meater_app"
       description: "The service and characteristic list."
-  open_questions: ["Which service belongs to the probe and which to the charger."]
+  open_questions: ["Codes for the last restart."]
 
-remaining_unknowns: ["Battery bytes 1 to 4.", "Order of the inner sensors.", "Pro Duo and Pro XL bases."]
+remaining_unknowns: ["Codes for the last restart.", "Pro Duo and Pro XL bases."]

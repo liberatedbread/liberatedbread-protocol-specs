@@ -39,7 +39,7 @@ If pairing fails the LiveView switches off. Start again.
 ## Protocol Summary
 
 Serial port `00001101-0000-1000-8000-00805f9b34fb`. A message is its number, `04`, the data
-length (4 bytes, big-endian) and the data. Answer every message from the watch with `2C` and
+length (4 bytes, big-endian) and the data. Answer a message that the watch starts with `2C` and
 the number of that message.
 
 | Message | Use |
@@ -50,7 +50,9 @@ the number of that message.
 | `2A` | Vibrate: delay and length in ms |
 | `05` | Show a panel of text |
 | `13` | Show a picture |
-| `17` | Number of menu items |
+| `17` | Number of menu items. 0 starts free drawing |
+| `28` | Flash the light: colour (RGB565), delay and length in ms |
+| `40` | Brightness: 96 off, 98 dim, 100 on, 101 automatic |
 | `1D` | A press from the watch |
 
 ## How sure are we?
@@ -58,14 +60,11 @@ the number of that message.
 **Well supported** (two open clients and the vendor app agree): pairing, framing, message
 numbers, time, vibration and presses.
 
-**Maybe:**
+**From the vendor app**: the light, brightness, clearing the screen, panels, menu items and alerts.
 
-- The brightness numbers. One source says 49 to 51, the other starts at 48.
-- The text panel. The two clients build it a little differently.
-- The messages to clear the screen and read the brightness. Their numbers are known, and that
-  they carry no data is a guess.
+**Maybe:** the message that reads the brightness. No client uses it.
 
-**Not known:** the data for the light.
+**Not known:** how firmware is updated.
 
 ## References
 

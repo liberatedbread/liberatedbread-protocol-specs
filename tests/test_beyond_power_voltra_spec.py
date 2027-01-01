@@ -73,3 +73,14 @@ def test_vector_declares_a_5lb_base_weight_write():
     assert frame[11:13] == bytes((0x01, 0x00))
     assert frame[13:15] == bytes((0x86, 0x3E))
     assert frame[15:17] == bytes((0x05, 0x00))
+
+
+def test_bootstrap_frames_carry_valid_crcs():
+    doc = yaml.safe_load(SPEC.read_text())
+    lines = doc["protocol_details"]["bootstrap"]["frames_hex"]
+    frames = [bytes.fromhex(line.split(": ")[1]) for line in lines if "omitted" not in line]
+    assert len(frames) == 7
+    for frame in frames:
+        assert frame[1] == len(frame)
+        assert crc8_header(frame[0:3]) == frame[3]
+        assert crc16_trailer(frame[:-2]) == int.from_bytes(frame[-2:], "little")

@@ -85,8 +85,10 @@ and the vendor apps agree.
 - The value in the test command (`3A`) is probably minutes, not a zone.
 - Skipping a zone, statistics and the server address change are from code alone.
 - Bluetooth setup and control of an LNK2 are from app code. The Bluetooth name
-  and the command numbers are not known.
-- Newer models send schedules in a longer format that is only outlined here.
+  contains `RAINBIRD`. Config command 1 joins the Wi-Fi network.
+- Newer models send schedules in a longer format; the extra fields are named
+  in the spec. Writing a schedule page (command `21`) mirrors the read layout;
+  the page map and the per-page fields are in the spec, from the Python client.
 - More method names, Bluetooth UUIDs and message numbers come from the vendor
   apps alone. The spec lists them so that they can be tried. Most have no known
   parameters. Queue methods probably start watering.

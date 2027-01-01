@@ -8,7 +8,8 @@
 ## Overview
 
 A plug-in chime for SkyBell doorbells. It can be found on your network, and it takes web
-requests for its version and the colour of its light. We found no request that makes it ring.
+requests for its version and the colour of its light. Two fixed messages play its doorbell and
+motion sounds.
 
 Machine-readable spec: `device-specs/devices/skybell-chime.yaml`. Where this page and the spec
 disagree, the spec wins. The doorbell has [its own page](skybell-doorbell.md).
@@ -42,6 +43,10 @@ None.
 
 Both messages are encrypted with a key that is the same everywhere. The spec has it.
 
+### Play a sound
+
+Send `test_doorbell` or `test_motion` from the spec, as they are, to the broadcast address, UDP port 5000.
+
 ### Requests
 
 All are `GET` on port 80, with the user `admin` and the password `admin123`:
@@ -69,9 +74,8 @@ All are `GET` on port 80, with the user `admin` and the password `admin123`:
 **Maybe**:
 
 - The setup request is pieced together from the app. A step may be missing.
-- The app holds two more messages, named true and false. We don't know what they do. Don't send
-  them.
-- Colours probably go from 0 to 255.
+- The two sound messages may be the other way round: the app's button and its message on the screen
+  disagree.
 
 ## References
 

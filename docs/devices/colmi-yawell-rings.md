@@ -42,9 +42,9 @@ heart rate history. An open client uses them, and its tests hold real replies.
 
 **Maybe:**
 
-- Stress, HRV, sleep and SpO2 history. They come from notes on the vendor app. Nobody has published a reply.
-- The set-time command. Two sources disagree on how the numbers are packed.
-- The check value in the long replies. Its kind is not known.
+- Stress, HRV, sleep and SpO2 history. They come from the vendor app. Nobody has published a reply.
+- The time zone. The vendor app sets the ring to local time; the open client uses UTC.
+- The short form of the sleep and SpO2 requests. The current vendor app sends one or two data bytes instead.
 - Calories, stress and HRV have no known unit.
 
 ## References

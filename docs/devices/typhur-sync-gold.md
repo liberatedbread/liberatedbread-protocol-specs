@@ -7,7 +7,7 @@
 
 ## Overview
 
-Sync Gold Dual (WT05) and Quad (WT04). The probes can be read with a software radio. The Bluetooth link of the base cannot be used yet.
+Sync Gold Dual (WT05) and Quad (WT04). The probes can be read with a software radio. Nobody has used the Bluetooth link of the base without the app yet.
 
 ## Reading the probes by radio
 
@@ -28,7 +28,7 @@ If byte 5 is `1D`, it is a ThermoMaven probe with another scale. Do not decode i
 
 ## Bluetooth
 
-The base offers service `ffff` with `ff01` to write and `ff02` to listen. Messages are JSON in an envelope like Espressif's BluFi, and the app encrypts them. How the key is agreed is not known, so **control over Bluetooth is not known**.
+The base offers service `ffff` with `ff01` to write and `ff02` to listen. Messages are JSON, compressed with Zstandard, in an envelope like Espressif's BluFi. The app encrypts only during setup. It first sends its account number and waits to be trusted. Whether the base trusts any other account is not known, so **control over Bluetooth is not proven**. The spec has the format.
 
 ## Pairing
 

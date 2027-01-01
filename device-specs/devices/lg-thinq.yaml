@@ -53,10 +53,12 @@ device:
     ssid_prefix: "LG_Smart_"
     notes: >
       Low confidence. The Bluetooth service shows an LG device of some kind.
+      Two Bluetooth advertisements say more. See
+      protocol_details.bluetooth.advertisements.
       An appliance in setup mode makes its own Wi-Fi network. The name says
       what it is. See protocol_details.setup_access_point.networks.
   discovery:
-    none: "No LAN search for appliances on the home network was found. In setup mode the Wi-Fi network name gives the kind of appliance."
+    none: "No LAN search for appliances on the home network was found. In setup mode the Wi-Fi network name gives the kind of appliance. Only the ThinQ Hub answers a search: see protocol_details.thinq_hub."
 
   setup:
     required: true
@@ -160,7 +162,7 @@ protocol_details:
         - {offset: 0, length: 1, name: "version, 13"}
         - {offset: 1, length: 1, name: "type: 0 none, 1 black box, 2 update, 3 abstract, 4 JSON, 5 md check, 6 dry, 7 JPEG"}
         - {offset: 2, length: 1, name: "id"}
-        - {offset: 3, length: 1, name: "flag"}
+        - {offset: 3, length: 1, name: "length of the file name when a file is sent, 0 for JSON"}
         - {offset: 4, length: 2, name: "probably packet number, from 0"}
         - {offset: 6, length: 2, name: "probably packet count, 1 for JSON"}
         - {offset: 8, length: 2, name: "payload length"}
@@ -170,7 +172,17 @@ protocol_details:
       crc: "CRC-16/XMODEM, polynomial 0x1021, start 0, over everything before it including AA."
       example: "aa00167b225245474953544552223a2252455155455354227d66c6bb"
       example_message: '{"REGISTER":"REQUEST"}'
+    connection:
+      - "Open port 4002 and send connect."
+      - "If the value of the answer is ENABLE, open 4000 and 4005 and keep 4002 open. DISABLE means another client is using the robot."
+      - "Send commands to 4000. Send keep_alive on 4000 and 4005."
     messages:
+      connect: '{"CONNECT":"REQUEST"}'
+      start: '{"COMMAND":"CLEAN_START"}'
+      pause: '{"COMMAND":"PAUSE"}'
+      go_home: '{"COMMAND":"HOMING"}'
+      mode: '{"COMMAND":{"CLEAN_MODE":"CLEAN_ZZ"}}, or CLEAN_SB, CLEAN_SPOT. Probably zigzag, cell by cell and spot.'
+      joystick: '{"JOY":"FORWARD"}, or BACKWARD, LEFT, RIGHT. {"JOY":"RELEASE"} stops it.'
       register: '{"REGISTER":"REQUEST"}'
       join_wifi: '{"REGISTER":{"REQUEST_SOFTAP":{"SSID":"<name>","PWD":"<password>"}}}'
       turbo: '{"COMMAND":{"TURBO":"true"}}'
@@ -181,7 +193,10 @@ protocol_details:
       get_cleaning_time: '{"CLEANING_TIME":"REQUEST"}'
       keep_alive: '{"SESSION":"ALIVE"}'
       close: '{"SESSION":"BYE"}'
-    safety: "drive moves the robot. Keep it away from stairs and people."
+    safety: "start, go_home, joystick and drive move the robot. Keep it away from stairs and people."
+  thinq_hub:
+    description: "The ThinQ Hub speaker answers a search like SSDP, but on UDP port 5500 and not 1900. Send M-SEARCH with ST ssdp:all to 239.255.255.255 port 5500. Keep answers whose ST contains ThinQHub. Seen in the app only."
+    verification: "reported"
   refrigerator_rti:
     description: >
       Older refrigerators. TCP, sometimes with TLS. Each message is a 4-byte
@@ -195,6 +210,21 @@ protocol_details:
   bluetooth:
     verification: "reported"
     notes: "Names of roles come from the app. Message contents are not known unless stated."
+    advertisements:
+      appliance:
+        description: >
+          LG manufacturer data, company 00C4. After the company number: 1 byte
+          not explained, the 6-byte address, then a text name. The part of the
+          name before the first underscore is the kind number. The app checks
+          that the 6 bytes match the address it sees.
+        kinds: {101: "refrigerator", 102: "kimchi refrigerator", 103: "water purifier", 104: "beer maker", 105: "wine cellar", 201: "washer", 202: "dryer", 203: "clothes care cabinet", 204: "dishwasher", 206: "shoe cabinet", 221: "washer", 222: "dryer", 301: "oven", 302: "range", 303: "cooktop", 304: "hood", 401: "air conditioner", 402: "air purifier", 403: "dehumidifier", 404: "humidifier", 405: "ceiling fan", 501: "robot vacuum", 504: "stick vacuum"}
+      setup_service:
+        description: >
+          Data of service FEB9, as the app describes it. The high four bits of byte 1 are the
+          kind: 0 phone, 1 tablet, 2 watch, 3 TV, 4 monitor, 5 headset, 7
+          computer, 9 home appliance. The low four bits count the module bytes
+          that follow.
+        verification: "hypothesis"
     services:
       lg_setup:
         service: "0000feb9-0000-1000-8000-00805f9b34fb"

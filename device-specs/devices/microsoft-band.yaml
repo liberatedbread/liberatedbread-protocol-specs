@@ -87,14 +87,14 @@ device:
     factory_reset:
       applicable: true
       confidence: "low"
-      effect: "Erases the Band and sends it back to first-time setup, which needed a service that is gone."
-      description: "Avoid it."
+      effect: "Erases the Band and sends it back to first-time setup, which needed a service that is gone, so the unit is stranded with no known recovery."
+      description: "A factory-reset command exists and is documented in protocol_details.dangerous_commands (system-settings factory reset, reset type 3; exact command id not recovered). It is advanced and bound to no entity. Do not send it: a reset strands the unit."
       procedures:
-        - name: "Do not use"
+        - name: "Factory reset (documented, do not use)"
           verified: false
-          basis: "Microsoft's support page warns that a Band cannot be set up again after a reset."
+          basis: "Microsoft's support page warns that a Band cannot be set up again after a reset; the command appears in the app's admin path."
           steps:
-            - action: "Do not reset the Band. Its steps are left out on purpose."
+            - action: "The command is documented in protocol_details.dangerous_commands. Do not send it: setup afterwards needs the cloud service Microsoft shut down in 2019, so the Band cannot be re-enrolled. Have nothing depending on the Band before touching it."
               actor: "user"
     rejoin:
       in_place_supported: true
@@ -312,7 +312,8 @@ protocol_details:
     0x9800: "sends firmware"
     0x9801: "restarts into the updater"
     0x9882: "checks sent firmware"
-    notes: "Listed so that a client can avoid them. A wrong setup or firmware command can leave the Band unusable."
+    factory_reset: "A system-settings factory reset exists (the app's admin path; the push-connection uses reset type 3). Its exact command id was not recovered."
+    notes: "Listed so that a client can avoid them, not to run them. A wrong setup or firmware command, or the factory reset, can leave the Band unusable: a reset erases it and sends it back to a first-time setup that needs Microsoft's cloud service, shut down in 2019, so the unit is stranded. No recovery is known. Treat all of these as advanced, bind none of them to an entity, and have nothing depending on the Band before sending one."
   tile_entry: "88 bytes: id (16, GUID with little-endian fields), order uint32, colour uint32, name length uint16, settings uint16, name (60 bytes of text). The list starts with a uint32 count."
   message_payload:
     start: "kind uint16 LE, tile id (16)"
@@ -322,10 +323,10 @@ protocol_details:
     types: {0: "wake app", 1: "sensor reading", 100: "SMS reply", 101: "call dismissed", 200: "voice begins", 201: "voice data", 202: "voice ends", 203: "voice cancelled", 204: "tile event", 205: "tile asks for a sync", 206: "Cortana", 220: "keyboard", 222: "keyboard text"}
     type_field: "uint16 LE at byte 0"
   sensor_reading:
-    header: "push type uint16 (1), length uint32, sensor uint8, missed readings uint8, value size uint16, then the value. All little-endian."
+    header: "push type uint16 (1), length uint32, then one or more readings: sensor uint8, missed readings uint8, value size uint16, value. All little-endian."
     value_offset: 10
-    notes: "Byte 6 as the sensor is certain: libmsftband picks the decoder from it. Its decoders then read the header as if the push type were not there, so its values may be two bytes off. Check against a real reading."
-    verification: "hypothesis"
+    notes: "The vendor app and libmsftband agree on the four-byte header in front of a value."
+    verification: "reported"
     sensors:
       0: "acceleration, 128 ms"
       1: "acceleration, 32 ms"
@@ -363,8 +364,13 @@ protocol_details:
       acceleration: "three int16, 1/4096 g"
       rotation: "three int16 after the acceleration, 1/32.8 degree per second"
       heartbeat_gap: "uint16 at byte 4 of the value, 0.016592 s steps"
-      worn: "byte 1 of the value is 1 when worn"
-      uv: "uint16 at byte 2 of the value: 0 none to 4 very high"
+      worn: "three uint8: worn, worn by skin resistance, worn by the heart sensor. 0 no, 1 yes, 2 not known"
+      uv: "sensor 21: uint16 at byte 2 of the value. Sensor 111: uint8 at byte 0. 0 none to 4 very high"
+      skin_resistance: "status uint8, kiloohm uint32, uint16"
+      ambient_light: "lux uint16"
+      air_pressure: "uint32, 1/4096 hPa, then temperature int16: 42.5 + value / 480 degrees Celsius"
+      calories: "total uint32; sensor 107 adds today uint32"
+      distance: "sensor 13: total, by steps, by GPS, speed, pace, each uint32, then mode uint8 and GPS used uint8. Sensor 108: total, speed, pace, each uint32, mode uint8, today uint32"
   first_time_setup:
     steps: {0: "choose phone type", 1: "download message", 2: "waiting for a code on the phone", 3: "waiting for the phone to accept", 4: "paired", 5: "checking for an update", 6: "starting an update", 7: "updated", 8: "waiting for the phone to finish", 9: "press the action button", 10: "error", 11: "pair message"}
     band_1: "Moves on with command 0xC300 and screens 20, 21 and 22."
@@ -382,7 +388,6 @@ evidence:
       description: "Read for facts only. Not in this repository."
   open_questions:
     - "Can a client finish setup on a Band that was reset?"
-    - "Does a sensor value start at byte 10, as the header suggests?"
 
 remaining_unknowns:
   - "The Bluetooth name."

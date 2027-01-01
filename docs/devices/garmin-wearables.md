@@ -29,8 +29,12 @@ the normal way or uses Garmin's own key exchange.
 
 Garmin bike radars also have `6a4e2800`, so it does not prove a watch.
 
-Messages are packed with COBS, and numbers are low byte first. The spec lists
-about 50 message numbers. `5023` is battery and `5039` is find my phone.
+To open a Multi-Link stream, send `00 00`, an 8-byte client ID, the stream number
+and a flags byte. The answer gives a one-byte handle. Every later packet of that
+stream starts with it.
+
+Messages have a length, a number, data and a CRC-16/ARC. They are packed with
+COBS, and numbers are low byte first. The spec lists about 50 message numbers. `5023` is battery and `5039` is find my phone.
 
 Live values such as heart rate and Body Battery have their own characteristics,
 `6a4e2501` to `6a4e250d`. Their layouts are not known.
@@ -39,16 +43,16 @@ Live values such as heart rate and Body Battery have their own characteristics,
 
 No watch was used. Everything comes from the vendor app.
 
-**Well supported:** the service numbers, the message numbers and the order of
-the key exchange.
+**Well supported:** the service numbers, the message numbers, the frames, how a
+stream is opened and the order of the key exchange.
 
 **Maybe:**
 
 - Which services a watch advertises. The app looks for them only after it connects.
 - What each characteristic allows.
 
-**Not known:** how a Multi-Link stream is opened, which CRC the frames use, and
-one step of the key exchange.
+**Not known:** the reliable Multi-Link mode, the live values' layouts and one step
+of the key exchange.
 
 ## References
 

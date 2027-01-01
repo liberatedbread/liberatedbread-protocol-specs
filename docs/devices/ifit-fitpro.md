@@ -11,38 +11,45 @@ A family of ICON cardio machines — NordicTrack, ProForm, FreeMotion treadmills
 bikes, ellipticals and rowers — that speak the "FitPro" BLE protocol to the iFit
 app. The machine-readable spec is
 [`ifit-fitpro.yaml`](https://github.com/…/device-specs/devices/ifit-fitpro.yaml).
-This covers FitPro "version 1"; a newer/secured variant is out of scope.
+This covers FitPro 1 over Bluetooth; FitPro 2 is out of scope.
 
 ## Protocol summary
 
 - **Service** `00001533-1412-efde-1523-785feabcd123`: write `…1534`, notify
   `…1535`.
 - **Identity**: the advertised name begins `I_<type>` (`I_TL` treadmill, `I_EB`
-  bike, `I_EL` elliptical, `I_RW` rower, etc.), with the FitPro service and a
-  company id `0x01A5` seen in the advertisement.
-- **Framing**: byte frames ending in a one-byte sum-8 of every preceding byte,
-  transcribed and checked in `tests/test_ifit_fitpro_spec.py`. Long replies are
-  fragmented across notifications and reassembled.
-- **Commands**: device information; `READ_WRITE_DATA` over a register file of
-  ~90 fields (speed, incline/resistance, RPM/pace, targets, workout state); and
-  a `VERIFY_SECURITY` unlock that gates some writes (transform not reproduced).
+  bike, `I_EL` elliptical, `I_RW` rower, etc.), with the FitPro service.
+  Manufacturer data under company `0x01A5` carries the product code.
+- **Messages**: `device | length | command | payload | sum-8`. Over Bluetooth
+  each message gets a 4-byte prefix and is cut into 20-byte packets after an
+  `FE 02` header packet.
+- **Reading**: poll with `READ_WRITE_DATA` (`0x02`). A bitmask picks from about
+  ninety numbered fields (speed, incline, resistance, cadence, power, distance,
+  workout mode), and the reply packs the values in order. The console never sends
+  data on its own.
+- **Unlock**: writes are refused until `VERIFY_SECURITY` (`0x90`) succeeds. The
+  phone derives a 32-byte token from the console's own serial record, model
+  number and part number. The method is in the spec's `protocol_details.unlock`.
 
 ## Safety
 
-On a treadmill the WRITE_DATA fields set belt speed and incline, which can start
-the belt and move the deck. No control write is specified here; if the offsets
-are recovered, treat speed/incline as advanced.
+Writing speed or workout mode can start a treadmill belt, and writing incline
+moves the deck. The spec lists these fields but offers no write as a command. Have
+a person at the machine with the safety key clipped on. Workout mode 8 means the
+safety key is out: stop.
 
 ## How sure are we?
 
-- **Confirmed (by us)**: the sum-8 checksum rule, reproduced against a
-  constructed frame.
-- **Reported**: the service/characteristics, name prefixes and command
-  vocabulary, from the iFit app and public FitPro notes.
-- **Fuzzy / unknown**: the READ_WRITE_DATA register offsets and scaling per
-  machine type, the exact opcode bytes and fragment header, the advertised
-  company id, and the newer secured FitPro variant.
+- **Checked by us**: the checksum, the packet format and the unlock token,
+  against public community captures. The token we computed matched the one the
+  console accepted in three captures (a bike, a rower and a treadmill).
+- **Reported**: the services, name prefixes, command bytes and field list, from
+  the iFit app.
+- **Fuzzy / unknown**: the unit of the distance fields, a few fields the app does
+  not name, and whether the console itself enforces the safety key.
+- Nothing has been run on a machine by this project.
 
 ## References
 
-- iFit app (FitPro protocol)
+- iFit app (`com.ifit.wolf`)
+- qdomyos-zwift issue tracker (community captures)
