@@ -166,6 +166,25 @@ Use the official app to change networks. Rediscover and require the same TXT PIN
 before reusing a token; a different PIN is a different gateway, not a routine
 address change.
 
+## Getting the box onto Wi-Fi (BLE provisioning)
+
+Before the gateway is on the LAN, the official app puts it on Wi-Fi over
+Bluetooth. This onboards the **box** — it is not the
+[Somfy BLE motor](somfy-ble-motor.md) control protocol. The box advertises a name
+like `gateway-20NN-…`/`gateway-23NN-…` (TaHoma Switch), `gateway-22NN-…` (Rail
+DIN), `THmini-…` or `BMobile-…`/`BWifi-…` (BFT), and uses an MTU of 512 and the
+characteristic base `16fe0d80-c111-11e3-b8c8-0002a5d5cXXX`:
+
+- Read and verify the box certificate (`…540` + `…541`, concatenated) against the
+  bundled CA.
+- Read the scanned SSIDs (`…530`–`…53d`).
+- Write the SSID (`…52a`, Base64) and the password (`…52b`, **RSA-OAEP** encrypted
+  to the box certificate key — so the passphrase is protected on the wire).
+- Write control `…553` = 1 to start; watch status on `…550` (0 scanning … 4
+  connected, 6 SSID not found, 7 wrong password, …).
+
+This detail is recovered from the app, not the OpenAPI.
+
 ## Verification
 
 `tests/test_somfy_tahoma_developer_mode_spec.py` starts a local standard-library

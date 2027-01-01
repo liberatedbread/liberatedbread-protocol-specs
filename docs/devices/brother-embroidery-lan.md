@@ -260,6 +260,19 @@ semantics, concurrent-client limits, per-model reset consistency, and PR1060W's
 compatibility-list discrepancy. All write-side protocols are intentionally
 unimplemented and unverified.
 
+### Other requests in Brother's library (maybe)
+
+Brother's shared app library names more requests on the same HTTPS address. We only read
+the code. Nothing was sent to a machine, and a model may not have them.
+
+| Request | Probable use |
+|---------|--------------|
+| `GET /embimage`, `GET /embprogimage` | Pictures of the embroidery and of its progress |
+| `POST /hoopimage` | Photo of the hoop from My Design Snap, as `multipart/form-data` |
+| `POST /mdcimages` | Line drawing for My Design Center, from My Design Snap |
+| `POST /embroideries` | Send a design as `application/x-embroidery-pes`; no reviewed app screen uses it |
+| `POST /pushnotify` | Register a phone for notifications through Brother's cloud |
+
 ## Manual and official references
 
 - [My Stitch Monitor compatible models](https://support.brother.com/g/s/hf/mobileapp_info/mystitchmonitor/msm_en.html)

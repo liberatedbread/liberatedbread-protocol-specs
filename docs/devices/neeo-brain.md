@@ -44,6 +44,32 @@ The Brain can also post events to one address of yours: `POST
 /v1/forwardactions` with `host`, `port` and `path`. It remembers only one
 target, so setting yours removes the one before.
 
+## More of the API
+
+| Goal | Path |
+|---|---|
+| Network / firmware identity | `/systeminfo` (or `/v1/systeminfo`) |
+| Is it set up? | `/v1/projects/home/configured` |
+| Remote's bound room | `/v1/projects/home/controllerRoomName` |
+| Last setup change (poll for edits) | `/v1/projects/home/lastchange` |
+| Emit an IR code | `/irblaster/send_ir?code=sendir,…` |
+| Register an SDK device adapter | `POST /v1/api/registerSdkDeviceAdapter` |
+
+**Finding it without mDNS:** sweep the `/24` and `GET /systeminfo` on each host; a
+secondary service sits on port **3200** (`eui`/`iui`) and a rescue service on port
+**80** (the main API is on 3000). The `_neeo._tcp` TXT record carries `hon` (host
+name), `rel` (release), `reg` (region) and `upd` (update available).
+
+**Secrets:** Wi-Fi join and account data are sent OpenPGP-encrypted to the key
+from `GET /v1/secure/pubkey`, in an `X-NEEO-Secure` envelope — ordinary control
+stays plain HTTP. During a firmware update the API returns **503** and emits
+Socket.IO `fw:updating` events; treat 503 as "busy", not a failure.
+
+!!! note "Not a Logitech product"
+
+    NEEO was an independent company. Logitech acquired the assets later but did not
+    make this hardware. Use "NEEO" in user-facing text.
+
 ## How sure are we?
 
 - **Well supported:** discovery, paths and field names. They come from the source code of the openHAB binding, which worked with real Brains. We did not run them.

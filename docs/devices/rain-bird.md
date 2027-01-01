@@ -87,6 +87,11 @@ and the vendor apps agree.
 - Bluetooth setup and control of an LNK2 are from app code. The Bluetooth name
   and the command numbers are not known.
 - Newer models send schedules in a longer format that is only outlined here.
+- More method names, Bluetooth UUIDs and message numbers come from the vendor
+  apps alone. The spec lists them so that they can be tried. Most have no known
+  parameters. Queue methods probably start watering.
+- Modules probably share one HTTPS private key, so the certificate does not
+  prove which module answers.
 
 Nothing here has been run against a controller by this project.
 
