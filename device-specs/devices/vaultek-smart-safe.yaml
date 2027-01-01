@@ -39,8 +39,8 @@ device:
   notes: >-
     Small safes with a keypad and often a fingerprint reader. Models whose name ends in i also have
     Bluetooth LE. There are two generations with different services. Both encrypt
-    their messages. The newer app shows what its commands are, but this spec leaves them out on purpose,
-    see protocol_details.newer. It only helps to recognise a safe.
+    their messages. The newer generation's commands are in protocol_details.newer. It is not established
+    that the safe refuses a phone that was never paired, so opening it may not need the owner's key.
   openness: {status: "hostile", reverse_engineered: true, notes: "Both generations encrypt their messages.\
       \ No open client was found."}
   safety_advisory:
@@ -123,22 +123,42 @@ services:
         role: "stream"
         notes: "See protocol_details.older."
 
-local_access: {status: "none_known", summary: "The safe talks to the phone directly, but this\
-    \ spec does not list the commands."}
+local_access: {status: "none_known", summary: "The safe talks to the phone directly. The newer\
+    \ generation's commands are in protocol_details.newer."}
 
 protocol_details:
   newer:
     verification: "reported"
     notes: >-
-      How a message is wrapped. The commands can be read in the app: open the safe, ask for the status,
-      change settings, read and clear the log, list, manage and remove fingerprints, and keep the link
-      alive. They are left out on purpose. It is not known whether the safe itself refuses a phone that
-      was never paired. The project's maintainer will decide whether to list them.
+      How a message is wrapped, and the commands inside it. The values below are the plaintext before
+      the secret stream encrypts it, read from the vendor app. It is not established that the safe
+      refuses a phone that was never paired, so opening it may not need the owner's key. Treat these as
+      documentation, not a licence to operate a safe you were not given.
     start: >-
       The app sends a fresh 32-byte key-exchange key and its 32-byte signing key. The safe does the same.
       Then each side sends a 24-byte stream header and a 64-byte signature. This is libsodium's key
       exchange (X25519) with Ed25519 signatures.
     frame: "56 54, one length byte, then a libsodium secret stream message, which is 17 bytes longer than its text"
+    message_format: >-
+      Inside the secret stream, one opcode byte. A command that carries data follows the opcode with one
+      length byte and then the data, low byte first. Opcode-only commands have no length byte.
+    command_values:
+      open_safe: "03. Opcode only. Tells the safe to unlock."
+      status: "01. Opcode only. Asks for the safe's state."
+      set_value: >-
+        02, one length byte, then a setting id and its value. The value width follows the id: one byte
+        for a toggle (a feature on or off uses the feature's number then 0 or 1; the temperature unit is
+        one byte too), a 4-byte or 8-byte number for others (the time is sent as an 8-byte value), or
+        UTF-8 text (a fingerprint's name uses id 73, then its slot number, then the text). Which id means
+        which setting was only partly recovered.
+      read_log: "04, length 04, then a 4-byte start index, low byte first. Reads log entries from that index on."
+      clear_log: "05. Opcode only."
+      list_fingerprints: "08, length 01, then a 1-byte start slot. Pages through the stored fingerprints."
+      remove_fingerprint: "06, length 01, then the 1-byte slot to delete."
+      remove_all_fingerprints: "07. Opcode only."
+      manage_fingerprint: "09, length 02, then the 1-byte slot and one byte: 00 disables it, 01 enables it."
+      keepalive: >-
+        Opcode 00. Only seen coming from the safe in this app; an app-sent keepalive was not recovered.
   older:
     verification: "reported"
     notes: "How a message is wrapped, not what it says."
@@ -170,4 +190,4 @@ helpful_urls:
     kind: "manual"
     description: "User manual of the Slider SR20i and SR20."
 
-remaining_unknowns: ["Whether the safe itself refuses a phone that was never paired.", "The cipher and commands of the older generation.", "The Wi-Fi models."]
+remaining_unknowns: ["Whether the safe itself refuses a phone that was never paired.", "Which setting each set_value id means.", "The cipher and commands of the older generation.", "The Wi-Fi models."]
