@@ -176,6 +176,17 @@
     },
     {
       "commands": {
+        "press": "ur_training_prepared"
+      },
+      "key": "start",
+      "name": "Start",
+      "platform": "button",
+      "variants": [
+        "UR"
+      ]
+    },
+    {
+      "commands": {
         "press": "ur_training_stop"
       },
       "key": "stop",
@@ -202,6 +213,21 @@
       },
       "name": "Resume",
       "platform": "button",
+      "variants": [
+        "UR"
+      ]
+    },
+    {
+      "commands": {
+        "set_value": "ur_set_speed_and_slope"
+      },
+      "key": "speed",
+      "max": 4.0,
+      "min": 1.0,
+      "name": "Target Speed",
+      "notes": "No unit, on purpose: the number is what the pad's own display shows, in km/h or mph as the pad is set. 1.0 to 4.0 is inside the app's fallback range for either, so the belt cannot be sent past 4.0 mph (6.4 km/h) by a wrong guess. The pad's own range is in the speed-range answer.\n",
+      "platform": "number",
+      "step": 0.1,
       "variants": [
         "UR"
       ]
@@ -350,7 +376,7 @@
       "characteristics": [
         {
           "name": "Status / response notifications",
-          "notes": "Inbound proprietary frames. Responses are dispatched on a key built from the protocol handler plus the frame's command class and sub-command bytes; treadmill answers carry the same cmd class as the request. Full treadmill mapping recovered from that dispatch table:\n\n  51   (no sub) -> status report\n  53 01 -> prepared/ready ack   53 02 -> set-speed-and-slope ack\n  53 03 -> stop ack             53 04 -> BLE-link state report\n  53 09 -> start ack            53 0A -> pause ack\n  50 00 -> version info         50 02 -> speed configuration\n  50 03 -> slope configuration\n  50 04 -> mileage / odometer\n  53 10 -> dot-matrix screen contents  (not URTM018)\n  53 11 -> dot-matrix screen write ack (not URTM018)\n\nThe two UR treadmill handlers (URTM018, and all other URTM*/SYWP* names) share this map: the keys are namespaced per handler but resolve to the same parsers. The Frame-B key 10 01 (OTA major version, not URTM018) is expected on 0xFEE1 instead. Keys 50 00 (version info), 50 04 (mileage), 53 04 (BLE-link state), and the dot-matrix pair have no matching command builder in the UR path — either unsolicited / model-specific, or their builders are inlined elsewhere; treat as response-only until a sender is confirmed. Per-field offsets inside these responses are not yet recovered — parsing lives in the per-handler parse routine; needs an HCI snoop or further disassembly.\nCommand class 0x40 is the treadmill's light and switch configuration; an earlier version of this spec wrongly gave it to a separate lighting product. The treadmill handlers send sub 0x00 (set light; carries r/g/b values below 256), sub 0x02 (get switch configuration, see ur_get_switch_config) and sub 0x03 (set switch configuration: auto-pause, half-screen, light, sound and unit flags). Keys 40 00 to 40 03 map to the matching parsers (40 01 is the light report). The payload layouts of sub 0x00 and sub 0x03 are not recovered, so no command is given for them. A 40 04 electrical-usage key also exists; which product sends it is not established.\n",
+          "notes": "Inbound proprietary frames. Responses are dispatched on a key built from the protocol handler plus the frame's command class and sub-command bytes; treadmill answers carry the same cmd class as the request. Full treadmill mapping recovered from that dispatch table:\n\n  51   (no sub) -> status report\n  53 01 -> prepared/ready ack   53 02 -> set-speed-and-slope ack\n  53 03 -> stop ack             53 04 -> BLE-link state report\n  53 09 -> resume ack           53 0A -> pause ack\n  50 00 -> version info         50 02 -> speed configuration\n  50 03 -> slope configuration\n  50 04 -> mileage / odometer\n  53 10 -> dot-matrix screen contents  (not URTM018)\n  53 11 -> dot-matrix screen write ack (not URTM018)\n\nThe two UR treadmill handlers (URTM018, and all other URTM*/SYWP* names) share this map: the keys are namespaced per handler but resolve to the same parsers. The Frame-B key 10 01 (OTA major version, not URTM018) is expected on 0xFEE1 instead. Keys 50 00 (version info), 50 04 (mileage), 53 04 (BLE-link state), and the dot-matrix pair have no matching command builder in the UR path — either unsolicited / model-specific, or their builders are inlined elsewhere; treat as response-only until a sender is confirmed.\nTwo layouts are recovered from the app's parsers, not from a capture. Offsets count from the first byte after the key.\n  50 02  0: fastest speed, 1: slowest speed (tenths)\n  51     0: state, 1: speed (tenths), 2: slope (tenths),\n         3-4: time, 5-6: distance, 7-8: energy in 0.1 kcal,\n         9-10: steps (each uint16 little-endian)\nDistance counts 0.01 km, or 0.001 km on URTM018. The state byte is 0 standby, 1 stopped, 2 starting, 3 running, 4 slowing to a stop, 5 error, 6 locked out, 9 prepared, 10 paused. A report this long has at least 13 bytes after the key; shorter ones carry the state and little else. The other layouts are not recovered.\nCommand class 0x40 is the treadmill's light and switch configuration; an earlier version of this spec wrongly gave it to a separate lighting product. The treadmill handlers send sub 0x00 (set light; carries r/g/b values below 256), sub 0x02 (get switch configuration, see ur_get_switch_config) and sub 0x03 (set switch configuration: auto-pause, half-screen, light, sound and unit flags). Keys 40 00 to 40 03 map to the matching parsers (40 01 is the light report). The payload layouts of sub 0x00 and sub 0x03 are not recovered, so no command is given for them. A 40 04 electrical-usage key also exists; which product sends it is not established.\n",
           "properties": [
             "notify"
           ],
@@ -380,7 +406,7 @@
               "verification": "reported"
             },
             "ur_get_speed_config": {
-              "description": "UR class: query speed configuration (range/step) — cmd 0x50 sub 0x02. The answer is the speed-configuration report.",
+              "description": "UR class: query the speed range — cmd 0x50 sub 0x02. The answer is the speed-configuration report.",
               "value": [
                 2,
                 80,
@@ -391,7 +417,7 @@
               "verification": "reported"
             },
             "ur_get_switch_config": {
-              "description": "UR class: query the switch configuration (auto-pause, half-screen, light, sound, unit) — cmd 0x40 sub 0x02, no payload. The layout of the answer (key 40 02) is not recovered.",
+              "description": "UR class: query the switch configuration (auto-pause, half-screen, light, sound, unit) — cmd 0x40 sub 0x02, no payload. The answer (key 40 02) is one byte of flags. Bit 3 is probably the unit, going by the bit the app uses to change it; the app does not use that bit of the answer, and which value means mph is not known.",
               "value": [
                 2,
                 64,
@@ -402,7 +428,7 @@
               "verification": "reported"
             },
             "ur_set_speed_and_slope": {
-              "description": "UR class: set target belt speed and slope. Speed and slope are integer counts of the device-reported step (see service notes); slope 0 on flat models.",
+              "description": "UR class: set target belt speed and slope. Both are in tenths; the speed is in the unit the pad is set to, km/h or mph (see service notes). Slope is 0 on flat models.",
               "parameters": {
                 "checksum": {
                   "auto": "checksum",
@@ -411,15 +437,16 @@
                 },
                 "slope": {
                   "default": 0,
-                  "description": "Target incline in device slope-step counts; 0 on flat walking pads. Defaults to 0 so a speed-only client can drive set-speed without owning an incline it does not have.\n",
+                  "description": "Target incline in tenths of a percent; 0 on flat walking pads. Defaults to 0 so a speed-only client can drive set-speed without owning an incline it does not have.\n",
                   "max": 255,
                   "min": 0,
                   "type": "uint8"
                 },
                 "speed": {
-                  "description": "Target speed in device speed-step counts (display speed / step). Absolute step TBD from the speed-config response.",
+                  "description": "Target speed in tenths of the unit the pad is set to. No unit is declared because a km/h pad and a mph pad read the same byte differently.",
                   "max": 255,
                   "min": 0,
+                  "scale": 0.1,
                   "type": "uint8"
                 }
               },
@@ -457,37 +484,40 @@
               "verification": "reported"
             },
             "ur_training_prepared": {
-              "description": "UR class: enter prepared/ready state, with the workout targets. Four uint16 little-endian values: target energy, target time, target distance, mode. The mode values and the distance unit are not recovered, so this command is not bound to a button. The app never sends the payload-less 02 53 01 0E 03 that this spec used to list.\n",
+              "description": "UR class: start the belt from standby. This is the whole of the app's start: no other command follows it. Four uint16 little-endian targets end the workout when reached: energy, time, distance, steps. A target of 0 is unset, and the app's plain start leaves all four at 0, which is 02 53 01 00 00 00 00 00 00 00 00 0E 03. Each target defaults to 0 here, so the command needs no input. The app never sends the payload-less 02 53 01 0E 03 that this spec used to list.\n",
               "parameters": {
                 "checksum": {
                   "auto": "checksum",
                   "checksum_xor": 90,
                   "type": "uint8"
                 },
-                "mode": {
-                  "description": "Workout mode. The valid values are not recovered; do not guess one on a motorised belt.",
-                  "endianness": "little",
-                  "max": 65535,
-                  "min": 0,
-                  "type": "uint16"
-                },
                 "target_distance": {
-                  "description": "Target distance, unit not recovered. URTM018 gets the raw value; for other models the app first scales it by a runtime unit factor (default 1.0).",
+                  "default": 0,
+                  "description": "Target distance in 0.01 km; 0 is no target. For URTM018 the app sends its value unscaled.",
                   "endianness": "little",
                   "max": 65535,
                   "min": 0,
                   "type": "uint16"
                 },
                 "target_kcal": {
-                  "description": "Target energy in kcal. URTM018 gets the raw value; for other models the app first scales it by a runtime unit factor (default 1.0).",
+                  "default": 0,
+                  "description": "Target energy in 0.1 kcal; 0 is no target. For URTM018 the app sends its value unscaled.",
                   "endianness": "little",
                   "max": 65535,
                   "min": 0,
-                  "type": "uint16",
-                  "unit": "kcal"
+                  "type": "uint16"
+                },
+                "target_steps": {
+                  "default": 0,
+                  "description": "Target step count; 0 is no target. Earlier versions of this spec called this field a workout mode, which it is not.",
+                  "endianness": "little",
+                  "max": 65535,
+                  "min": 0,
+                  "type": "uint16"
                 },
                 "target_time": {
-                  "description": "Target time. For URTM018 the app divides its value by 60 first; for other models it sends the value as is. That suggests minutes on URTM018 and seconds elsewhere, which is an inference, not a recovered unit.",
+                  "default": 0,
+                  "description": "Target time; 0 is no target. For URTM018 the app divides its value by 60 first; for other models it sends the value as is. That suggests minutes on URTM018 and seconds elsewhere, which is an inference, not a recovered unit.",
                   "endianness": "little",
                   "max": 65535,
                   "min": 0,
@@ -501,7 +531,7 @@
                 "{target_kcal}",
                 "{target_time}",
                 "{target_distance}",
-                "{mode}",
+                "{target_steps}",
                 "{checksum}",
                 3
               ],
@@ -529,7 +559,7 @@
         }
       ],
       "name": "Proprietary frame service (UR class)",
-      "notes": "Private 16-bit service 0xFFF0, write 0xFFF2, notify 0xFFF1 — the service, write-characteristic and notify-characteristic accessors of both UR treadmill handlers return exactly these UUIDs. This is the endpoint for all URTM*/SYWP* pads. UREVO's exercise bikes use the same service and frame grammar with command classes 0x41-0x44, so a 0xFFF0 service alone does not say which commands apply.\nFrame A frame grammar (both directions; recovered from the frame builder, the frame factory and the checksum helper):\n\n  02 <cmd> <sub> <payload...> <checksum> 03\n\n- byte 0 = 0x02 (frame start; the frame factory dispatches on\n  first == 0x02 AND last == 0x03)\n- byte 1 = command class (0x53 UR treadmill, 0x50 config query,\n  0x51 status query, 0x40 treadmill light and switch configuration;\n  0x41-0x44 are exercise-bike classes, out of scope)\n- byte 2 = sub-command / action (optional; absent on the 0x51\n  status query)\n- payload = zero or more parameter bytes - checksum = (cmd + sub + sum(payload bytes)) & 0xFF, then XOR 0x5A\n  (disassembly of the checksum helper: additive sum of the command\n  class, the sub-command and every payload byte, masked to 8 bits,\n  XOR 0x5A)\n- last byte = 0x03 (frame end)\nA second frame family, Frame B, carries version/OTA traffic. On treadmills the app sends it on the 0xFEE0 service, not here. Its full layout is recovered (the builder, serialiser, parser and CRC helper):\n\n  5A A5 <f1> <f2> <f3> <cmd> <sub> <len u16-LE> <data...> <crc u16-LE>\n\n- bytes 0-1 = 0x5A 0xA5 (the frame factory dispatches on these) - f1/f2/f3 = three 1-byte header fields (0x01 0x03 0x00 in the\n  version query; semantics unidentified — possibly\n  protocol-version/type constants)\n- cmd/sub = the command key (0x10 0x01 = controller version query;\n  answers are dispatched on the same cmd/sub pair, so 0x10 0x01 in\n  equals the OTA-major-version report out)\n- len = uint16 little-endian count of data bytes\n  (built from a native 16-bit list view, i.e. ARM little-endian)\n- crc = CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, MSB-first, no\n  final XOR) over ALL preceding bytes including the 5A A5 header,\n  appended little-endian. The inbound parser recomputes it and\n  rejects on mismatch; minimum accepted frame length is 11 bytes.\n\nFrame-B response keys seen in the app's response dispatch: 1001 -> OTA major version (treadmill and massager V2); 1002/1003/1004 -> OTA update start / write / exit (only the massager V2 handler has commands for these — no treadmill OTA-push commands exist in this app version).\nSpeed/slope encoding: the set-speed-and-slope builder converts the display speed via the app's km/h conversion (slope via the symmetric inverse), which divide by a per-unit factor read from a runtime unit-config map (keys 'kmh' / 'slope', default 1.0 when unset). The absolute speed step (0.1 km/h or otherwise) is therefore not a fixed constant in the binary — read it from the 0x50 speed-config response on hardware.\n",
+      "notes": "Private 16-bit service 0xFFF0, write 0xFFF2, notify 0xFFF1 — the service, write-characteristic and notify-characteristic accessors of both UR treadmill handlers return exactly these UUIDs. This is the endpoint for all URTM*/SYWP* pads. UREVO's exercise bikes use the same service and frame grammar with command classes 0x41-0x44, so a 0xFFF0 service alone does not say which commands apply.\nFrame A frame grammar (both directions; recovered from the frame builder, the frame factory and the checksum helper):\n\n  02 <cmd> <sub> <payload...> <checksum> 03\n\n- byte 0 = 0x02 (frame start; the frame factory dispatches on\n  first == 0x02 AND last == 0x03)\n- byte 1 = command class (0x53 UR treadmill, 0x50 config query,\n  0x51 status query, 0x40 treadmill light and switch configuration;\n  0x41-0x44 are exercise-bike classes, out of scope)\n- byte 2 = sub-command / action (optional; absent on the 0x51\n  status query)\n- payload = zero or more parameter bytes - checksum = (cmd + sub + sum(payload bytes)) & 0xFF, then XOR 0x5A\n  (disassembly of the checksum helper: additive sum of the command\n  class, the sub-command and every payload byte, masked to 8 bits,\n  XOR 0x5A)\n- last byte = 0x03 (frame end)\nA second frame family, Frame B, carries version/OTA traffic. On treadmills the app sends it on the 0xFEE0 service, not here. Its full layout is recovered (the builder, serialiser, parser and CRC helper):\n\n  5A A5 <f1> <f2> <f3> <cmd> <sub> <len u16-LE> <data...> <crc u16-LE>\n\n- bytes 0-1 = 0x5A 0xA5 (the frame factory dispatches on these) - f1/f2/f3 = three 1-byte header fields (0x01 0x03 0x00 in the\n  version query; semantics unidentified — possibly\n  protocol-version/type constants)\n- cmd/sub = the command key (0x10 0x01 = controller version query;\n  answers are dispatched on the same cmd/sub pair, so 0x10 0x01 in\n  equals the OTA-major-version report out)\n- len = uint16 little-endian count of data bytes\n  (built from a native 16-bit list view, i.e. ARM little-endian)\n- crc = CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, MSB-first, no\n  final XOR) over ALL preceding bytes including the 5A A5 header,\n  appended little-endian. The inbound parser recomputes it and\n  rejects on mismatch; minimum accepted frame length is 11 bytes.\n\nFrame-B response keys seen in the app's response dispatch: 1001 -> OTA major version (treadmill and massager V2); 1002/1003/1004 -> OTA update start / write / exit (only the massager V2 handler has commands for these — no treadmill OTA-push commands exist in this app version).\nSpeed/slope encoding: one byte each, in tenths. The factor is a constant in the app, 0.1 for both, on URTM018 and on every other UR model. The speed is in the unit the pad is set to, km/h or mph: the app sends the displayed number without converting it, and its fallback range is 1.0 to 6.0 for a km/h pad and 0.6 to 4.0 for a mph one. So byte 0x1E is 3.0 km/h on one pad and 3.0 mph (4.8 km/h) on another. Do not label it km/h without knowing which.\nStarting: the app starts a pad that reports standby with ur_training_prepared and sends nothing else to set the belt going. It shows a countdown, asks for the speed range, and waits. Resuming a paused pad is the separate ur_training_continue.\n",
       "uuid": "0000fff0-0000-1000-8000-00805f9b34fb"
     },
     {

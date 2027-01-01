@@ -12402,8 +12402,8 @@ hardware yet.</strong></p>
 </thead>
 <tbody>
 <tr>
-<td>UR: training prepared</td>
-<td><code>02 53 01 &lt;kcal&gt; &lt;time&gt; &lt;distance&gt; &lt;mode&gt; &lt;chk&gt; 03</code> (four u16-LE values)</td>
+<td>UR: start</td>
+<td><code>02 53 01 00 00 00 00 00 00 00 00 0E 03</code>, or with targets <code>02 53 01 &lt;kcal&gt; &lt;time&gt; &lt;distance&gt; &lt;steps&gt; &lt;chk&gt; 03</code> (four u16-LE values)</td>
 <td>reported (static)</td>
 </tr>
 <tr>
@@ -12417,7 +12417,7 @@ hardware yet.</strong></p>
 <td>reported (static)</td>
 </tr>
 <tr>
-<td>UR: training continue</td>
+<td>UR: resume after pause</td>
 <td><code>02 53 09 06 03</code></td>
 <td>reported (static)</td>
 </tr>
@@ -12453,15 +12453,21 @@ hardware yet.</strong></p>
 </tr>
 </tbody>
 </table>
-<p>The prepare frame's mode values and distance unit are not recovered. The app
-divides the time by 60 for URTM018 and not for other models, which suggests
-minutes on URTM018 and seconds elsewhere. An earlier version of this page
-listed a prepare frame with no payload; the app never sends that.</p>
-<p>Speed and slope are integer counts derived by the app's display-conversion
-routines, which divide by a per-unit factor from its runtime unit-config map
-(keys <code>kmh</code>/<code>slope</code>, default <code>1.0</code>). The absolute step (likely 0.1 km/h) is
-therefore not a binary constant — read the speed-config response first to
-learn it.</p>
+<p>The start frame is the app's whole start: nothing else is sent to set the belt
+going. Its four values are workout targets, and 0 means no target, which is
+what the app's plain start sends. The fourth is a step count; earlier versions
+of this page called it a workout mode and said the command could not be used.
+Energy counts 0.1 kcal and distance 0.01 km, except that URTM018 gets the app's
+values unscaled. The app divides the time by 60 for URTM018 and not for other
+models, which suggests minutes on URTM018 and seconds elsewhere. An earlier
+version of this page listed a start frame with no payload; the app never sends
+that.</p>
+<p>Speed and slope are one byte each, in tenths. <strong>The speed is in whichever unit
+the pad is set to.</strong> The app sends the number it displays without converting
+it, so <code>1E</code> is 3.0 km/h on one pad and 3.0 mph (4.8 km/h) on another. The app's
+fallback range is 1.0 to 6.0 for a km/h pad and 0.6 to 4.0 for a mph one. The
+spec's speed control carries no unit and stays within 1.0 to 4.0, which is
+inside both.</p>
 <h3 id="responses">Responses<a class="headerlink" href="#responses" title="Permanent link">&para;</a></h3>
 <p>Inbound Frame-A frames arrive on the notify characteristic <code>0xFFF1</code>.
 The response dispatcher keys on the protocol handler plus command/subcommand;
@@ -12476,11 +12482,11 @@ treadmill answers carry the same command class as the request. Recovered map:</p
 <tbody>
 <tr>
 <td><code>51</code> (no sub)</td>
-<td>Status report</td>
+<td>Status report: state, speed, slope, time, distance, energy, steps</td>
 </tr>
 <tr>
 <td><code>53 01</code></td>
-<td>Prepared acknowledgement</td>
+<td>Start (prepare) acknowledgement</td>
 </tr>
 <tr>
 <td><code>53 02</code></td>
@@ -12496,7 +12502,7 @@ treadmill answers carry the same command class as the request. Recovered map:</p
 </tr>
 <tr>
 <td><code>53 09</code></td>
-<td>Start acknowledgement</td>
+<td>Resume acknowledgement</td>
 </tr>
 <tr>
 <td><code>53 0A</code></td>
@@ -12508,7 +12514,7 @@ treadmill answers carry the same command class as the request. Recovered map:</p
 </tr>
 <tr>
 <td><code>50 02</code></td>
-<td>Speed configuration</td>
+<td>Speed range: fastest, then slowest, in tenths</td>
 </tr>
 <tr>
 <td><code>50 03</code></td>
@@ -12542,7 +12548,9 @@ treat them as response-only until a sender is confirmed on hardware. Command
 class <code>0x40</code> is the treadmill's light and switch configuration (auto-pause,
 half-screen, light, sound, unit), not a separate lighting product as this page
 used to say. The payloads for setting them are not recovered.
-Per-field offsets still need an HCI snoop or further parser analysis.</p>
+The status and speed-range layouts come from the app's parsers and are in the
+spec's service notes; the other answers still need an HCI snoop or further
+parser analysis.</p>
 <h2 id="safety">Safety<a class="headerlink" href="#safety" title="Permanent link">&para;</a></h2>
 <p>Motorised exercise equipment with no authentication on the BLE link: once
 the command bytes above are confirmed, anyone in radio range can start the
@@ -12597,7 +12605,7 @@ Dart 3.4.3 cluster snapshot parse + ARM disassembly of the protocol functions
 <ul>
 <li>[x] APK/XAPK string analysis + jadx (Java layer, manifest)</li>
 <li>[x] Dart AOT snapshot parse + targeted ARM disassembly (frame grammar, checksum, command bytes, UUID accessors, response dispatch table, Frame-B layout + CRC)</li>
-<li>[ ] HCI snoop on hardware (needed for: confirming the UR endpoints, FTMS opcode set actually emitted, response field offsets, speed-step value)</li>
+<li>[ ] HCI snoop on hardware (needed for: confirming the UR endpoints, FTMS opcode set actually emitted, the remaining response field offsets, which value of the unit flag means mph)</li>
 </ul>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
