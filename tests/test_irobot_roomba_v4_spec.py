@@ -55,6 +55,12 @@ def mqtt_credentials(response, blid):
     return {name: value for name, value in found.items() if name.startswith("iot_") or name == "client_id"}
 
 
+def token_for(*blids):
+    """A made-up token. Like a real one, it is base64 of a JSON object that lists its robots."""
+    claims = {"clientid": "synthetic-client", "devices": dict.fromkeys(blids, 1)}
+    return base64.b64encode(json.dumps(claims).encode("utf-8")).decode("ascii")
+
+
 def test_top_level_and_connection_token_response_shapes():
     top_level = {
         "iot_token": "top-token",
@@ -72,14 +78,14 @@ def test_top_level_and_connection_token_response_shapes():
     listed = {
         "connection_tokens": [
             {
-                "iot_token": "other-token",
+                "iot_token": token_for("OTHER"),
                 "iot_signature": "other-signature",
                 "iot_authorizer_name": "other-authorizer",
                 "client_id": "other-client",
                 "devices": ["OTHER"],
             },
             {
-                "iot_token": "selected-token",
+                "iot_token": token_for("BLID", "SECOND"),
                 "iot_signature": "selected-signature",
                 "iot_authorizer_name": "selected-authorizer",
                 "client_id": "selected-client",
@@ -88,7 +94,7 @@ def test_top_level_and_connection_token_response_shapes():
         ]
     }
     assert mqtt_credentials(listed, "BLID") == {
-        "iot_token": "selected-token",
+        "iot_token": token_for("BLID", "SECOND"),
         "iot_signature": "selected-signature",
         "iot_authorizer_name": "selected-authorizer",
         "client_id": "selected-client",

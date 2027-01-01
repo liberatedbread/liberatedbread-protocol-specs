@@ -170,28 +170,28 @@ device:
             request: "irobot_login"
             reply_path: "connection_tokens[].iot_token"
             id_field: "devices"
-            reply_path_fallback: ["iot_token"]
+            reply_path_fallback: ["iot_token", "connection_tokens[0].iot_token"]
             bundle: "mqtt_login"
             id_claim: "devices"
-            notes: "Base64 of a JSON object with cognito_id, clientid, expires_ts and devices. This is the x-irobot-auth value, not a client-derived token."
+            notes: "Base64 of a JSON object with cognito_id, clientid, expires_ts and devices. This is the x-irobot-auth value, not a client-derived token. The first token in the list is the last place to look, for entries without a devices list: roombapy-prime has confirmed that list only in replies for robots from before V4."
           iot_signature:
             request: "irobot_login"
             reply_path: "connection_tokens[].iot_signature"
             id_field: "devices"
-            reply_path_fallback: ["iot_signature"]
+            reply_path_fallback: ["iot_signature", "connection_tokens[0].iot_signature"]
             bundle: "mqtt_login"
             notes: "Backend-issued 256-byte signature; do not derive it locally or assume RS256 versus PS256 padding."
           iot_authorizer_name:
             request: "irobot_login"
             reply_path: "connection_tokens[].iot_authorizer_name"
             id_field: "devices"
-            reply_path_fallback: ["iot_authorizer_name"]
+            reply_path_fallback: ["iot_authorizer_name", "connection_tokens[0].iot_authorizer_name"]
             bundle: "mqtt_login"
           client_id:
             request: "irobot_login"
             reply_path: "connection_tokens[].client_id"
             id_field: "devices"
-            reply_path_fallback: ["iot_clientid"]
+            reply_path_fallback: ["iot_clientid", "connection_tokens[0].client_id"]
             bundle: "mqtt_login"
             notes: "Must match the clientid claim inside iot_token."
           cognito:
@@ -219,8 +219,8 @@ device:
           mqtt_ats:
             request: "discover"
             reply_path: "deployments[{deployment}].mqttAts"
-            reply_path_fallback: ["deployments[{current_deployment}].mqttAts"]
-            notes: "Host name of the MQTT broker. Not a secret."
+            reply_path_fallback: ["deployments[{deployment}].mqtt", "deployments[{current_deployment}].mqttAts", "deployments[{current_deployment}].mqtt"]
+            notes: "Host name of the MQTT broker. irobot-explore and roombapy-prime read mqtt first. In the US reply both fields are the same. Not a secret."
         token_flow:
           description: "Deployment discovery, Gigya login, then /v2/login for V4 authorizer material and robot metadata. The account password is used only for Gigya and never stored."
           inputs:
@@ -416,7 +416,7 @@ protocol_details:
       devices: "An object with a key for each BLID the token is for, and for no other robot; require the selected one before connecting."
     response_shapes:
       top_level: "Held app 7.18.0 carries iot_token, iot_signature and iot_authorizer_name directly in service-discovery data. Public clients that do not ask for connection_tokens read them at the top level of the /v2/login reply, and the client ID there as iot_clientid."
-      connection_tokens: "Newer implementations request multiple_authorizer_token_support:true and use the entry whose devices list the robot. An entry has client_id, devices, expires, iot_authorizer_name, iot_signature and iot_token. It names no deployment. The robot's own is robots.<blid>.svcDeplId: irobot-explore takes the broker and the topic prefix from it, roombapy-prime the prefix."
+      connection_tokens: "Newer implementations request multiple_authorizer_token_support:true and use the entry whose devices list the robot, or else the first. An entry has client_id, iot_token, iot_signature and iot_authorizer_name. roombapy-prime treats its devices and expires as optional, because it has confirmed them only in replies for robots from before V4. An entry names no deployment. The robot's own is robots.<blid>.svcDeplId: irobot-explore takes the broker and the topic prefix from it, roombapy-prime the prefix."
     signature_boundary: "The native login-response function has no HMAC/SHA/JWT/signing call. RS256 versus PS256 padding and server rotation are unresolved."
   w155040_local_mqtt:
     verification: "reported"
@@ -714,7 +714,7 @@ commands:
     path: "{irbtTopics}/things/{blid}/cmd"
     arguments: {command: "start", time: "{time}", initiator: "localApp"}
     parameters:
-      irbtTopics: {type: "string", required: true, description: "Deployment irbtTopics value returned by /v1/discover/endpoints."}
+      irbtTopics: {type: "string", required: true, description: "irbtTopics of the robot's own deployment, from the /v1/discover/endpoints reply (issues_credentials.irbt_topics)."}
       blid: {type: "string", required: true, description: "Robot BLID authorized by the selected token's devices claim."}
       time: {type: "integer", required: true, unit: "s", description: "Current Unix seconds from the sender."}
     example_body: '{"command":"start","time":1700000000,"initiator":"localApp"}'
@@ -725,7 +725,7 @@ commands:
     path: "{irbtTopics}/things/{blid}/cmd"
     arguments: {command: "pause", time: "{time}", initiator: "localApp"}
     parameters:
-      irbtTopics: {type: "string", required: true, description: "Deployment irbtTopics value returned by /v1/discover/endpoints."}
+      irbtTopics: {type: "string", required: true, description: "irbtTopics of the robot's own deployment, from the /v1/discover/endpoints reply (issues_credentials.irbt_topics)."}
       blid: {type: "string", required: true, description: "Robot BLID authorized by the selected token's devices claim."}
       time: {type: "integer", required: true, unit: "s"}
     example_body: '{"command":"pause","time":1700000000,"initiator":"localApp"}'
@@ -736,7 +736,7 @@ commands:
     path: "{irbtTopics}/things/{blid}/cmd"
     arguments: {command: "stop", time: "{time}", initiator: "localApp"}
     parameters:
-      irbtTopics: {type: "string", required: true, description: "Deployment irbtTopics value returned by /v1/discover/endpoints."}
+      irbtTopics: {type: "string", required: true, description: "irbtTopics of the robot's own deployment, from the /v1/discover/endpoints reply (issues_credentials.irbt_topics)."}
       blid: {type: "string", required: true, description: "Robot BLID authorized by the selected token's devices claim."}
       time: {type: "integer", required: true, unit: "s"}
     example_body: '{"command":"stop","time":1700000000,"initiator":"localApp"}'
@@ -747,7 +747,7 @@ commands:
     path: "{irbtTopics}/things/{blid}/cmd"
     arguments: {command: "resume", time: "{time}", initiator: "localApp"}
     parameters:
-      irbtTopics: {type: "string", required: true, description: "Deployment irbtTopics value returned by /v1/discover/endpoints."}
+      irbtTopics: {type: "string", required: true, description: "irbtTopics of the robot's own deployment, from the /v1/discover/endpoints reply (issues_credentials.irbt_topics)."}
       blid: {type: "string", required: true, description: "Robot BLID authorized by the selected token's devices claim."}
       time: {type: "integer", required: true, unit: "s"}
     example_body: '{"command":"resume","time":1700000000,"initiator":"localApp"}'
@@ -758,7 +758,7 @@ commands:
     path: "{irbtTopics}/things/{blid}/cmd"
     arguments: {command: "dock", time: "{time}", initiator: "localApp"}
     parameters:
-      irbtTopics: {type: "string", required: true, description: "Deployment irbtTopics value returned by /v1/discover/endpoints."}
+      irbtTopics: {type: "string", required: true, description: "irbtTopics of the robot's own deployment, from the /v1/discover/endpoints reply (issues_credentials.irbt_topics)."}
       blid: {type: "string", required: true, description: "Robot BLID authorized by the selected token's devices claim."}
       time: {type: "integer", required: true, unit: "s"}
     example_body: '{"command":"dock","time":1700000000,"initiator":"localApp"}'
@@ -769,7 +769,7 @@ commands:
     path: "{irbtTopics}/things/{blid}/cmd"
     arguments: {command: "find", time: "{time}", initiator: "localApp"}
     parameters:
-      irbtTopics: {type: "string", required: true, description: "Deployment irbtTopics value returned by /v1/discover/endpoints."}
+      irbtTopics: {type: "string", required: true, description: "irbtTopics of the robot's own deployment, from the /v1/discover/endpoints reply (issues_credentials.irbt_topics)."}
       blid: {type: "string", required: true, description: "Robot BLID authorized by the selected token's devices claim."}
       time: {type: "integer", required: true, unit: "s"}
     example_body: '{"command":"find","time":1700000000,"initiator":"localApp"}'
@@ -781,7 +781,7 @@ commands:
     path: "{irbtTopics}/things/{blid}/cmd"
     arguments: {command: "evac", time: "{time}", initiator: "localApp"}
     parameters:
-      irbtTopics: {type: "string", required: true, description: "Deployment irbtTopics value returned by /v1/discover/endpoints."}
+      irbtTopics: {type: "string", required: true, description: "irbtTopics of the robot's own deployment, from the /v1/discover/endpoints reply (issues_credentials.irbt_topics)."}
       blid: {type: "string", required: true, description: "Robot BLID authorized by the selected token's devices claim."}
       time: {type: "integer", required: true, unit: "s"}
     example_body: '{"command":"evac","time":1700000000,"initiator":"localApp"}'
@@ -793,7 +793,7 @@ commands:
     path: "{irbtTopics}/things/{blid}/cmd"
     arguments: {command: "reset", time: "{time}", initiator: "localApp"}
     parameters:
-      irbtTopics: {type: "string", required: true, description: "Deployment irbtTopics value returned by /v1/discover/endpoints."}
+      irbtTopics: {type: "string", required: true, description: "irbtTopics of the robot's own deployment, from the /v1/discover/endpoints reply (issues_credentials.irbt_topics)."}
       blid: {type: "string", required: true, description: "Robot BLID authorized by the selected token's devices claim."}
       time: {type: "integer", required: true, unit: "s"}
     example_body: '{"command":"reset","time":1700000000,"initiator":"localApp"}'
@@ -806,7 +806,7 @@ commands:
     path: "{irbtTopics}/things/{blid}/cmd"
     arguments: {command: "StartOnDemandOta", time: "{time}", initiator: "localApp"}
     parameters:
-      irbtTopics: {type: "string", required: true, description: "Deployment irbtTopics value returned by /v1/discover/endpoints."}
+      irbtTopics: {type: "string", required: true, description: "irbtTopics of the robot's own deployment, from the /v1/discover/endpoints reply (issues_credentials.irbt_topics)."}
       blid: {type: "string", required: true, description: "Robot BLID authorized by the selected token's devices claim."}
       time: {type: "integer", required: true, unit: "s"}
     example_body: '{"command":"StartOnDemandOta","time":1700000000,"initiator":"localApp"}'

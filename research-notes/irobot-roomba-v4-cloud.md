@@ -45,9 +45,11 @@ Sources:
   `multiple_authorizer_token_support: true` and iterate `connection_tokens`.
 - Select the entry whose `devices` includes the BLID. The token's `clientid`
   claim must equal the MQTT client ID. roombapy-prime takes the first entry
-  when none lists the robot. The spec doesn't, because irobot-explore documents
-  that a token is good only for the robots in its own `devices`, an object
-  keyed by BLID.
+  when none lists the robot, and reads `devices` as optional: it has confirmed
+  the field only in replies for robots from before V4. The spec does the same,
+  unless the token itself leaves the robot out. irobot-explore documents that a
+  token is good only for the robots in its own `devices`, an object keyed by
+  BLID.
 - Clients that don't request the list read the same fields at the top level,
   where the client ID is `iot_clientid`.
 - An entry names no deployment. The robot's own is `robots.<blid>.svcDeplId`.

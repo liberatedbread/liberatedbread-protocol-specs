@@ -117,8 +117,10 @@ The list is from roombapy-prime. Owners have reported `G1`, `N1`, `W1`, `Y3` and
 
    Use the entry of `connection_tokens` whose `devices` include the robot's
    BLID. If there is none, read the same fields at the top level of the reply,
-   where the client ID is called `iot_clientid`. Take the token, its signature,
-   the authorizer name and the client ID from the same place.
+   where the client ID is called `iot_clientid`. If they aren't there either, take
+   the first entry: roombapy-prime has confirmed `devices` only in replies for
+   robots from before V4. Take the token, its signature, the authorizer name and
+   the client ID from the same place.
 
    The token is base64 of a JSON object. Its `devices` must have a key for the
    BLID, because the token is good for no other robot, and its `clientid` must

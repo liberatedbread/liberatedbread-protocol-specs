@@ -1200,11 +1200,12 @@ the field that a program reads. For the second it took the deployment that is cu
 the account, which can be the wrong one.
 
 **Evidence.** roombapy-prime asks the login for the list, and picks the entry whose
-`devices` has the robot's id. irobot-explore and roomba-v4 don't ask, and read the top
-level, where the client ID goes by another name. irobot-explore documents that a token
-lists its robots and is good for no other, and that `svcDeplId` in a robot's entry names
-its deployment. roombapy-prime reports a robot on another deployment than the current one:
-it acknowledged commands under the current one's prefix and ignored them.
+`devices` has the robot's id, or else the first. irobot-explore and roomba-v4 don't ask,
+and read the top level, where the client ID goes by another name. irobot-explore
+documents that a token lists its robots and is good for no other, and that `svcDeplId`
+in a robot's entry names its deployment. roombapy-prime reports a robot on another
+deployment than the current one: it acknowledged commands under the current one's prefix
+and ignored them.
 
 **Proposal, as landed.** Four optional fields.
 
@@ -1221,9 +1222,9 @@ schema now refuses one that isn't a path, so the next case like this shows up wh
 spec is written.
 
 **Compatibility.** The fields are additive. The check on paths is not: it refused six
-values, all in `irobot-roomba-v4`, and all of them sentences. A client that knows only
-`reply_path` now gets a path it can follow in their place. The mobile app carries the
-path along as text and doesn't follow it yet.
+values, all in `irobot-roomba-v4`, and all of them sentences. Two of them are now paths
+that a client can follow with `reply_path` alone. The other four need `id_field` too. The
+mobile app carries the path along as text and doesn't follow it yet.
 
 **Effort.** Schema, one spec, script, tests and docs: done.
 

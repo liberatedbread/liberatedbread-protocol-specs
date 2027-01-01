@@ -58,11 +58,14 @@ def printable(text: str, limit: int = 200) -> str:
     return "".join(c for c in text if c.isprintable())[:limit].strip()
 
 
-def dig(body: object, path: str, device: tuple[object, str] | None = None) -> object:
+def dig(
+    body: object, path: str, known: dict[str, object] | None = None, device: tuple[str, str] | None = None
+) -> object:
     """What a ``reply_path`` leads to: ``data.token``, ``list[0].id``, or ``data[].id`` for every one.
 
-    For one *device*, its id and the field that says so in a list, ``data[].id`` is in its own entry
-    and ``map.<name>.id`` in what the map has under its id.
+    ``map[{name}].id`` is in what the map has under a *known* value. For one *device*, its id and the
+    field that says so in a list, ``data[].id`` is in its own entry and ``map.<name>.id`` in what the
+    map has under its id.
     """
     if path in ("", "."):
         return body
@@ -72,7 +75,7 @@ def dig(body: object, path: str, device: tuple[object, str] | None = None) -> ob
     index, name = step.groups()
     rest = path[step.end() :]
     if index == "" and not device:
-        return [dig(item, rest) for item in body]
+        return [dig(item, rest, known) for item in body]
     if index == "":
         id_, id_field = device
         body = [item for item in body if isinstance(item, dict) and _names(item.get(id_field), id_)][0]
@@ -80,22 +83,25 @@ def dig(body: object, path: str, device: tuple[object, str] | None = None) -> ob
         body = body[device[0]]
     else:
         key = name if index is None else index
-        body = body[int(key) if isinstance(body, list) else key]
-    return dig(body, rest, device)
+        if index and index.startswith("{"):
+            key = str(known[index[1:-1]])
+        body = body[int(key) if isinstance(body, list) and key.isdecimal() else key]
+    return dig(body, rest, known, device)
 
 
-def _names(ids: object, id_: object) -> bool:
+def _names(ids: object, id_: str) -> bool:
     """Whether a field that says whose something is names this device: its id, or several with it among them."""
-    return id_ in ids if isinstance(ids, (list, dict)) else ids == id_
+    return id_ in map(str, ids if isinstance(ids, (list, dict)) else [ids])
 
 
-def _is_for(token: object, id_: object, claim: str) -> bool:
+def _is_for(token: object, id_: str, claim: str) -> bool:
     """Whether a device can use a token, by what the token says. One that doesn't say may be for any."""
     text = str(token).replace("-", "+").replace("_", "/")  # there are two kinds of base64
     try:
-        return _names(json.loads(base64.b64decode(f"{text}=="))[claim], id_)
+        ids = json.loads(base64.b64decode(f"{text}=="))[claim]
     except MISSING:
-        return True
+        ids = None
+    return ids is None or _names(ids, id_)
 
 
 # -------------------------------------------------------------------- one call
@@ -139,6 +145,11 @@ class _Values:
     def __init__(self, inputs: dict[str, str], seal: Callable[..., str] | None) -> None:
         self.input, self.seal = inputs, seal
         self.capture: dict[str, object] = {}
+
+    @property
+    def known(self) -> dict[str, object]:
+        """What the ``{names}`` in a ``reply_path`` stand for."""
+        return self.capture | self.input
 
     def get(self, source: str, json_body: bool = False, seal_input: str = "") -> object:
         """The value a ``source`` names."""
@@ -240,11 +251,11 @@ def _call(request: dict, values: _Values) -> tuple[str, str, dict[str, str], byt
 # ------------------------------------------------------------- what comes out of it
 
 
-def _fits(rule: dict, status: int, reply: object) -> bool:
+def _fits(rule: dict, status: int, reply: object, known: dict[str, object]) -> bool:
     """Whether a ``success`` or ``outcomes`` entry describes this reply."""
     if "reply_path" in rule:
         try:
-            got = dig(reply, rule["reply_path"])
+            got = dig(reply, rule["reply_path"], known)
         except MISSING:
             return False
         if str(got) not in map(str, rule.get("in", [rule.get("equals")])):
@@ -252,22 +263,22 @@ def _fits(rule: dict, status: int, reply: object) -> bool:
     return status == rule.get("http_status", status)
 
 
-def _outcome(request: dict, status: int, reply: object) -> dict | None:
+def _outcome(request: dict, status: int, reply: object, known: dict[str, object]) -> dict | None:
     """What the spec's ``outcomes`` say about a refusal, {} if they don't know it, or None for a success.
 
     They come first, because a reply can carry the code for success and still want something more.
     """
     for outcome in request.get("outcomes", []):
-        if _fits(outcome, status, reply):
+        if _fits(outcome, status, reply, known):
             return outcome
-    return None if _fits(request.get("success") or {"http_status": 200}, status, reply) else {}
+    return None if _fits(request.get("success") or {"http_status": 200}, status, reply, known) else {}
 
 
 def _keep(request: dict, reply: object, values: _Values) -> None:
     """Remember the ``captures`` that this reply has."""
     for capture in request.get("captures", []):
         try:
-            values.capture[capture["name"]] = dig(reply, values.fill(capture["reply_path"]))
+            values.capture[capture["name"]] = dig(reply, capture["reply_path"], values.known)
         except MISSING:
             pass  # not every reply has every field, and the call that needs it says so
 
@@ -280,10 +291,10 @@ def _refusal(url: str, status: int, reply: object, meaning: str = "") -> FlowErr
     return FlowError(f'{host} says "{said}"' if said else f"{host} refused, without a reason (HTTP {status})", meaning)
 
 
-def _devices(result: dict, reply: object) -> list[tuple[str, dict]] | None:
+def _devices(result: dict, reply: object, known: dict[str, object]) -> list[tuple[str, dict]] | None:
     """The devices in a reply, each with its id. None if the reply has no place for them."""
     try:
-        held = dig(reply, result.get("key_path", ""))
+        held = dig(reply, result.get("key_path", ""), known)
     except MISSING:
         return None
     if not isinstance(held, list if result["container"] == "list" else dict):
@@ -292,8 +303,8 @@ def _devices(result: dict, reply: object) -> list[tuple[str, dict]] | None:
         return [("", held)]
     if result["container"] == "map":
         return [(id_, entry) for id_, entry in held.items() if isinstance(entry, dict)]
-    id_field = result["id_field"]
-    return [(e[id_field], e) for e in held if isinstance(e, dict) and e.get(id_field) is not None]
+    ids = [(entry.get(result["id_field"]), entry) for entry in held if isinstance(entry, dict)]
+    return [(str(id_), entry) for id_, entry in ids if id_ not in (None, "")]
 
 
 def _bundles(method: dict) -> list[list[str]]:
@@ -310,7 +321,7 @@ def _places(issued: dict) -> list[str]:
     return [issued["reply_path"], *issued.get("reply_path_fallback", [])]
 
 
-def _credentials(method: dict, replies: dict[str, object], captures: dict[str, object], id_: str) -> dict[str, object]:
+def _credentials(method: dict, replies: dict[str, object], known: dict[str, object], id_: str) -> dict[str, object]:
     """The values the spec says a device comes with, as far as the replies have them."""
     issues, result = method["issues_credentials"], method["token_flow"]["result"]
     out: dict[str, object] = {}
@@ -321,8 +332,8 @@ def _credentials(method: dict, replies: dict[str, object], captures: dict[str, o
         request = issued.get("request", result["from"])
         if (result["container"], request, path) == ("map", result["from"], result.get("key_path")):
             return id_  # its key in the map is the credential
-        path = re.sub(r"\{(\w+)\}", lambda match: str((captures | out)[match[1]]), path)
-        value = dig(replies.get(request), path, (id_, issued.get("id_field", result.get("id_field", ""))))
+        device = id_, issued.get("id_field", result.get("id_field", ""))
+        value = dig(replies.get(request), path, known | out, device)
         for_others = "id_claim" in issued and not _is_for(value, id_, issued["id_claim"])
         if value is None or for_others:
             raise KeyError(name)
@@ -356,13 +367,13 @@ def run(
     for request in flow["requests"]:
         verb, url, headers, body = _call(request, values)
         status, reply = send(verb, url, headers, body)
-        refused = _outcome(request, status, reply)
+        refused = _outcome(request, status, reply, values.known)
         if refused is not None:
             raise _refusal(url, status, reply, refused.get("meaning", ""))
         _keep(request, reply, values)
         if request["id"] == result["from"]:
-            devices = _devices(result, reply)
+            devices = _devices(result, reply, values.known)
             if devices is None:  # a refusal can come with a status of 200
                 raise _refusal(url, status, reply)
         replies[request["id"]] = reply
-    return [Found(id_, entry, _credentials(method, replies, values.capture, id_)) for id_, entry in devices]
+    return [Found(id_, entry, _credentials(method, replies, values.known, id_)) for id_, entry in devices]
