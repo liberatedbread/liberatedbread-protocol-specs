@@ -1,0 +1,3383 @@
+{
+  "device": {
+    "aliases": [
+      "Jikong BMS",
+      "JK BMS",
+      "JIKONG",
+      "JK-B2A24S",
+      "JK-BD6A24S",
+      "JK-PB2A16S",
+      "JK inverter BMS"
+    ],
+    "category": "energy",
+    "companion_apps": [
+      {
+        "name": "JK BMS",
+        "notes": "Version 6.3.03 was read for this spec.",
+        "package": "com.jktech.bms",
+        "platform": "android",
+        "role": "primary"
+      }
+    ],
+    "discovery": {
+      "identity": {
+        "display": "local_name",
+        "stable_keys": [
+          "address"
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "local_name": {
+              "match": "regex",
+              "value": "^JK[-_][A-Z]"
+            },
+            "require_name_and_service": true,
+            "service_uuids": [
+              "0000ffe0-0000-1000-8000-00805f9b34fb"
+            ]
+          },
+          "notes": "An owner can rename the board. Then it has to be picked by hand.",
+          "type": "ble_scan",
+          "verification": "reported"
+        }
+      ],
+      "static_ip_required": false
+    },
+    "identification": {
+      "notes": "The advertised name is the model by default: JK_B2A20S20P was seen in a capture. Boards also advertise service 0000ffe0, which thousands of other products share, so discovery needs the name and the service together. One client also matches company IDs 0x0B65 and 0x4B4A. 0x4B4A is just the letters JK. Confirm by a device-info reply.\n",
+      "require_name_and_service": true,
+      "service_uuids": [
+        "0000ffe0-0000-1000-8000-00805f9b34fb"
+      ]
+    },
+    "manufacturer": "Chengdu Jikong Technology Co., Ltd.",
+    "manufacturer_status": "active",
+    "name": "JK-BMS (Jikong Smart BMS)",
+    "notes": "A client writes 20-byte requests to ffe1 and reads 300-byte frames from notifications on ffe1. No pairing and no cloud.\n\nRequest: aa 55 90 eb, register, length, value (little-endian), zero padding to byte 18, then the sum of bytes 0-18 modulo 256. Reply: 55 aa eb 90, type, counter, data, and the sum of bytes 0-298 at byte 299.\n\nReassembly: a frame arrives in several notifications. Start at 55 aa eb 90, collect 300 bytes, check the sum. Drop the text AT and CR LF that some boards insert. The BMS confirms a command with a 20-byte frame aa 55 90 eb c8 01 01 ... 44, which can be glued to the end of a reply.\n\nWhich layout? Read device info first. The hardware version text decides: 3.x is JK04 (values are 32-bit floats), 7 to 10 is JK02_24S, 11 and later is JK02_32S. All three use frame type 0x02 for live data, so decoding with the wrong layout gives plausible wrong numbers. Model names with a hyphen are hardware 10 or older; names with an underscore are 11 or newer.\n",
+    "openness": {
+      "license": "Apache-2.0",
+      "notes": "Jikong publishes its wired RS485 and CAN protocols. It does not publish the Bluetooth one.",
+      "reverse_engineered": true,
+      "source_code": "https://github.com/syssi/esphome-jk-bms",
+      "status": "undocumented"
+    },
+    "pairing": {
+      "bonding": "none",
+      "confidence": "medium",
+      "enter_pairing_mode": {
+        "required": false
+      },
+      "notes": "No pairing call in the vendor app and none in the captures.\n",
+      "required": false,
+      "security_mode": "none"
+    },
+    "protocol": "ble",
+    "safety_advisory": {
+      "acknowledge_required": false,
+      "detail": "Every password in the vendor app is checked inside the app. The BMS accepts a write from any connected client. A wrong limit can let lithium cells overcharge or overheat.\n",
+      "severity": "warning",
+      "summary": "A client in range can cut this battery's output and rewrite its protection limits, with no password."
+    },
+    "setup": {
+      "confidence": "high",
+      "credentials": {
+        "issued_to_client": [],
+        "notes": "The app compares the passcodes itself. They gate its screens, not the BMS. Do not log bytes 62-77 and 118-133 of a device-info frame.",
+        "stored_on_device": [
+          "A connection passcode and a settings passcode, both readable in the device-info frame"
+        ],
+        "wifi_passphrase_protection": "not_applicable"
+      },
+      "factory_reset": {
+        "applicable": "unknown",
+        "confidence": "low",
+        "description": "A reset may restore limits for a different cell type or count. Save the settings frame first and check every limit after.",
+        "effect": "Not established in detail. The vendor app has a factory reset button that uses register 0x9D."
+      },
+      "methods": [
+        {
+          "ble": {
+            "pairing_required": false
+          },
+          "description": "Connect without pairing, subscribe, read device info, then start the live stream.",
+          "steps": [
+            {
+              "action": "Wake the board with its button or a charger if it is asleep.",
+              "actor": "user"
+            },
+            {
+              "action": "Connect and enable notifications on ffe1. Some boards list ffe1 twice, one to write and one to notify: choose by property, not by handle.",
+              "actor": "client"
+            },
+            {
+              "action": "Request an MTU of 247 or more if the stack allows. Hardware 3 stays at 20-byte packets.",
+              "actor": "client"
+            },
+            {
+              "action": "Write read_device_info and wait for a type 0x03 frame. Pick the layout from the hardware version.",
+              "actor": "client",
+              "expect": "300 bytes starting 55 aa eb 90 03."
+            },
+            {
+              "action": "About 100 ms later write read_cell_info. The BMS then streams type 0x02 frames without polling.",
+              "actor": "client"
+            }
+          ],
+          "timing": {
+            "notes": "The vendor app repeats read_cell_info only every two hours. Repeat it if the stream stops. It leaves 20 ms between write chunks.",
+            "poll_interval_s": "stream, about 0.5 s apart"
+          },
+          "troubleshooting": [
+            {
+              "causes": [
+                "The wrong layout is in use. Read the hardware version again."
+              ],
+              "symptom": "Readings are wildly wrong but the checksum is right."
+            },
+            {
+              "causes": [
+                "Another phone is connected. A community guide says one connection at a time."
+              ],
+              "symptom": "The board cannot be found."
+            }
+          ],
+          "type": "ble_direct",
+          "verified": false
+        }
+      ],
+      "notes": "Nothing to provision. Several open clients work this way.",
+      "rejoin": {
+        "in_place_supported": true,
+        "notes": "No network membership. A new client just connects.",
+        "requires_factory_reset": false
+      },
+      "required": false
+    },
+    "testing": {
+      "notes": "Not run on our hardware. Live-data offsets were checked against public captures of real hardware 8, 11, 14 and 15 boards: two frames are in protocol_details.test_vectors. Heater, precharge and JK04 writes appear in captures. The MOSFET and balancer writes come from an open client and the vendor app, which agree on register and length.\n",
+      "status": "untested"
+    },
+    "type": "battery-bms",
+    "variants": [
+      {
+        "model": "JK02_32S (hardware 11 and later)"
+      },
+      {
+        "model": "JK02_24S (hardware 7 to 10)"
+      },
+      {
+        "model": "JK04 (hardware 3)"
+      }
+    ]
+  },
+  "entities": [
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "device_class": "voltage",
+      "name": "Voltage",
+      "platform": "sensor",
+      "precision": 0.01,
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "pack_voltage"
+      },
+      "unit": "V",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "device_class": "current",
+      "name": "Current",
+      "notes": "Positive = charging.",
+      "platform": "sensor",
+      "precision": 0.01,
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "current"
+      },
+      "unit": "A",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "device_class": "battery",
+      "name": "State of Charge",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "state_of_charge"
+      },
+      "unit": "%",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "name": "State of Health",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "state_of_health"
+      },
+      "unit": "%",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "name": "Remaining Capacity",
+      "platform": "sensor",
+      "precision": 0.1,
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "remaining_capacity"
+      },
+      "unit": "Ah",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "name": "Nominal Capacity",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "nominal_capacity"
+      },
+      "unit": "Ah",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "icon": "mdi:battery-sync",
+      "name": "Cycle Count",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "cycle_count"
+      },
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "device_class": "voltage",
+      "name": "Cell Voltage Difference",
+      "platform": "sensor",
+      "precision": 0.001,
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "cell_voltage_difference"
+      },
+      "unit": "V",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "device_class": "voltage",
+      "name": "Average Cell Voltage",
+      "platform": "sensor",
+      "precision": 0.001,
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "average_cell_voltage"
+      },
+      "unit": "V",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "device_class": "temperature",
+      "name": "Temperature 1",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "temperature_1"
+      },
+      "unit": "C",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "device_class": "temperature",
+      "name": "Temperature 2",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "temperature_2"
+      },
+      "unit": "C",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "device_class": "temperature",
+      "name": "MOSFET Temperature",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "mosfet_temperature"
+      },
+      "unit": "C",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "device_class": "current",
+      "name": "Balance Current",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "balance_current"
+      },
+      "unit": "A",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "name": "Balance Action",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "balance_action"
+      },
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "name": "Alarms",
+      "notes": "Raw bits. Names are in protocol_details.alarm_bits.",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "alarms"
+      },
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "name": "Running Time",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "total_runtime"
+      },
+      "unit": "s",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "device_class": "current",
+      "name": "Heater Current",
+      "platform": "sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "heater_current"
+      },
+      "unit": "A",
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "read_cell_info"
+      },
+      "name": "Heater Running",
+      "platform": "binary_sensor",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "is_on": "heater"
+      },
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "command_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "commands": {
+        "turn_off": "charge_mosfet_off",
+        "turn_on": "charge_mosfet_on"
+      },
+      "name": "Charge MOSFET",
+      "notes": "Advanced both ways. The state shows what the MOSFET does now, which a protection can override.",
+      "platform": "switch",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "is_on": "charge_mosfet"
+      },
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "command_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "commands": {
+        "turn_off": "discharge_mosfet_off",
+        "turn_on": "discharge_mosfet_on"
+      },
+      "name": "Discharge MOSFET",
+      "notes": "Advanced both ways. The state shows what the MOSFET does now, which a protection can override.",
+      "platform": "switch",
+      "state_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "is_on": "discharge_mosfet"
+      },
+      "variants": [
+        "JK02_32S (hardware 11 and later)"
+      ]
+    },
+    {
+      "command_characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+      "commands": {
+        "turn_off": "balancer_off",
+        "turn_on": "balancer_on"
+      },
+      "name": "Balancer",
+      "notes": "Advanced both ways. The setting is byte 126 of the settings frame (payload_formats.Settings).",
+      "platform": "switch",
+      "variants": [
+        "JK02_32S (hardware 11 and later)",
+        "JK02_24S (hardware 7 to 10)"
+      ]
+    }
+  ],
+  "evidence": {
+    "open_implementations": "esphome-jk-bms decodes all three layouts and writes the registers listed here. aiobmsble reads the two JK02 layouts.\n",
+    "open_questions": [
+      "Is the temperature sensor mask present or absent bits?",
+      "What exact frame do shutdown, restart, reset and erase use?",
+      "Does any firmware send the status broadcast the app can read?"
+    ]
+  },
+  "helpful_urls": [
+    {
+      "description": "ESPHome component for all three layouts, with captures and the vendor's wired protocol documents.",
+      "title": "syssi/esphome-jk-bms",
+      "url": "https://github.com/syssi/esphome-jk-bms"
+    },
+    {
+      "description": "Reseller page with apps, manuals and wired protocol documents.",
+      "title": "JIKONG BMS download page",
+      "url": "https://jikongbms.com/download/"
+    },
+    {
+      "description": "Covers the PB series inverter boards: wiring, limits and ports.",
+      "kind": "manual",
+      "title": "JK-PB1A16S / PB2A16S inverter BMS product specification (PDF)",
+      "url": "https://www.jkbms.com/wp-content/uploads/2026/02/JK-PB1A16S-10P-JK-PB1A16S-15P-JK-PB2A16S-15P-JK-PB2A16S-20P-BMS-Product-Specification.pdf"
+    },
+    {
+      "description": "Covers the BD6A active balancing boards.",
+      "kind": "manual",
+      "title": "JK-BD6A 10P to 20P product specification (PDF)",
+      "url": "https://www.jkbms.com/wp-content/uploads/2026/02/JK-BD6AxxS-10P-JK-BD6AxxS-12P-JK-BD6AxxS-15P-JK-BD6AxxS-20P-Product-specification.pdf"
+    }
+  ],
+  "payload_formats": {
+    "CellInfo24S": {
+      "description": "Live data on JK02_24S boards, type 0x02, 300 bytes. Same fields as the JK02_32S format with these offsets. Checked against one capture frame of a hardware 8 board.",
+      "fields": [
+        {
+          "description": "24 cells, every 2 bytes.",
+          "endianness": "little",
+          "length": 2,
+          "name": "cell_1_voltage",
+          "offset": 6,
+          "scale": 0.001,
+          "type": "uint16",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "enabled_cells",
+          "offset": 54,
+          "type": "uint32"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "average_cell_voltage",
+          "offset": 58,
+          "scale": 0.001,
+          "type": "uint16",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "cell_voltage_difference",
+          "offset": 60,
+          "scale": 0.001,
+          "type": "uint16",
+          "unit": "V"
+        },
+        {
+          "description": "24 values, u16 little-endian, 0.001 ohm.",
+          "length": 48,
+          "name": "wire_resistances",
+          "offset": 64,
+          "type": "bytes"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "pack_voltage",
+          "offset": 118,
+          "scale": 0.001,
+          "type": "uint32",
+          "unit": "V"
+        },
+        {
+          "description": "Positive = charging.",
+          "endianness": "little",
+          "length": 4,
+          "name": "current",
+          "offset": 126,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "A"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "temperature_1",
+          "offset": 130,
+          "scale": 0.1,
+          "type": "int16",
+          "unit": "C"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "temperature_2",
+          "offset": 132,
+          "scale": 0.1,
+          "type": "int16",
+          "unit": "C"
+        },
+        {
+          "description": "On JK02_32S this position holds the alarm word instead.",
+          "endianness": "little",
+          "length": 2,
+          "name": "mosfet_temperature",
+          "offset": 134,
+          "scale": 0.1,
+          "type": "int16",
+          "unit": "C"
+        },
+        {
+          "description": "Low 16 alarm bits only.",
+          "endianness": "little",
+          "length": 2,
+          "name": "alarms",
+          "offset": 136,
+          "type": "uint16"
+        }
+      ],
+      "parse_rules": [
+        "From balance_current (138) to dry contacts, subtract 32 from the JK02_32S offset: state_of_charge 141, remaining_capacity 142, nominal_capacity 146, cycle_count 150, state_of_health 158, total_runtime 162, charge_mosfet 166, discharge_mosfet 167.",
+        "Fields after 167 are not confirmed on these boards."
+      ]
+    },
+    "CellInfoJk04": {
+      "description": "Live data on JK04 boards, type 0x02, 300 bytes. Values are IEEE-754 32-bit floats, little-endian. From one open decoder and public captures of a JK-B2A16S.",
+      "fields": [
+        {
+          "description": "24 cells, every 4 bytes.",
+          "endianness": "little",
+          "length": 4,
+          "name": "cell_1_voltage",
+          "offset": 6,
+          "type": "float32",
+          "unit": "V"
+        },
+        {
+          "description": "24 or 25 cells, every 4 bytes.",
+          "endianness": "little",
+          "length": 4,
+          "name": "cell_1_wire_resistance",
+          "offset": 102,
+          "type": "float32",
+          "unit": "ohm"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "average_cell_voltage",
+          "offset": 202,
+          "type": "float32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "cell_voltage_difference",
+          "offset": 206,
+          "type": "float32",
+          "unit": "V"
+        },
+        {
+          "description": "0 off, 1 charging balancer, 2 discharging balancer.",
+          "length": 1,
+          "name": "balance_action",
+          "offset": 220,
+          "type": "uint8"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "balance_current",
+          "offset": 222,
+          "type": "float32",
+          "unit": "A"
+        },
+        {
+          "description": "Two notes in the source disagree on a length of 3 or 4.",
+          "endianness": "little",
+          "length": 4,
+          "name": "total_runtime",
+          "offset": 286,
+          "type": "uint32",
+          "unit": "s"
+        }
+      ],
+      "parse_rules": [
+        "This generation is a balancer. Pack current and SOC are not identified in the frame. Pack voltage is the sum of the cells."
+      ]
+    },
+    "DeviceInfo": {
+      "description": "Device information frame, type 0x03, all generations. Text is ASCII padded with zeros.",
+      "fields": [
+        {
+          "length": 16,
+          "name": "model",
+          "offset": 6,
+          "type": "string"
+        },
+        {
+          "description": "Decides the layout: 3.0, 8.X, 10.XW, 11.XW, 14.XA and 15A were seen.",
+          "length": 8,
+          "name": "hardware_version",
+          "offset": 22,
+          "type": "string"
+        },
+        {
+          "length": 8,
+          "name": "software_version",
+          "offset": 30,
+          "type": "string"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "uptime",
+          "offset": 38,
+          "type": "uint32",
+          "unit": "s"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "power_on_count",
+          "offset": 42,
+          "type": "uint32"
+        },
+        {
+          "length": 16,
+          "name": "device_name",
+          "offset": 46,
+          "type": "string"
+        },
+        {
+          "description": "Secret. Do not show or log.",
+          "length": 16,
+          "name": "connection_passcode",
+          "offset": 62,
+          "type": "string"
+        },
+        {
+          "length": 8,
+          "name": "manufacturing_date",
+          "offset": 78,
+          "type": "string"
+        },
+        {
+          "description": "Identifies the unit. Do not log. One client keeps only the first 8 bytes.",
+          "length": 16,
+          "name": "serial_number",
+          "offset": 86,
+          "type": "string"
+        },
+        {
+          "length": 16,
+          "name": "user_data",
+          "offset": 102,
+          "type": "string"
+        },
+        {
+          "description": "Secret. Do not show or log.",
+          "length": 16,
+          "name": "settings_passcode",
+          "offset": 118,
+          "type": "string"
+        }
+      ]
+    },
+    "LiveAdvertisement": {
+      "description": "Probably a connectionless status broadcast: a 26-byte manufacturer record with no company ID. From vendor app code only, never seen in a capture. Offsets are into the record. Little-endian.",
+      "fields": [
+        {
+          "description": "The board's own Bluetooth address.",
+          "length": 6,
+          "name": "address",
+          "offset": 0,
+          "type": "bytes"
+        },
+        {
+          "description": "1 = live, 2 = fixed data (capacity, cycles, SOH, limits).",
+          "length": 1,
+          "name": "record_type",
+          "offset": 6,
+          "type": "uint8"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "pack_voltage",
+          "offset": 7,
+          "scale": 0.1,
+          "type": "uint16",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "current",
+          "offset": 9,
+          "scale": 0.1,
+          "type": "int16",
+          "unit": "A"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "state_of_charge",
+          "offset": 11,
+          "type": "uint16",
+          "unit": "%"
+        },
+        {
+          "length": 1,
+          "name": "highest_temperature",
+          "offset": 13,
+          "type": "int8",
+          "unit": "C"
+        },
+        {
+          "length": 1,
+          "name": "lowest_temperature",
+          "offset": 14,
+          "type": "int8",
+          "unit": "C"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "highest_cell_voltage",
+          "offset": 15,
+          "scale": 0.001,
+          "type": "uint16",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 2,
+          "name": "lowest_cell_voltage",
+          "offset": 17,
+          "scale": 0.001,
+          "type": "uint16",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "alarms",
+          "offset": 19,
+          "type": "uint32"
+        },
+        {
+          "description": "Bits 0 charge, 1 discharge, 2 heater, 3 balancing, 4 DRY1, 5 DRY2.",
+          "length": 1,
+          "name": "switches",
+          "offset": 23,
+          "type": "uint8"
+        }
+      ]
+    },
+    "Settings": {
+      "description": "Settings frame, type 0x01, JK02 boards. The reply to read_cell_info, before the stream starts.",
+      "fields": [
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "smart_sleep_voltage",
+          "offset": 6,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "cell_undervoltage_protection",
+          "offset": 10,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "cell_undervoltage_release",
+          "offset": 14,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "cell_overvoltage_protection",
+          "offset": 18,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "cell_overvoltage_release",
+          "offset": 22,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "balance_trigger_difference",
+          "offset": 26,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "soc_100_cell_voltage",
+          "offset": 30,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "soc_0_cell_voltage",
+          "offset": 34,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "requested_charge_cell_voltage",
+          "offset": 38,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "requested_float_cell_voltage",
+          "offset": 42,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "power_off_cell_voltage",
+          "offset": 46,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "max_charge_current",
+          "offset": 50,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "A"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "charge_overcurrent_delay",
+          "offset": 54,
+          "type": "int32",
+          "unit": "s"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "charge_overcurrent_release_time",
+          "offset": 58,
+          "type": "int32",
+          "unit": "s"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "max_discharge_current",
+          "offset": 62,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "A"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "discharge_overcurrent_delay",
+          "offset": 66,
+          "type": "int32",
+          "unit": "s"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "discharge_overcurrent_release_time",
+          "offset": 70,
+          "type": "int32",
+          "unit": "s"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "short_circuit_release_time",
+          "offset": 74,
+          "type": "int32",
+          "unit": "s"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "max_balance_current",
+          "offset": 78,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "A"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "charge_overtemperature",
+          "offset": 82,
+          "scale": 0.1,
+          "type": "int32",
+          "unit": "C"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "charge_overtemperature_release",
+          "offset": 86,
+          "scale": 0.1,
+          "type": "int32",
+          "unit": "C"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "discharge_overtemperature",
+          "offset": 90,
+          "scale": 0.1,
+          "type": "int32",
+          "unit": "C"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "discharge_overtemperature_release",
+          "offset": 94,
+          "scale": 0.1,
+          "type": "int32",
+          "unit": "C"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "charge_undertemperature",
+          "offset": 98,
+          "scale": 0.1,
+          "type": "int32",
+          "unit": "C"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "charge_undertemperature_release",
+          "offset": 102,
+          "scale": 0.1,
+          "type": "int32",
+          "unit": "C"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "mosfet_overtemperature",
+          "offset": 106,
+          "scale": 0.1,
+          "type": "int32",
+          "unit": "C"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "mosfet_overtemperature_release",
+          "offset": 110,
+          "scale": 0.1,
+          "type": "int32",
+          "unit": "C"
+        },
+        {
+          "description": "Count.",
+          "endianness": "little",
+          "length": 4,
+          "name": "cell_count",
+          "offset": 114,
+          "type": "int32"
+        },
+        {
+          "description": "1 = on.",
+          "endianness": "little",
+          "length": 4,
+          "name": "charge_switch",
+          "offset": 118,
+          "type": "int32"
+        },
+        {
+          "description": "1 = on.",
+          "endianness": "little",
+          "length": 4,
+          "name": "discharge_switch",
+          "offset": 122,
+          "type": "int32"
+        },
+        {
+          "description": "1 = on.",
+          "endianness": "little",
+          "length": 4,
+          "name": "balancer_switch",
+          "offset": 126,
+          "type": "int32"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "nominal_capacity",
+          "offset": 130,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "Ah"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "short_circuit_delay",
+          "offset": 134,
+          "type": "int32",
+          "unit": "us"
+        },
+        {
+          "endianness": "little",
+          "length": 4,
+          "name": "balance_start_voltage",
+          "offset": 138,
+          "scale": 0.001,
+          "type": "int32",
+          "unit": "V"
+        },
+        {
+          "description": "JK02_32S. Bits: 0 heater, 1 temperature sensors disabled, 2 GPS heartbeat, 3 port is RS485 (else CAN), 4 display always on, 5 special charger, 6 smart sleep, 7 current limiter disabled, 8 timed storage, 9 float charge, 10 emergency button, 11 dry contact intermittent, 12 discharge overcurrent 2, 13 discharge overcurrent 3, 14 GPS lock charging, 15 GPS lock discharging.",
+          "endianness": "little",
+          "length": 2,
+          "name": "feature_switches",
+          "offset": 282,
+          "type": "uint16"
+        },
+        {
+          "description": "JK02_32S.",
+          "length": 1,
+          "name": "heater_start_temperature",
+          "offset": 284,
+          "type": "int8",
+          "unit": "C"
+        },
+        {
+          "description": "JK02_32S.",
+          "length": 1,
+          "name": "heater_stop_temperature",
+          "offset": 285,
+          "type": "int8",
+          "unit": "C"
+        },
+        {
+          "description": "JK02_32S.",
+          "length": 1,
+          "name": "smart_sleep_time",
+          "offset": 286,
+          "type": "uint8",
+          "unit": "h"
+        },
+        {
+          "description": "JK02_32S.",
+          "length": 1,
+          "name": "discharge_undertemperature",
+          "offset": 296,
+          "type": "int8",
+          "unit": "C"
+        },
+        {
+          "description": "JK02_32S.",
+          "length": 1,
+          "name": "discharge_undertemperature_release",
+          "offset": 297,
+          "type": "int8",
+          "unit": "C"
+        }
+      ],
+      "parse_rules": [
+        "Wire resistance compensation values follow at 142 (JK02_32S, 32 values) or 158 (JK02_24S, 24 values), four bytes each."
+      ]
+    }
+  },
+  "protocol_details": {
+    "alarm_bits": {
+      "bits": {
+        "0": "wire resistance warning",
+        "1": "MOSFET too hot",
+        "10": "internal communication error",
+        "11": "cell undervoltage",
+        "12": "pack undervoltage",
+        "13": "discharge overcurrent",
+        "14": "discharge short circuit",
+        "15": "discharge too hot",
+        "16": "charge MOSFET fault",
+        "17": "discharge MOSFET fault",
+        "18": "GPS disconnected",
+        "19": "default password still set",
+        "2": "cell count does not match the setting",
+        "20": "discharge failed to switch on",
+        "21": "battery too hot",
+        "22": "temperature sensor fault",
+        "23": "current limiter fault",
+        "24": "short circuit release failed",
+        "25": "discharge overcurrent level 2",
+        "26": "discharge overcurrent level 3",
+        "27": "discharge too cold",
+        "28": "GPS remote lock",
+        "3": "not used",
+        "4": "battery full",
+        "5": "pack overvoltage",
+        "6": "charge overcurrent",
+        "7": "charge short circuit",
+        "8": "charge too hot",
+        "9": "charge too cold"
+      },
+      "verification": "reported"
+    },
+    "other_services": {
+      "notes": "Most boards also show TI OAD service f000ffc0-0451-4000-b000-000000000000. The vendor app can update the Bluetooth module through service 0000ff10-0000-1000-8000-00805f9b34fb (Barrot module) or Nordic DFU, and the BMS itself by XMODEM over ffe1. None of that is written up. A separate JK display uses service 0000ff20-0000-1000-8000-00805f9b34fb.\n",
+      "verification": "reported"
+    },
+    "registers": {
+      "list": [
+        {
+          "name": "smart_sleep_voltage",
+          "range": "1200-4400",
+          "register": "0x01",
+          "unit": "mV per cell"
+        },
+        {
+          "name": "cell_undervoltage_protection",
+          "range": "1200-4400",
+          "register": "0x02",
+          "unit": "mV"
+        },
+        {
+          "name": "cell_undervoltage_release",
+          "range": "1200-4400",
+          "register": "0x03",
+          "unit": "mV"
+        },
+        {
+          "name": "cell_overvoltage_protection",
+          "range": "1200-4400",
+          "register": "0x04",
+          "unit": "mV"
+        },
+        {
+          "name": "cell_overvoltage_release",
+          "range": "1200-4400",
+          "register": "0x05",
+          "unit": "mV"
+        },
+        {
+          "name": "balance_trigger_difference",
+          "range": "3-1000",
+          "register": "0x06",
+          "unit": "mV"
+        },
+        {
+          "name": "soc_100_cell_voltage",
+          "range": "1200-4400",
+          "register": "0x07",
+          "unit": "mV"
+        },
+        {
+          "name": "soc_0_cell_voltage",
+          "range": "1200-4400",
+          "register": "0x08",
+          "unit": "mV"
+        },
+        {
+          "name": "requested_charge_cell_voltage",
+          "range": "1200-4400",
+          "register": "0x09",
+          "unit": "mV"
+        },
+        {
+          "name": "requested_float_cell_voltage",
+          "range": "1200-4400",
+          "register": "0x0A",
+          "unit": "mV"
+        },
+        {
+          "name": "power_off_cell_voltage",
+          "range": "1200-4400",
+          "register": "0x0B",
+          "unit": "mV"
+        },
+        {
+          "name": "max_charge_current",
+          "range": "1000-600000",
+          "register": "0x0C",
+          "unit": "mA"
+        },
+        {
+          "name": "charge_overcurrent_delay",
+          "range": "2-600",
+          "register": "0x0D",
+          "unit": "s"
+        },
+        {
+          "name": "charge_overcurrent_release_time",
+          "range": "2-600",
+          "register": "0x0E",
+          "unit": "s"
+        },
+        {
+          "name": "max_discharge_current",
+          "range": "1000-2000000",
+          "register": "0x0F",
+          "unit": "mA"
+        },
+        {
+          "name": "discharge_overcurrent_delay",
+          "range": "2-600",
+          "register": "0x10",
+          "unit": "s"
+        },
+        {
+          "name": "discharge_overcurrent_release_time",
+          "range": "2-600",
+          "register": "0x11",
+          "unit": "s"
+        },
+        {
+          "name": "short_circuit_release_time",
+          "range": "2-600",
+          "register": "0x12",
+          "unit": "s"
+        },
+        {
+          "name": "max_balance_current",
+          "range": "up to 15000",
+          "register": "0x13",
+          "unit": "mA"
+        },
+        {
+          "name": "charge_overtemperature",
+          "range": "up to 800",
+          "register": "0x14",
+          "unit": "0.1 C"
+        },
+        {
+          "name": "charge_overtemperature_release",
+          "range": "up to 800",
+          "register": "0x15",
+          "unit": "0.1 C"
+        },
+        {
+          "name": "discharge_overtemperature",
+          "range": "up to 800",
+          "register": "0x16",
+          "unit": "0.1 C"
+        },
+        {
+          "name": "discharge_overtemperature_release",
+          "range": "up to 800",
+          "register": "0x17",
+          "unit": "0.1 C"
+        },
+        {
+          "name": "charge_undertemperature",
+          "range": "-450-200",
+          "register": "0x18",
+          "unit": "0.1 C"
+        },
+        {
+          "name": "charge_undertemperature_release",
+          "range": "-450-200",
+          "register": "0x19",
+          "unit": "0.1 C"
+        },
+        {
+          "name": "mosfet_overtemperature",
+          "range": "up to 1100",
+          "register": "0x1A",
+          "unit": "0.1 C"
+        },
+        {
+          "name": "mosfet_overtemperature_release",
+          "range": "up to 1100",
+          "register": "0x1B",
+          "unit": "0.1 C"
+        },
+        {
+          "name": "cell_count",
+          "range": "2-32",
+          "register": "0x1C",
+          "unit": "count"
+        },
+        {
+          "name": "charge_mosfet",
+          "register": "0x1D",
+          "unit": "0/1"
+        },
+        {
+          "name": "discharge_mosfet",
+          "register": "0x1E",
+          "unit": "0/1"
+        },
+        {
+          "name": "balancer",
+          "register": "0x1F",
+          "unit": "0/1"
+        },
+        {
+          "name": "nominal_capacity",
+          "range": "2000-2000000",
+          "register": "0x20",
+          "unit": "mAh"
+        },
+        {
+          "name": "short_circuit_delay",
+          "range": "0-1000000 (JK02_24S uses 0x25)",
+          "register": "0x21",
+          "unit": "us"
+        },
+        {
+          "name": "balance_start_voltage",
+          "range": "1200-4400 (JK02_24S uses 0x26)",
+          "register": "0x22",
+          "unit": "mV"
+        },
+        {
+          "name": "device_address",
+          "range": "JK02_24S uses 0x24 for current calibration",
+          "register": "0x24",
+          "unit": "number"
+        },
+        {
+          "name": "precharge_time",
+          "register": "0x25",
+          "unit": "s"
+        },
+        {
+          "name": "current_range",
+          "range": "100000-2000000",
+          "register": "0x26",
+          "unit": "mA"
+        },
+        {
+          "name": "heater_enable",
+          "register": "0x27",
+          "unit": "0/1"
+        },
+        {
+          "name": "disable_temperature_sensors",
+          "register": "0x28",
+          "unit": "0/1"
+        },
+        {
+          "name": "gps_heartbeat",
+          "register": "0x29",
+          "unit": "0/1"
+        },
+        {
+          "name": "display_always_on",
+          "register": "0x2B",
+          "unit": "0/1"
+        },
+        {
+          "name": "smart_sleep",
+          "register": "0x2D",
+          "unit": "0/1"
+        },
+        {
+          "name": "disable_current_limiter",
+          "register": "0x2E",
+          "unit": "0/1"
+        },
+        {
+          "name": "timed_storage",
+          "register": "0x2F",
+          "unit": "0/1"
+        },
+        {
+          "name": "float_charge_mode",
+          "register": "0x30",
+          "unit": "0/1"
+        },
+        {
+          "name": "emergency_button",
+          "register": "0x31",
+          "unit": "0/1"
+        },
+        {
+          "name": "dry_contact_alarm_intermittent",
+          "register": "0x32",
+          "unit": "0/1"
+        },
+        {
+          "name": "discharge_overcurrent_2",
+          "register": "0x33",
+          "unit": "0/1"
+        },
+        {
+          "name": "discharge_overcurrent_3",
+          "register": "0x34",
+          "unit": "0/1"
+        },
+        {
+          "name": "gps_lock_charging",
+          "register": "0x35",
+          "unit": "0/1"
+        },
+        {
+          "name": "gps_lock_discharging",
+          "register": "0x36",
+          "unit": "0/1"
+        },
+        {
+          "name": "heater_start_temperature",
+          "range": "one byte; -40-100",
+          "register": "0x37",
+          "unit": "C"
+        },
+        {
+          "name": "heater_stop_temperature",
+          "range": "one byte; -40-100",
+          "register": "0x38",
+          "unit": "C"
+        },
+        {
+          "name": "smart_sleep_time",
+          "range": "one byte; 1-100",
+          "register": "0x39",
+          "unit": "h"
+        },
+        {
+          "name": "discharge_undertemperature",
+          "range": "one byte; -40-100",
+          "register": "0x3A",
+          "unit": "C"
+        },
+        {
+          "name": "discharge_undertemperature_release",
+          "range": "one byte; -40-100",
+          "register": "0x3B",
+          "unit": "C"
+        },
+        {
+          "name": "voltage_calibration",
+          "range": "pack voltage from a trusted meter",
+          "register": "0x64",
+          "unit": "mV"
+        },
+        {
+          "name": "current_calibration",
+          "range": "current from a trusted meter",
+          "register": "0x67",
+          "unit": "mA"
+        },
+        {
+          "name": "apply defaults for NMC / LFP / LTO",
+          "range": "rewrites the limits",
+          "register": "0x68 / 0x69 / 0x6A",
+          "unit": "action"
+        },
+        {
+          "name": "emergency_override",
+          "register": "0x6B",
+          "unit": "0/1"
+        },
+        {
+          "name": "soc_calibration",
+          "range": "one byte; 1-99",
+          "register": "0x6E",
+          "unit": "%"
+        },
+        {
+          "name": "soh_calibration",
+          "range": "one byte; 50-100",
+          "register": "0x6F",
+          "unit": "%"
+        },
+        {
+          "name": "cycle_capacity_calibration",
+          "register": "0x70",
+          "unit": "mAh"
+        },
+        {
+          "name": "storage_period",
+          "range": "5-864000",
+          "register": "0xB2",
+          "unit": "s"
+        },
+        {
+          "name": "requested_charge_time",
+          "range": "one byte; 0-250",
+          "register": "0xB3",
+          "unit": "0.1 h"
+        },
+        {
+          "name": "requested_float_time",
+          "range": "one byte; 0-250",
+          "register": "0xB4",
+          "unit": "0.1 h"
+        },
+        {
+          "name": "emergency_time",
+          "range": "one byte; 1-30",
+          "register": "0xB5",
+          "unit": "min"
+        },
+        {
+          "name": "re_bulk_soc",
+          "range": "one byte; 0-50",
+          "register": "0xB7",
+          "unit": "%"
+        }
+      ],
+      "notes": "Values are four bytes, little-endian, unless the range says one byte. From the vendor app's settings screen and an open client, which agree except where noted. Numbers are for JK02_32S. Range is what the app allows. JK04 uses different numbers: 0x1C cell count, 0x20 power-off voltage, 0x44 voltage calibration, 0x58 balance start voltage, 0x64 balance trigger and 0x68 balance current, most of them as floats.\n",
+      "verification": "reported"
+    },
+    "test_vectors": {
+      "live_24s": {
+        "decodes_to": {
+          "cell_1_voltage": 3.027,
+          "current": 0.0,
+          "mosfet_temperature": 20.8,
+          "pack_voltage": 48.21,
+          "temperature_1": 21.6,
+          "temperature_2": 21.4
+        },
+        "hex": "55aaeb90020ad30ba00be10bdf0bd90b110cb20bff0baf0b250b8d0bd30bc90bbf0be70be30b00000000000000000000000000000000ffff0000c50bec0005094c014b0146014401430142013f0140013d013a013b013c013f01440144013f010000000000000000000000000000000000000000000052bc00000000000000000000d800d600d000000000000012f8110000a861000008000000e43f03006400dd0844a3110001017f060000000000000000000000000700010000000f050000000039c840400000000058aafdff000000010004000090d95e0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000089",
+        "source": "JK-BD6A24S10P, hardware 8.X, 16 cells"
+      },
+      "live_32s": {
+        "decodes_to": {
+          "alarms": 524801,
+          "cell_1_voltage": 1.471,
+          "cell_2_voltage": 1.468,
+          "current": -0.197,
+          "heater": 1,
+          "heater_current": 0.514,
+          "mosfet_temperature": 21.7,
+          "nominal_capacity": 40.0,
+          "pack_voltage": 2.939,
+          "temperature_1": 19.0,
+          "temperature_2": 17.7,
+          "total_runtime": 22249
+        },
+        "hex": "55aaeb900200bf05bc0500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003000000bd050300000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d900030000007b0b0000420200003bffffffbe00b100010208000000000000000000409c0000000000000100000064000000e956000000010000000000000000000000000000ff0101000000da0300000100f2d7404000000000250102020001000100050000ed01000000000000d90000000000000000000000000000000000000000000000000000000000000000feff7fdc2f010101000000004d",
+        "source": "JK_B2A20S20P, hardware 11.XW, heater on, two cells fitted"
+      },
+      "note": "Live-data frames from public captures in syssi/esphome-jk-bms. They hold no serial or address.",
+      "requests": [
+        {
+          "command": "read_device_info",
+          "hex": "aa 55 90 eb 97 00 00 00 00 00 00 00 00 00 00 00 00 00 00 11"
+        },
+        {
+          "command": "read_cell_info",
+          "hex": "aa 55 90 eb 96 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10"
+        },
+        {
+          "command": "charge_mosfet_off",
+          "hex": "aa 55 90 eb 1d 04 00 00 00 00 00 00 00 00 00 00 00 00 00 9b"
+        }
+      ]
+    }
+  },
+  "remaining_unknowns": [
+    "Advertised name rules beyond the one captured name.",
+    "Whether any firmware needs a non-zero request counter.",
+    "Pack current and SOC on JK04 boards.",
+    "Whether a second client can connect."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "commands": {
+            "balancer_off": {
+              "advanced": true,
+              "advanced_reason": "Cells are no longer equalised, so they drift apart.",
+              "description": "Balancer off: write 0 to register 0x1F. JK02 boards only, not JK04.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                31,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                157
+              ],
+              "verification": "reported"
+            },
+            "balancer_on": {
+              "advanced": true,
+              "advanced_reason": "Changes how the BMS equalises cells. Balancing outside the right voltage range can make imbalance worse.",
+              "description": "Balancer on: write 1 to register 0x1F. JK02 boards only, not JK04.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                31,
+                4,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                158
+              ],
+              "verification": "reported"
+            },
+            "charge_mosfet_off": {
+              "advanced": true,
+              "advanced_reason": "Stops the pack charging until switched on again. On solar or a charger it can then run flat.",
+              "description": "Charge mosfet off: write 0 to register 0x1D. JK02 boards only, not JK04.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                29,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                155
+              ],
+              "verification": "reported"
+            },
+            "charge_mosfet_on": {
+              "advanced": true,
+              "advanced_reason": "Lets current flow into the pack again.",
+              "description": "Charge mosfet on: write 1 to register 0x1D. JK02 boards only, not JK04.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                29,
+                4,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                156
+              ],
+              "verification": "reported"
+            },
+            "discharge_mosfet_off": {
+              "advanced": true,
+              "advanced_reason": "Cuts power to everything the battery feeds, at once.",
+              "description": "Discharge mosfet off: write 0 to register 0x1E. JK02 boards only, not JK04.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                30,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                156
+              ],
+              "verification": "reported"
+            },
+            "discharge_mosfet_on": {
+              "advanced": true,
+              "advanced_reason": "Re-energises everything wired to the pack.",
+              "description": "Discharge mosfet on: write 1 to register 0x1E. JK02 boards only, not JK04.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                30,
+                4,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                157
+              ],
+              "verification": "reported"
+            },
+            "emergency_off": {
+              "advanced": true,
+              "advanced_reason": "The output can drop at once if a protection is active.",
+              "description": "Emergency override off: register 0x6B. JK02_32S only.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                107,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                233
+              ],
+              "verification": "reported"
+            },
+            "emergency_on": {
+              "advanced": true,
+              "advanced_reason": "Keeps the output on although a protection would cut it, for the time set in register 0xB5.",
+              "description": "Emergency override on: register 0x6B. JK02_32S only.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                107,
+                4,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                234
+              ],
+              "verification": "reported"
+            },
+            "erase_all_data": {
+              "advanced": true,
+              "advanced_reason": "Deletes stored data with no way back.",
+              "description": "Erase all stored data (register 0xA3).",
+              "notes": "As shutdown: the length and value bytes are a guess.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                163,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                29
+              ],
+              "verification": "hypothesis"
+            },
+            "factory_reset": {
+              "advanced": true,
+              "advanced_reason": "Restores default limits, which may be wrong for the fitted cells and cell count.",
+              "description": "Factory reset (register 0x9D).",
+              "notes": "As shutdown: the length and value bytes are a guess. The app uses the same number for \"erase history\", so what it clears is not certain.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                157,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                23
+              ],
+              "verification": "hypothesis"
+            },
+            "heating_off": {
+              "advanced": true,
+              "advanced_reason": "A cold pack may then refuse to charge.",
+              "description": "Heater enable off: register 0x27. JK02_32S boards with a heater output.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                39,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                165
+              ],
+              "verification": "reported"
+            },
+            "heating_on": {
+              "advanced": true,
+              "advanced_reason": "Enables the heater output, which heats the pack.",
+              "description": "Heater enable on: register 0x27. JK02_32S boards with a heater output.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                39,
+                4,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                166
+              ],
+              "verification": "reported"
+            },
+            "jk04_balancer_off": {
+              "advanced": true,
+              "advanced_reason": "JK04 only. On newer boards the same register sets the clock, so this write would corrupt it.",
+              "description": "Balancer off on a JK04 board: register 0x6C, length 1. Seen in a public capture.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                108,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                231
+              ],
+              "verification": "reported"
+            },
+            "jk04_balancer_on": {
+              "advanced": true,
+              "advanced_reason": "JK04 only. On newer boards the same register sets the clock, so this write would corrupt it.",
+              "description": "Balancer on on a JK04 board: register 0x6C, length 1. Seen in a public capture.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                108,
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                232
+              ],
+              "verification": "reported"
+            },
+            "read_cell_info": {
+              "description": "Ask for settings and live data (0x96). The BMS answers with a type 0x01 frame, then streams type 0x02 about twice a second.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                150,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                16
+              ],
+              "verification": "reported"
+            },
+            "read_device_info": {
+              "description": "Ask for device information (0x97). The reply is a type 0x03 frame: payload_formats.DeviceInfo.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                151,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                17
+              ],
+              "verification": "reported"
+            },
+            "restart": {
+              "advanced": true,
+              "advanced_reason": "The output may drop during the restart.",
+              "description": "Restart the BMS (register 0x66).",
+              "notes": "As shutdown: the length and value bytes are a guess.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                102,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                224
+              ],
+              "verification": "hypothesis"
+            },
+            "set_clock": {
+              "description": "Set the clock (register 0x6C, length 4). Newer boards only: the vendor app sends it when device-info byte 163 has bit 4 set.",
+              "notes": "One public capture decodes to the right time.",
+              "parameters": {
+                "checksum": {
+                  "auto": "checksum",
+                  "checksum_start": 0,
+                  "type": "uint8"
+                },
+                "seconds": {
+                  "description": "Seconds since 2020-01-01 00:00 at UTC+8, which is Unix time minus 1577808000.",
+                  "endianness": "little",
+                  "max": 4294967295,
+                  "min": 0,
+                  "type": "uint32",
+                  "unit": "s"
+                }
+              },
+              "template": [
+                170,
+                85,
+                144,
+                235,
+                108,
+                4,
+                "{seconds}",
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                "{checksum}"
+              ],
+              "verification": "reported"
+            },
+            "shutdown": {
+              "advanced": true,
+              "advanced_reason": "Cuts the output. The pack needs a charger or its button to wake.",
+              "description": "Shut the BMS down (register 0x65).",
+              "notes": "From the vendor app's button list. The length and value bytes for this action were not traced, so zero is a guess.",
+              "value": [
+                170,
+                85,
+                144,
+                235,
+                101,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                223
+              ],
+              "verification": "hypothesis"
+            },
+            "write_register": {
+              "advanced": true,
+              "advanced_reason": "These registers hold the protection limits. A wrong value can let cells overcharge, over-discharge or overheat. Read the settings frame and save it first.",
+              "description": "Write any four-byte setting. Register numbers, limits and scales are in protocol_details.registers.",
+              "parameters": {
+                "checksum": {
+                  "auto": "checksum",
+                  "checksum_start": 0,
+                  "type": "uint8"
+                },
+                "register": {
+                  "description": "Register number.",
+                  "max": 255,
+                  "min": 1,
+                  "type": "uint8"
+                },
+                "value": {
+                  "description": "Raw value after scaling.",
+                  "endianness": "little",
+                  "type": "int32"
+                }
+              },
+              "template": [
+                170,
+                85,
+                144,
+                235,
+                "{register}",
+                4,
+                "{value}",
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                "{checksum}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "format": [
+            {
+              "length": 4,
+              "name": "header",
+              "notes": "55 aa eb 90.",
+              "offset": 0,
+              "role": "framing",
+              "type": "bytes"
+            },
+            {
+              "length": 1,
+              "name": "frame_type",
+              "notes": "0x02 for live data.",
+              "offset": 4,
+              "role": "framing",
+              "type": "uint8"
+            },
+            {
+              "length": 1,
+              "name": "frame_counter",
+              "offset": 5,
+              "role": "framing",
+              "type": "uint8"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_1_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 6,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_2_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 8,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_3_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 10,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_4_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 12,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_5_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 14,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_6_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 16,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_7_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 18,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_8_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 20,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_9_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 22,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_10_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 24,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_11_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 26,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_12_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 28,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_13_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 30,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_14_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 32,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_15_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 34,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_16_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 36,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_17_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 38,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_18_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 40,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_19_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 42,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_20_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 44,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_21_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 46,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_22_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 48,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_23_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 50,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_24_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 52,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_25_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 54,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_26_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 56,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_27_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 58,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_28_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 60,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_29_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 62,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_30_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 64,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_31_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 66,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_32_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 68,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "enabled_cells",
+              "notes": "One bit per cell, bit 0 = cell 1.",
+              "offset": 70,
+              "type": "uint32"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "average_cell_voltage",
+              "offset": 74,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 2,
+              "name": "cell_voltage_difference",
+              "offset": 76,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "length": 1,
+              "name": "highest_cell_index",
+              "notes": "Counts from 0 in the open client. Add 1 for the cell number.",
+              "offset": 78,
+              "type": "uint8"
+            },
+            {
+              "length": 1,
+              "name": "lowest_cell_index",
+              "notes": "Counts from 0.",
+              "offset": 79,
+              "type": "uint8"
+            },
+            {
+              "length": 64,
+              "name": "wire_resistances",
+              "notes": "32 values, u16 little-endian, 0.001 ohm each, for cells 1-32.",
+              "offset": 80,
+              "type": "bytes"
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "little",
+              "length": 2,
+              "name": "mosfet_temperature",
+              "no_reading": {
+                "values": {
+                  "-2000": "no sensor"
+                }
+              },
+              "offset": 144,
+              "scale": 0.1,
+              "type": "int16",
+              "unit": "C"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "wire_resistance_warnings",
+              "notes": "One bit per cell.",
+              "offset": 146,
+              "type": "uint32"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "little",
+              "length": 4,
+              "name": "pack_voltage",
+              "offset": 150,
+              "scale": 0.001,
+              "type": "uint32",
+              "unit": "V"
+            },
+            {
+              "device_class": "power",
+              "endianness": "little",
+              "length": 4,
+              "name": "power_magnitude",
+              "notes": "No sign. Take the direction from current.",
+              "offset": 154,
+              "scale": 0.001,
+              "type": "uint32",
+              "unit": "W"
+            },
+            {
+              "device_class": "current",
+              "endianness": "little",
+              "length": 4,
+              "name": "current",
+              "notes": "Positive = charging.",
+              "offset": 158,
+              "scale": 0.001,
+              "type": "int32",
+              "unit": "A"
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "little",
+              "length": 2,
+              "name": "temperature_1",
+              "no_reading": {
+                "values": {
+                  "-2000": "no sensor"
+                }
+              },
+              "offset": 162,
+              "scale": 0.1,
+              "type": "int16",
+              "unit": "C"
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "little",
+              "length": 2,
+              "name": "temperature_2",
+              "no_reading": {
+                "values": {
+                  "-2000": "no sensor"
+                }
+              },
+              "offset": 164,
+              "scale": 0.1,
+              "type": "int16",
+              "unit": "C"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "alarms",
+              "notes": "Bit names are in protocol_details.alarm_bits. 1 = active.",
+              "offset": 166,
+              "type": "uint32"
+            },
+            {
+              "device_class": "current",
+              "endianness": "little",
+              "length": 2,
+              "name": "balance_current",
+              "offset": 170,
+              "scale": 0.001,
+              "type": "int16",
+              "unit": "A"
+            },
+            {
+              "length": 1,
+              "name": "balance_action",
+              "offset": 172,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "charging balancer",
+                "2": "discharging balancer"
+              }
+            },
+            {
+              "device_class": "battery",
+              "length": 1,
+              "name": "state_of_charge",
+              "offset": 173,
+              "type": "uint8",
+              "unit": "%"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "remaining_capacity",
+              "offset": 174,
+              "scale": 0.001,
+              "type": "uint32",
+              "unit": "Ah"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "nominal_capacity",
+              "offset": 178,
+              "scale": 0.001,
+              "type": "uint32",
+              "unit": "Ah"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "cycle_count",
+              "offset": 182,
+              "type": "uint32"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "total_cycled_capacity",
+              "offset": 186,
+              "scale": 0.001,
+              "type": "uint32",
+              "unit": "Ah"
+            },
+            {
+              "length": 1,
+              "name": "state_of_health",
+              "offset": 190,
+              "type": "uint8",
+              "unit": "%"
+            },
+            {
+              "length": 1,
+              "name": "precharge",
+              "offset": 191,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "endianness": "little",
+              "length": 2,
+              "name": "user_alarm",
+              "notes": "Meaning not known.",
+              "offset": 192,
+              "type": "uint16"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "total_runtime",
+              "offset": 194,
+              "type": "uint32",
+              "unit": "s"
+            },
+            {
+              "length": 1,
+              "name": "charge_mosfet",
+              "offset": 198,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "length": 1,
+              "name": "discharge_mosfet",
+              "offset": 199,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "length": 1,
+              "name": "precharging",
+              "offset": 200,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "length": 1,
+              "name": "balancing",
+              "offset": 201,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "endianness": "little",
+              "length": 2,
+              "name": "discharge_overcurrent_release_timer",
+              "offset": 202,
+              "type": "uint16",
+              "unit": "s"
+            },
+            {
+              "endianness": "little",
+              "length": 2,
+              "name": "discharge_short_circuit_release_timer",
+              "offset": 204,
+              "type": "uint16",
+              "unit": "s"
+            },
+            {
+              "endianness": "little",
+              "length": 2,
+              "name": "charge_overcurrent_release_timer",
+              "offset": 206,
+              "type": "uint16",
+              "unit": "s"
+            },
+            {
+              "endianness": "little",
+              "length": 2,
+              "name": "charge_short_circuit_release_timer",
+              "offset": 208,
+              "type": "uint16",
+              "unit": "s"
+            },
+            {
+              "endianness": "little",
+              "length": 2,
+              "name": "undervoltage_release_timer",
+              "offset": 210,
+              "type": "uint16",
+              "unit": "s"
+            },
+            {
+              "endianness": "little",
+              "length": 2,
+              "name": "overvoltage_release_timer",
+              "offset": 212,
+              "type": "uint16",
+              "unit": "s"
+            },
+            {
+              "length": 1,
+              "name": "temperature_sensor_mask",
+              "notes": "Bit 0 MOSFET, bits 1-5 sensors 1-5. Two sources disagree: one reads a set bit as present, one names it absent. In a capture of a board with working sensors every bit was set, which fits present.",
+              "offset": 214,
+              "type": "uint8"
+            },
+            {
+              "length": 1,
+              "name": "heater",
+              "offset": 215,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "endianness": "little",
+              "length": 2,
+              "name": "emergency_countdown",
+              "notes": "Non-zero while the emergency override runs.",
+              "offset": 218,
+              "type": "uint16",
+              "unit": "s"
+            },
+            {
+              "device_class": "current",
+              "endianness": "little",
+              "length": 2,
+              "name": "heater_current",
+              "notes": "Matches a public capture where the heater drew about 0.5 A.",
+              "offset": 236,
+              "scale": 0.001,
+              "type": "int16",
+              "unit": "A"
+            },
+            {
+              "length": 1,
+              "name": "charger_connected",
+              "offset": 245,
+              "type": "uint8",
+              "values": {
+                "0": "no",
+                "1": "yes"
+              }
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "little",
+              "length": 2,
+              "name": "temperature_5",
+              "no_reading": {
+                "values": {
+                  "-2000": "no sensor"
+                }
+              },
+              "notes": "Two sources disagree: one client calls this a second MOSFET sensor.",
+              "offset": 254,
+              "scale": 0.1,
+              "type": "int16",
+              "unit": "C"
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "little",
+              "length": 2,
+              "name": "temperature_4",
+              "no_reading": {
+                "values": {
+                  "-2000": "no sensor"
+                }
+              },
+              "notes": "Software 14 and later.",
+              "offset": 256,
+              "scale": 0.1,
+              "type": "int16",
+              "unit": "C"
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "little",
+              "length": 2,
+              "name": "temperature_3",
+              "no_reading": {
+                "values": {
+                  "-2000": "no sensor"
+                }
+              },
+              "notes": "Software 14 and later.",
+              "offset": 258,
+              "scale": 0.1,
+              "type": "int16",
+              "unit": "C"
+            },
+            {
+              "endianness": "little",
+              "length": 4,
+              "name": "smart_sleep_countdown",
+              "offset": 270,
+              "type": "uint32",
+              "unit": "s"
+            },
+            {
+              "length": 1,
+              "name": "chemistry",
+              "offset": 275,
+              "type": "uint8",
+              "values": {
+                "0": "LFP",
+                "1": "Li-ion",
+                "2": "LTO"
+              }
+            },
+            {
+              "endianness": "little",
+              "length": 2,
+              "name": "charge_stage_time",
+              "offset": 278,
+              "type": "uint16",
+              "unit": "s"
+            },
+            {
+              "length": 1,
+              "name": "charge_stage",
+              "notes": "Software 15 and later.",
+              "offset": 280,
+              "type": "uint8",
+              "values": {
+                "0": "bulk",
+                "1": "absorption",
+                "2": "float"
+              }
+            },
+            {
+              "length": 1,
+              "name": "dry_contacts",
+              "notes": "Bit 1 = DRY1 closed, bit 2 = DRY2 closed.",
+              "offset": 281,
+              "type": "uint8"
+            },
+            {
+              "length": 1,
+              "name": "checksum",
+              "notes": "Sum of bytes 0-298, modulo 256.",
+              "offset": 299,
+              "role": "framing",
+              "type": "uint8"
+            }
+          ],
+          "format_match": {
+            "notes": "Frame type 0x02. The older layouts share this type, so check the hardware version as well.",
+            "offset": 4,
+            "value": 2
+          },
+          "name": "Requests and replies",
+          "notes": "The format below is a reassembled 300-byte live-data frame in the JK02_32S layout only. For JK02_24S and JK04 use payload_formats.",
+          "properties": [
+            "read",
+            "write_without_response",
+            "notify"
+          ],
+          "role": "command",
+          "uuid": "0000ffe1-0000-1000-8000-00805f9b34fb"
+        },
+        {
+          "name": "Second write characteristic",
+          "notes": "Present on most boards. The vendor app does not use it.",
+          "properties": [
+            "write_without_response"
+          ],
+          "uuid": "0000ffe2-0000-1000-8000-00805f9b34fb"
+        }
+      ],
+      "initialization": [
+        {
+          "characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+          "notes": "Subscribe first.",
+          "subscribe": true
+        },
+        {
+          "characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+          "notes": "Device info, to choose the layout.",
+          "write": [
+            170,
+            85,
+            144,
+            235,
+            151,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            17
+          ]
+        },
+        {
+          "characteristic": "0000ffe1-0000-1000-8000-00805f9b34fb",
+          "notes": "Starts the live stream.",
+          "write": [
+            170,
+            85,
+            144,
+            235,
+            150,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            16
+          ]
+        }
+      ],
+      "name": "JK UART bridge",
+      "notes": "A generic UUID. Not proof of a JK board.",
+      "uuid": "0000ffe0-0000-1000-8000-00805f9b34fb"
+    }
+  ]
+}

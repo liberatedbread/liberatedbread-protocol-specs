@@ -1,0 +1,1274 @@
+{
+  "device": {
+    "category": "climate",
+    "discovery": {
+      "identity": {
+        "display": "address",
+        "notes": "The owner's name for the valve is the encrypted characteristic 10020006-2749-0001-0000-00805f9b042f.",
+        "stable_keys": [
+          "address"
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "local_name": {
+              "match": "regex",
+              "value": "^[^;]*;[^;]*;eTRV$"
+            }
+          },
+          "notes": "The name has three parts split by semicolons. The first is a digit of status bits: bit 0 = a PIN is set, bit 1 = battery low, bit 2 = setup mode, just after a short button press. The second is the address. The third is always \"eTRV\". The valve advertises about every 4 seconds. Probably a second part that starts with \"00\" means the valve is in its bootloader; that is inferred from the vendor app.\n",
+          "type": "ble_scan"
+        }
+      ],
+      "static_ip_required": false
+    },
+    "identification": {
+      "mac_prefixes": [
+        {
+          "confidence": "low",
+          "notes": "The Danfoss paper gives this prefix. The IEEE registry lists it under another company, so it only supports a name match.\n",
+          "prefix": "00:04:2f"
+        }
+      ],
+      "notes": "The advertised name is \"status;address;eTRV\", so match on the \";eTRV\" ending. Home Assistant's community matcher also uses company ID 89; no other source confirms that. Whether the valve advertises its service UUID is not recorded.\n"
+    },
+    "manufacturer": "Danfoss A/S",
+    "manufacturer_status": "active",
+    "name": "Danfoss Eco Bluetooth Radiator Thermostat",
+    "notes": "A battery thermostat head for a radiator valve, order codes 014G1001 and 014G1115. A phone or any other BLE central drives it directly. There is no hub, and no account is needed for control.\nMost values are encrypted with XXTEA under a 16-byte key the valve gives out only in the short window after its button is pressed. Read the key once and keep it. The valve sends no notifications, so a client polls.\nDanfoss advises fewer than 10 connections a day at up to 2 seconds each to protect the batteries.\nTemperatures are one byte, degrees C times 2. Some examples in the Danfoss paper do not follow that rule; the layouts, the vendor app and the community clients do.\n",
+    "openness": {
+      "notes": "The vendor paper covers ordinary control. The fault word, the language write, the extra modes and the firmware update come from the vendor app's code and the community clients.\n",
+      "reverse_engineered": true,
+      "source_code": "https://github.com/Clap404/ha-danfoss-eco",
+      "status": "documented_api",
+      "upstream_docs": [
+        {
+          "covers": "GATT layout, PIN, secret key, cipher, temperatures, settings, schedule and clock.",
+          "title": "Danfoss Eco Bluetooth API",
+          "url": "https://assets.danfoss.com/documents/530431/AM537459627139en-000101.pdf"
+        }
+      ]
+    },
+    "pairing": {
+      "bonding": "none",
+      "confidence": "medium",
+      "enter_pairing_mode": {
+        "procedures": [
+          {
+            "basis": "Danfoss Bluetooth API paper.",
+            "name": "Short button press",
+            "steps": [
+              {
+                "action": "Press the button on the valve briefly.",
+                "actor": "user",
+                "expect": "The advertised status digit gains bit 2."
+              }
+            ],
+            "verified": false
+          }
+        ],
+        "required": true
+      },
+      "exclusivity": {
+        "recovery": "Close the vendor app and stop any bridge that holds the valve, then connect.",
+        "single_connection": true
+      },
+      "notes": "No Bluetooth bond. Setup mode is needed once, to read the secret key. The PIN must be written at the start of every connection.\n",
+      "pin": {
+        "length": 4,
+        "notes": "Product-wide default. The owner can set another and enable it.",
+        "source": "fixed_default",
+        "value": "0000"
+      },
+      "required": true,
+      "security_mode": "app_layer"
+    },
+    "pictogram": "thermostat",
+    "protocol": "ble",
+    "safety_advisory": {
+      "detail": "At critical battery (E15) the valve opens itself. Keep the limits and the frost temperature high enough for the room it is in.\n",
+      "severity": "caution",
+      "summary": "This valve provides frost protection. Setting it too low can let pipes freeze."
+    },
+    "setup": {
+      "confidence": "high",
+      "credentials": {
+        "issued_to_client": [
+          "secret_key"
+        ],
+        "notes": "The secret key is 16 bytes from 1002000b-2749-0001-0000-00805f9b042f. It opens every setting on the valve, so store it like a password. The PIN travels unencrypted. The cipher has no nonce and no integrity check, so a recorded write can be replayed.\n",
+        "stored_on_device": [
+          "PIN and whether it is enabled",
+          "Secret key",
+          "Settings, schedule, name and clock"
+        ],
+        "wifi_passphrase_protection": "not_applicable"
+      },
+      "factory_reset": {
+        "applicable": true,
+        "confidence": "medium",
+        "description": "From the vendor manual. Remove a battery and hold the button while putting it back.",
+        "effect": "Returns the valve to factory settings and clears the PIN. Read the secret key again afterwards.\n",
+        "procedures": [
+          {
+            "basis": "Danfoss Eco instruction manual.",
+            "glyph": "generic/hold-button.svg",
+            "hold_seconds": 3,
+            "indicator": "The display goes blank.",
+            "name": "Battery and button",
+            "power_state": "booting",
+            "steps": [
+              {
+                "action": "Take off the battery cover and remove one battery.",
+                "actor": "user"
+              },
+              {
+                "action": "Hold the button while putting the battery back, and keep holding for about 3 seconds.",
+                "actor": "user",
+                "expect": "The display goes blank. Release the button."
+              }
+            ],
+            "verified": false
+          }
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "pairing_required": false,
+            "pin_source": "Application PIN, not a Bluetooth passkey. 0000 until the owner sets one."
+          },
+          "description": "Press the valve's button briefly, connect, write the PIN, and read the secret key while the valve is in setup mode.\n",
+          "name": "Press the button and read the key",
+          "steps": [
+            {
+              "action": "Mount the valve head and finish its own installation first (the M display state).",
+              "actor": "user"
+            },
+            {
+              "action": "Press the button on the valve briefly.",
+              "actor": "user",
+              "expect": "Bit 2 of the status digit in the advertised name is set."
+            },
+            {
+              "action": "Connect and write the PIN as a big-endian uint32 to 10020001-2749-0001-0000-00805f9b042f. 0000 is the default.",
+              "actor": "client",
+              "expect": "A normal write response. ATT status 3 is expected when the PIN is wrong."
+            },
+            {
+              "action": "Read the 16-byte secret key from 1002000b-2749-0001-0000-00805f9b042f straight away and store it.",
+              "actor": "client",
+              "expect": "16 bytes that are not all zero. The window is short: the paper says 0.5 seconds, community clients say a few seconds.\n"
+            },
+            {
+              "action": "Write the current time, then read the settings and temperatures.",
+              "actor": "client"
+            }
+          ],
+          "type": "ble_direct",
+          "verified": false
+        }
+      ],
+      "notes": "Nothing is provisioned: there is no network to join. One button press gives a client the secret key. It works until the valve is reset. Confidence is high because the vendor paper and five working clients describe the same flow.\n",
+      "rejoin": {
+        "in_place_supported": true,
+        "notes": "No network to rejoin. A new client presses the button and reads the key again.",
+        "requires_factory_reset": false
+      },
+      "required": false
+    },
+    "testing": {
+      "notes": "Not driven against hardware by this project. Danfoss publishes the Bluetooth API. Five community clients and the vendor app's code agree with it on the service, the cipher and the main layouts. Six ciphertexts a third party read from a real valve in 2018 decrypt sensibly with the cipher described here.\n",
+      "status": "untested"
+    },
+    "transport": "ble-gatt",
+    "type": "radiator-thermostat"
+  },
+  "entities": [
+    {
+      "command_characteristic": "10020005-2749-0001-0000-00805f9b042f",
+      "commands": {
+        "set_temperature": "set_temperature"
+      },
+      "max_temp": 28,
+      "min_temp": 5,
+      "name": "Radiator Thermostat",
+      "notes": "The mode is part of the settings block, which must be written whole, so it is not bound here.",
+      "platform": "climate",
+      "state_characteristic": "10020005-2749-0001-0000-00805f9b042f",
+      "state_mapping": {
+        "current_temperature": "room_temperature",
+        "target_temperature": "target_temperature"
+      },
+      "temp_step": 0.5
+    },
+    {
+      "device_class": "battery",
+      "name": "Battery",
+      "platform": "sensor",
+      "state_characteristic": "00002a19-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "battery_level"
+      },
+      "unit": "%"
+    }
+  ],
+  "evidence": {
+    "artifacts": [
+      {
+        "name": "AM537459627139en-000101, Danfoss Eco Bluetooth API, 09/2025",
+        "type": "vendor_documentation"
+      },
+      {
+        "name": "Danfoss Eco 1.6.2 for Android",
+        "type": "static_analysis"
+      }
+    ],
+    "documentation_review": "The Danfoss API paper and manual, and five community clients, were read. They agree on the service, the cipher, temperatures, clock and schedule.\n",
+    "open_questions": "How long the key window really lasts; whether the service UUID or a company ID is advertised; what 10020004 and 10020010 to 10020012 do.\n",
+    "static_analysis": "Vendor app 1.6.2. Source for modes 3 to 5, the fault word, the language write, the bootloader packets and the meaning of \"00\" in the name.\n",
+    "third_party_data": "Six encrypted values published from a real valve in 2018 decrypt to sensible settings with this cipher. They are not reproduced here.\n"
+  },
+  "features": [
+    {
+      "dfu": {
+        "enter": {
+          "command": "enter_bootloader",
+          "how": "command"
+        },
+        "image": {
+          "notes": "A Cypress .cyacd image. No signature check is visible in the vendor app.",
+          "signing": "unknown",
+          "source": "vendor_cloud"
+        },
+        "mechanisms": [
+          "vendor_ble"
+        ],
+        "notes": "From the vendor app's code; not run by this project. The app writes the settings back after an update.",
+        "recovery": {
+          "interrupted": "unknown"
+        },
+        "services": [
+          "00060000-f8ce-11e4-abf4-0002a5d5c51b"
+        ],
+        "transport": "ble",
+        "verification": "reported"
+      },
+      "type": "firmware_update"
+    }
+  ],
+  "helpful_urls": [
+    {
+      "description": "The vendor's own description of the GATT service and cipher.",
+      "title": "Danfoss Eco Bluetooth API (PDF)",
+      "url": "https://assets.danfoss.com/documents/530431/AM537459627139en-000101.pdf"
+    },
+    {
+      "description": "Instructions for the Danfoss Eco head, including mounting, error codes and factory reset.",
+      "kind": "manual",
+      "title": "Danfoss Eco instructions (PDF)",
+      "url": "https://assets.danfoss.com/documents/196790/AN235786405824en-010201.pdf"
+    },
+    {
+      "description": "Home Assistant integration.",
+      "title": "Clap404/ha-danfoss-eco",
+      "url": "https://github.com/Clap404/ha-danfoss-eco"
+    },
+    {
+      "description": "Python library with the cipher and layouts.",
+      "title": "AdamStrojek/libetrv",
+      "url": "https://github.com/AdamStrojek/libetrv"
+    },
+    {
+      "description": "ESPHome component.",
+      "title": "dmitry-cherkas/esphome-danfoss-eco",
+      "url": "https://github.com/dmitry-cherkas/esphome-danfoss-eco"
+    },
+    {
+      "description": "Early notes on the service, 2018.",
+      "title": "dsltip/Danfoss-BLE",
+      "url": "https://github.com/dsltip/Danfoss-BLE"
+    }
+  ],
+  "initialization": [
+    {
+      "characteristic": "10020001-2749-0001-0000-00805f9b042f",
+      "description": "Write the PIN on every connection. These bytes are the default PIN 0000; send the owner's PIN with the unlock command instead if one is set.",
+      "write": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "protocol_details": {
+    "bootloader_packets": {
+      "checksum": "The image header picks it: 0 is a two's-complement sum, anything else CRC-16, reflected polynomial 0x8005, initial value 0.",
+      "commands": "38 enter, 32 flash size, 37 send data, 39 program row, 3a verify row, 31 verify checksum, 3b exit.",
+      "enter": "The enter command carries no key.",
+      "frame": "01 | command | data length uint16 LE | data | checksum uint16 LE | 17. At most 133 data bytes."
+    },
+    "bootloader_token": {
+      "rule": "Take the key as four little-endian words. Encrypt those words with the same key words. Write the result as big-endian words.\n",
+      "test_vector": {
+        "key": "000102030405060708090a0b0c0d0e0f",
+        "token": "c2247055014487066b41134b7531580a"
+      }
+    },
+    "defaults": "Home 21 C, away 17 C, vacation 15 C.",
+    "fault_recovery": "For E10, write the clock first, then clear_faults.",
+    "schedule": {
+      "day": "Three start and end pairs, one byte each, counted in half hours from midnight (0 to 48). 0, 0 means unused. Keep pairs in order and do not let them overlap. Home temperature applies inside a pair, away temperature outside.\n",
+      "example": "0c 10 22 2c 00 00 is home 06:00-08:00 and 17:00-22:00"
+    },
+    "xxtea_envelope": {
+      "algorithm": "XXTEA (corrected block TEA), delta 0x9e3779b9, 6 + 52/n rounds for n words. Zero-pad the plaintext to a multiple of 4 bytes, at least 8. Read the data as big-endian 32-bit words and the key as little-endian 32-bit words. Write the result as big-endian words.\n",
+      "no_integrity": "No nonce, counter or MAC. Equal plaintexts give equal ciphertexts.",
+      "test_vectors": [
+        {
+          "ciphertext": "f369a5d0c8fd50d6",
+          "key": "000102030405060708090a0b0c0d0e0f",
+          "meaning": "set_temperature 21.0 C, invented key",
+          "plaintext": "2a00"
+        },
+        {
+          "ciphertext": "d90518e389b724f7",
+          "key": "000102030405060708090a0b0c0d0e0f",
+          "meaning": "set_pin 1234, enabled, invented key",
+          "plaintext": "000004d201000000"
+        }
+      ]
+    }
+  },
+  "protocol_handler": "danfoss_eco_xxtea",
+  "remaining_unknowns": [
+    "How long the secret key stays readable after a button press: 0.5 s in the vendor paper, a few seconds according to clients.",
+    "Whether clear_faults works on every firmware. It is not in the vendor paper.",
+    "The purpose of characteristics 10020004, 10020010, 10020011 and 10020012.",
+    "Whether the valve advertises company ID 89 or its service UUID.",
+    "How to leave the bootloader without a firmware image."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "commands": {
+            "unlock": {
+              "description": "Send the PIN. Needed once per connection, before anything else. PIN 1234 is 00 00 04 d2.",
+              "encoding": "bytes",
+              "parameters": {
+                "pin": {
+                  "description": "The four PIN digits read as a decimal number.",
+                  "endianness": "big",
+                  "max": 9999,
+                  "min": 0,
+                  "type": "uint32"
+                }
+              },
+              "template": [
+                "{pin}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "PIN",
+          "notes": "Plain, not encrypted.",
+          "properties": [
+            "write"
+          ],
+          "uuid": "10020001-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "set_pin": {
+              "advanced": true,
+              "advanced_reason": "A forgotten PIN locks every client out until the valve is factory reset.",
+              "description": "Change the PIN and turn it on or off.",
+              "encoding": "bytes",
+              "parameters": {
+                "enabled": {
+                  "description": "0 off, 1 on.",
+                  "max": 1,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "pin": {
+                  "description": "New PIN as a decimal number.",
+                  "endianness": "big",
+                  "max": 9999,
+                  "min": 0,
+                  "type": "uint32"
+                }
+              },
+              "template": [
+                "{pin}",
+                "{enabled}",
+                0,
+                0,
+                0
+              ],
+              "verification": "reported"
+            }
+          },
+          "format": [
+            {
+              "endianness": "big",
+              "length": 4,
+              "name": "pin",
+              "offset": 0,
+              "role": "key_material",
+              "type": "uint32"
+            },
+            {
+              "length": 1,
+              "name": "pin_enabled",
+              "offset": 4,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            }
+          ],
+          "name": "PIN settings",
+          "notes": "Encrypted, 8 bytes on the wire.",
+          "properties": [
+            "read",
+            "write"
+          ],
+          "uuid": "10020002-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "write_settings": {
+              "advanced": true,
+              "advanced_reason": "One write replaces every setting. Clearing the mounted or calibrated bit could make the valve stop regulating or run its installation again, and a low frost temperature removes frost protection.\n",
+              "description": "Write the whole settings block. Copy every byte you do not mean to change from a fresh read, above all the mounted and calibrated bits.\n",
+              "encoding": "bytes",
+              "parameters": {
+                "end": {
+                  "description": "Vacation end, seconds since 1970.",
+                  "endianness": "big",
+                  "max": 2147483647,
+                  "min": 0,
+                  "type": "int32",
+                  "unit": "s"
+                },
+                "flags": {
+                  "description": "The flag byte, laid out as in the format above.",
+                  "max": 255,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "frost": {
+                  "description": "Frost protection and pause temperature.",
+                  "max": 56,
+                  "min": 10,
+                  "scale": 0.5,
+                  "type": "uint8",
+                  "unit": "C"
+                },
+                "maximum": {
+                  "description": "Highest target the wheel allows.",
+                  "max": 56,
+                  "min": 10,
+                  "scale": 0.5,
+                  "type": "uint8",
+                  "unit": "C"
+                },
+                "minimum": {
+                  "description": "Lowest target the wheel allows.",
+                  "max": 56,
+                  "min": 10,
+                  "scale": 0.5,
+                  "type": "uint8",
+                  "unit": "C"
+                },
+                "mode": {
+                  "description": "Mode number, as in the format above.",
+                  "max": 5,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "start": {
+                  "description": "Vacation start, seconds since 1970.",
+                  "endianness": "big",
+                  "max": 2147483647,
+                  "min": 0,
+                  "type": "int32",
+                  "unit": "s"
+                },
+                "vacation": {
+                  "description": "Vacation temperature.",
+                  "max": 56,
+                  "min": 10,
+                  "scale": 0.5,
+                  "type": "uint8",
+                  "unit": "C"
+                }
+              },
+              "template": [
+                "{flags}",
+                "{minimum}",
+                "{maximum}",
+                "{frost}",
+                "{mode}",
+                "{vacation}",
+                "{start}",
+                "{end}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "format": [
+            {
+              "length": 1,
+              "mask": 128,
+              "name": "child_lock",
+              "offset": 0,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "length": 1,
+              "mask": 64,
+              "name": "mounted",
+              "offset": 0,
+              "type": "uint8",
+              "values": {
+                "0": "no",
+                "1": "yes"
+              }
+            },
+            {
+              "length": 1,
+              "mask": 32,
+              "name": "calibrated",
+              "offset": 0,
+              "type": "uint8",
+              "values": {
+                "0": "no",
+                "1": "yes"
+              }
+            },
+            {
+              "length": 1,
+              "mask": 16,
+              "name": "reaction",
+              "offset": 0,
+              "type": "uint8",
+              "values": {
+                "0": "quick",
+                "1": "moderate"
+              }
+            },
+            {
+              "length": 1,
+              "mask": 8,
+              "name": "display_rotated",
+              "offset": 0,
+              "type": "uint8",
+              "values": {
+                "0": "no",
+                "1": "yes"
+              }
+            },
+            {
+              "length": 1,
+              "mask": 4,
+              "name": "installed_vertically",
+              "offset": 0,
+              "type": "uint8",
+              "values": {
+                "0": "no",
+                "1": "yes"
+              }
+            },
+            {
+              "length": 1,
+              "mask": 2,
+              "name": "daylight_saving",
+              "offset": 0,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "length": 1,
+              "mask": 1,
+              "name": "adaptive_learning",
+              "offset": 0,
+              "type": "uint8",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "length": 1,
+              "name": "minimum_temperature",
+              "offset": 1,
+              "scale": 0.5,
+              "type": "uint8",
+              "unit": "C"
+            },
+            {
+              "length": 1,
+              "name": "maximum_temperature",
+              "offset": 2,
+              "scale": 0.5,
+              "type": "uint8",
+              "unit": "C"
+            },
+            {
+              "length": 1,
+              "name": "frost_temperature",
+              "offset": 3,
+              "scale": 0.5,
+              "type": "uint8",
+              "unit": "C"
+            },
+            {
+              "length": 1,
+              "name": "mode",
+              "notes": "The vendor paper lists only 0, 1 and 2 and calls 4 reserved. 3, 4 and 5 are from the vendor app.",
+              "offset": 4,
+              "type": "uint8",
+              "values": {
+                "0": "manual",
+                "1": "schedule",
+                "2": "vacation, then manual",
+                "3": "vacation, then schedule",
+                "4": "pause, then manual",
+                "5": "pause, then schedule"
+              }
+            },
+            {
+              "length": 1,
+              "name": "vacation_temperature",
+              "offset": 5,
+              "scale": 0.5,
+              "type": "uint8",
+              "unit": "C"
+            },
+            {
+              "endianness": "big",
+              "length": 4,
+              "name": "vacation_start",
+              "offset": 6,
+              "role": "timestamp",
+              "type": "int32",
+              "unit": "s"
+            },
+            {
+              "endianness": "big",
+              "length": 4,
+              "name": "vacation_end",
+              "offset": 10,
+              "role": "timestamp",
+              "type": "int32",
+              "unit": "s"
+            }
+          ],
+          "name": "Settings",
+          "notes": "14 bytes of plaintext, 16 encrypted. Read, change what you need and write all of it back. Temperatures are degrees C times 2. Vacation times are seconds since 1970, UTC.\n",
+          "properties": [
+            "read",
+            "write"
+          ],
+          "uuid": "10020003-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "set_temperature": {
+              "description": "Set the target. 21.0 C is 2a 00 before encryption. In schedule mode it probably lasts until the next switch.",
+              "encoding": "bytes",
+              "parameters": {
+                "setpoint": {
+                  "description": "Degrees C times 2. The manual gives 4 to 28 C; 5 C is the lowest the clients send. The valve's own minimum and maximum also apply.",
+                  "max": 56,
+                  "min": 10,
+                  "scale": 0.5,
+                  "type": "uint8",
+                  "unit": "C"
+                }
+              },
+              "template": [
+                "{setpoint}",
+                0
+              ],
+              "verification": "reported"
+            }
+          },
+          "format": [
+            {
+              "device_class": "temperature",
+              "length": 1,
+              "name": "target_temperature",
+              "offset": 0,
+              "scale": 0.5,
+              "type": "uint8",
+              "unit": "C"
+            },
+            {
+              "device_class": "temperature",
+              "length": 1,
+              "name": "room_temperature",
+              "offset": 1,
+              "scale": 0.5,
+              "type": "uint8",
+              "unit": "C"
+            }
+          ],
+          "name": "Temperatures",
+          "notes": "Encrypted, 8 bytes on the wire.",
+          "properties": [
+            "read",
+            "write"
+          ],
+          "uuid": "10020005-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "set_name": {
+              "description": "Rename the valve. Zero-pad to 16 bytes before encrypting.",
+              "encoding": "bytes",
+              "parameters": {
+                "name": {
+                  "description": "UTF-8 name padded with zeros to 16 bytes.",
+                  "max_length": 16,
+                  "min_length": 16,
+                  "type": "bytes"
+                }
+              },
+              "template": [
+                "{name}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "format": [
+            {
+              "length": 16,
+              "name": "name",
+              "offset": 0,
+              "type": "string"
+            }
+          ],
+          "name": "Device name",
+          "notes": "Encrypted. 16 bytes of UTF-8, padded with zeros.",
+          "properties": [
+            "read",
+            "write"
+          ],
+          "uuid": "10020006-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "enter_bootloader": {
+              "advanced": true,
+              "advanced_reason": "The valve stops regulating and waits for a firmware image. How it gets out without one is not established.",
+              "description": "Restart the valve into its firmware loader. The 16-byte token comes from the secret key; see protocol_details.bootloader_token.",
+              "encoding": "bytes",
+              "parameters": {
+                "token": {
+                  "description": "The key encrypted with itself.",
+                  "max_length": 16,
+                  "min_length": 16,
+                  "type": "bytes"
+                }
+              },
+              "template": [
+                "{token}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Restart into bootloader",
+          "properties": [
+            "write"
+          ],
+          "uuid": "10020007-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "set_time": {
+              "description": "Set the clock. The schedule needs it after every battery change.",
+              "encoding": "bytes",
+              "parameters": {
+                "offset": {
+                  "description": "Offset from UTC without daylight saving; the settings block has its own daylight-saving bit.",
+                  "endianness": "big",
+                  "max": 50400,
+                  "min": -43200,
+                  "type": "int32",
+                  "unit": "s"
+                },
+                "time": {
+                  "description": "Seconds since 1970, UTC.",
+                  "endianness": "big",
+                  "max": 2147483647,
+                  "min": 0,
+                  "type": "int32",
+                  "unit": "s"
+                }
+              },
+              "template": [
+                "{time}",
+                "{offset}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "format": [
+            {
+              "endianness": "big",
+              "length": 4,
+              "name": "time",
+              "offset": 0,
+              "role": "timestamp",
+              "type": "int32",
+              "unit": "s"
+            },
+            {
+              "endianness": "big",
+              "length": 4,
+              "name": "utc_offset",
+              "notes": "Standard-time offset, without daylight saving.",
+              "offset": 4,
+              "type": "int32",
+              "unit": "s"
+            }
+          ],
+          "name": "Clock",
+          "notes": "Encrypted.",
+          "properties": [
+            "read",
+            "write"
+          ],
+          "uuid": "10020008-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "clear_faults": {
+              "description": "Probably acknowledges every fault by writing zero. From the vendor app and one community client; the vendor paper has no such write. The community reports that E10 blocks the schedule until it is cleared. Set the clock first.\n",
+              "encoding": "bytes",
+              "value": [
+                0,
+                0
+              ],
+              "verification": "hypothesis"
+            }
+          },
+          "format": [
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 1,
+              "name": "front_sensor_fault",
+              "notes": "E1",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 2,
+              "name": "valve_sensor_fault",
+              "notes": "E2",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 4,
+              "name": "memory_fault",
+              "notes": "E3",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 8,
+              "name": "hardware_fault",
+              "notes": "E4",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 32,
+              "name": "motor_jammed",
+              "notes": "E6",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 64,
+              "name": "communication_module_fault",
+              "notes": "E7",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 128,
+              "name": "invalid_communication",
+              "notes": "E8",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 256,
+              "name": "valve_cannot_close",
+              "notes": "E9",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 512,
+              "name": "clock_not_set",
+              "notes": "E10",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 2048,
+              "name": "radio_fault",
+              "notes": "E12",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "mask": 4096,
+              "name": "encoder_jammed",
+              "notes": "E13",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "device_class": "battery",
+              "endianness": "big",
+              "length": 2,
+              "mask": 8192,
+              "name": "battery_low",
+              "notes": "E14",
+              "offset": 0,
+              "type": "uint16"
+            },
+            {
+              "device_class": "battery",
+              "endianness": "big",
+              "length": 2,
+              "mask": 16384,
+              "name": "battery_critical",
+              "notes": "E15. The valve opens itself.",
+              "offset": 0,
+              "type": "uint16"
+            }
+          ],
+          "name": "Faults",
+          "notes": "Encrypted. A 16-bit word where bit n is error E(n+1). E5 and E11 have no known meaning. Some faults stay set until acknowledged.\n",
+          "properties": [
+            "read",
+            "write"
+          ],
+          "uuid": "10020009-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "set_language": {
+              "description": "Tell the valve the client's language. This example is \"en\".",
+              "encoding": "bytes",
+              "value": [
+                101,
+                110
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Language",
+          "notes": "Encrypted. The vendor app writes it after reading the key. Community clients skip it without trouble.",
+          "properties": [
+            "write"
+          ],
+          "uuid": "1002000a-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "format": [
+            {
+              "length": 16,
+              "name": "secret_key",
+              "offset": 0,
+              "role": "key_material",
+              "type": "bytes"
+            }
+          ],
+          "name": "Secret key",
+          "notes": "Plain. Readable only in setup mode, after the PIN.",
+          "properties": [
+            "read"
+          ],
+          "uuid": "1002000b-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "format": [
+            {
+              "length": 12,
+              "name": "update_token",
+              "offset": 0,
+              "role": "key_material",
+              "type": "bytes"
+            }
+          ],
+          "name": "Update token",
+          "notes": "Plain, 12 bytes. The vendor app uses it when looking for firmware.",
+          "properties": [
+            "read"
+          ],
+          "uuid": "1002000c-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "write_schedule_1": {
+              "description": "Write the home and away temperatures and Monday to Wednesday. This is the only place the two temperatures are set.",
+              "encoding": "bytes",
+              "parameters": {
+                "away": {
+                  "description": "Temperature outside a period. Default 17 C.",
+                  "max": 56,
+                  "min": 10,
+                  "scale": 0.5,
+                  "type": "uint8",
+                  "unit": "C"
+                },
+                "days": {
+                  "description": "Three 6-byte days.",
+                  "max_length": 18,
+                  "min_length": 18,
+                  "type": "bytes"
+                },
+                "home": {
+                  "description": "Temperature inside a period. Default 21 C.",
+                  "max": 56,
+                  "min": 10,
+                  "scale": 0.5,
+                  "type": "uint8",
+                  "unit": "C"
+                }
+              },
+              "template": [
+                "{home}",
+                "{away}",
+                "{days}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "format": [
+            {
+              "length": 1,
+              "name": "home_temperature",
+              "offset": 0,
+              "scale": 0.5,
+              "type": "uint8",
+              "unit": "C"
+            },
+            {
+              "length": 1,
+              "name": "away_temperature",
+              "offset": 1,
+              "scale": 0.5,
+              "type": "uint8",
+              "unit": "C"
+            },
+            {
+              "length": 6,
+              "name": "monday",
+              "offset": 2,
+              "type": "bytes"
+            },
+            {
+              "length": 6,
+              "name": "tuesday",
+              "offset": 8,
+              "type": "bytes"
+            },
+            {
+              "length": 6,
+              "name": "wednesday",
+              "offset": 14,
+              "type": "bytes"
+            }
+          ],
+          "name": "Schedule 1: home and away temperature, Monday to Wednesday",
+          "notes": "Encrypted, 20 bytes. Each day is 6 bytes; see protocol_details.schedule.",
+          "properties": [
+            "read",
+            "write"
+          ],
+          "uuid": "1002000d-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "write_schedule_2": {
+              "description": "Write Thursday and Friday.",
+              "encoding": "bytes",
+              "parameters": {
+                "days": {
+                  "description": "Two 6-byte days.",
+                  "max_length": 12,
+                  "min_length": 12,
+                  "type": "bytes"
+                }
+              },
+              "template": [
+                "{days}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "format": [
+            {
+              "length": 6,
+              "name": "thursday",
+              "offset": 0,
+              "type": "bytes"
+            },
+            {
+              "length": 6,
+              "name": "friday",
+              "offset": 6,
+              "type": "bytes"
+            }
+          ],
+          "name": "Schedule 2: Thursday and Friday",
+          "notes": "Encrypted, 12 bytes.",
+          "properties": [
+            "read",
+            "write"
+          ],
+          "uuid": "1002000e-2749-0001-0000-00805f9b042f"
+        },
+        {
+          "commands": {
+            "write_schedule_3": {
+              "description": "Write Saturday and Sunday.",
+              "encoding": "bytes",
+              "parameters": {
+                "days": {
+                  "description": "Two 6-byte days.",
+                  "max_length": 12,
+                  "min_length": 12,
+                  "type": "bytes"
+                }
+              },
+              "template": [
+                "{days}"
+              ],
+              "verification": "reported"
+            }
+          },
+          "format": [
+            {
+              "length": 6,
+              "name": "saturday",
+              "offset": 0,
+              "type": "bytes"
+            },
+            {
+              "length": 6,
+              "name": "sunday",
+              "offset": 6,
+              "type": "bytes"
+            }
+          ],
+          "name": "Schedule 3: Saturday and Sunday",
+          "notes": "Encrypted, 12 bytes.",
+          "properties": [
+            "read",
+            "write"
+          ],
+          "uuid": "1002000f-2749-0001-0000-00805f9b042f"
+        }
+      ],
+      "name": "Danfoss Eco service",
+      "notes": "Everything except the PIN, secret key and update token is XXTEA encrypted. Nothing here notifies. 10020004, 10020010, 10020011 and 10020012 (same suffix) also exist; their purpose is unknown.\n",
+      "uuid": "10020000-2749-0001-0000-00805f9b042f"
+    },
+    {
+      "characteristics": [
+        {
+          "format": [
+            {
+              "device_class": "battery",
+              "length": 1,
+              "name": "battery_level",
+              "offset": 0,
+              "type": "uint8",
+              "unit": "%"
+            }
+          ],
+          "name": "Battery level",
+          "notes": "Plain.",
+          "properties": [
+            "read"
+          ],
+          "uuid": "00002a19-0000-1000-8000-00805f9b34fb"
+        }
+      ],
+      "name": "Battery",
+      "uuid": "0000180f-0000-1000-8000-00805f9b34fb"
+    },
+    {
+      "characteristics": [
+        {
+          "name": "Firmware revision",
+          "properties": [
+            "read"
+          ],
+          "uuid": "00002a26-0000-1000-8000-00805f9b34fb"
+        }
+      ],
+      "name": "Device Information",
+      "notes": "Plain standard strings: 2a24 model, 2a25 serial, 2a26 firmware, 2a27 hardware, 2a28 software, 2a29 manufacturer.",
+      "uuid": "0000180a-0000-1000-8000-00805f9b34fb"
+    },
+    {
+      "characteristics": [
+        {
+          "name": "Bootloader packets",
+          "properties": [
+            "write",
+            "notify"
+          ],
+          "uuid": "00060001-f8ce-11e4-abf4-0002a5d5c51b"
+        }
+      ],
+      "name": "Bootloader (Cypress)",
+      "notes": "Present only after enter_bootloader. See protocol_details.bootloader_packets.",
+      "uuid": "00060000-f8ce-11e4-abf4-0002a5d5c51b"
+    }
+  ]
+}

@@ -1,0 +1,2847 @@
+{
+  "device": {
+    "aliases": [
+      "DALY BMS",
+      "Daly H/K/M/S series",
+      "SMART BMS"
+    ],
+    "category": "energy",
+    "companion_apps": [
+      {
+        "name": "SMART BMS",
+        "notes": "Version 4.0.52 was read for this spec.",
+        "package": "com.inuker.bluetooth.daliy",
+        "platform": "android",
+        "role": "primary"
+      },
+      {
+        "name": "SMART BMS Pro",
+        "notes": "Version 3.3.9 was read. Source of the 0x81 register map.",
+        "package": "com.smart.bms.pro",
+        "platform": "android",
+        "role": "alternative"
+      }
+    ],
+    "discovery": {
+      "identity": {
+        "display": "local_name",
+        "stable_keys": [
+          "address"
+        ]
+      },
+      "methods": [
+        {
+          "ble": {
+            "local_name": {
+              "match": "regex",
+              "value": "^DL-[0-9A-Fa-f]{12}$"
+            }
+          },
+          "notes": "Seen in a public capture, and the format string is in the module firmware. Packs with a name the owner changed, or with an LK, JHB or TINK name, have to be picked by hand. Confirm with a CRC-valid reply.\n",
+          "type": "ble_scan",
+          "verification": "reported"
+        }
+      ],
+      "static_ip_required": false
+    },
+    "identification": {
+      "notes": "The name \"DL-\" plus 12 hex digits (the module's own address) is the usual sign, and is matched in discovery. The advertised service 0000fff0 is shared by hundreds of unrelated products, so it is not a matcher. Some clients also match company IDs 0x0102, 0x0104, 0x0302, 0x0303 and 0x0402. These are not company IDs: the module puts its firmware version in the first bytes, so they change with firmware. Newer modules also carry a 6-byte device ID (bytes 3-8) and an ASCII tag such as DL, JHB, WF, WB01, ZCY or ZCI (app code only, not seen on air).\n"
+    },
+    "manufacturer": "Dongguan Daly Electronics Co., Ltd.",
+    "manufacturer_status": "active",
+    "name": "Daly Smart BMS",
+    "notes": "The BMS has a UART-to-Bluetooth module. A client writes a request to fff2 and reads the reply from notifications on fff1. No cloud and no pairing.\n\nWhich generation is it? Send d2_read_runtime. A reply starting D2 03 means the 0xD2 map. No reply within about a second: send x81_read_realtime_1. A reply starting 51 03 means the 0x81 map. Still nothing: try a5_read_voltage_current_soc. Never decode one generation with another's map.\n\nModbus frame: address, function, body, then CRC-16/MODBUS low byte first. Registers are big-endian. Function 0x03 reads, 0x06 writes one register and echoes the request, 0x10 writes several. Function 0x10 has no byte-count byte here, which breaks a standard Modbus library.\n\nOne notification can hold two or three replies back to back (seen in a capture), and a client should also accept a reply split over several. Buffer the bytes, take the length from byte 2, and check the CRC.\n",
+    "openness": {
+      "license": "Apache-2.0",
+      "notes": "Daly gives integrators a Modbus register sheet and a UART/RS485 document for the older frame. Both circulate through community repositories. Neither describes the Bluetooth module or the 0x81 generation.\n",
+      "reverse_engineered": true,
+      "source_code": "https://github.com/syssi/esphome-daly-bms",
+      "status": "undocumented"
+    },
+    "pairing": {
+      "bonding": "none",
+      "confidence": "medium",
+      "enter_pairing_mode": {
+        "required": false
+      },
+      "notes": "No pairing appears in either capture or in the vendor apps. The Bluetooth module has its own unlock write, but it only opens module settings, not the battery protocol (protocol_details.bluetooth_module).\n",
+      "required": false,
+      "security_mode": "none"
+    },
+    "protocol": "ble",
+    "safety_advisory": {
+      "acknowledge_required": false,
+      "detail": "The settings password is checked only inside the vendor app, never by the BMS. Registers also hold every protection limit. A wrong limit can leave a lithium pack unprotected, so threshold writes are described but not offered as commands.\n",
+      "severity": "warning",
+      "summary": "A client in range can switch off this battery's output or its charging, with no password."
+    },
+    "setup": {
+      "confidence": "high",
+      "credentials": {
+        "issued_to_client": [],
+        "notes": "The password gates the app's screens only. A capture shows a switch write accepted with no password sent.",
+        "stored_on_device": [
+          "A 6-character settings password, readable in clear from registers 0xC9-0xCB"
+        ],
+        "wifi_passphrase_protection": "not_applicable"
+      },
+      "factory_reset": {
+        "applicable": "unknown",
+        "confidence": "low",
+        "description": "No button sequence is known. A reset could restore protection limits that do not suit the fitted cells, so none is suggested here.",
+        "effect": "Not established. Register 0xF3 is called reset in the vendor document, with no description."
+      },
+      "methods": [
+        {
+          "ble": {
+            "pairing_required": false
+          },
+          "description": "Connect without pairing, subscribe, probe for the generation, then poll.",
+          "steps": [
+            {
+              "action": "Wake the pack if its Bluetooth is asleep: apply a charger or a load, or press its button if it has one.",
+              "actor": "user"
+            },
+            {
+              "action": "Connect, request a large MTU (the vendor app asks for 512) and enable notifications on fff1.",
+              "actor": "client"
+            },
+            {
+              "action": "Write d2 03 00 00 00 3e d7 b9 to fff2.",
+              "actor": "client",
+              "expect": "A 129-byte reply starting d2 03 7c. Otherwise try the 0x81 and then the A5 read."
+            },
+            {
+              "action": "Poll the matching runtime read every few seconds, one request at a time.",
+              "actor": "client"
+            }
+          ],
+          "timing": {
+            "notes": "The vendor apps poll about every 2.5 to 5 s in the captures.",
+            "poll_interval_s": "2.5-5"
+          },
+          "troubleshooting": [
+            {
+              "causes": [
+                "A community project reports that turning on cloud mode disables Bluetooth on Wi-Fi modules."
+              ],
+              "symptom": "The pack stopped advertising after it was put on Wi-Fi."
+            },
+            {
+              "causes": [
+                "One community client reports newer DL/JHB firmware that uses service 0000ff00 with ff01 (notify) and ff02 (write) instead. Not confirmed elsewhere."
+              ],
+              "symptom": "Subscribing to fff1 is refused."
+            }
+          ],
+          "type": "ble_direct",
+          "verified": false
+        }
+      ],
+      "notes": "Nothing to provision. Connect, subscribe to fff1, find the generation, then poll.",
+      "rejoin": {
+        "in_place_supported": true,
+        "notes": "No network membership over Bluetooth. A new client just connects.",
+        "requires_factory_reset": false
+      },
+      "required": false
+    },
+    "testing": {
+      "notes": "Not run on our hardware. The 0xD2 reads, the clock write and the active balance switch were seen in two public captures of real packs (2021 and 2024). The MOSFET switch is from the vendor document, the vendor app and a community report of a capture. 0x81 is from the vendor app and two community clients. 0xA5 over Bluetooth is from one community client and the vendor's wired document.\n",
+      "status": "untested"
+    },
+    "type": "battery-bms",
+    "variants": [
+      {
+        "model": "0xD2 generation"
+      },
+      {
+        "model": "0x81 generation"
+      },
+      {
+        "model": "0xA5 generation"
+      }
+    ]
+  },
+  "entities": [
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "device_class": "voltage",
+      "name": "Voltage",
+      "platform": "sensor",
+      "precision": 0.1,
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "pack_voltage"
+      },
+      "unit": "V",
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "device_class": "current",
+      "name": "Current",
+      "notes": "Positive = charging.",
+      "platform": "sensor",
+      "precision": 0.1,
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "current"
+      },
+      "unit": "A",
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "device_class": "battery",
+      "name": "State of Charge",
+      "platform": "sensor",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "state_of_charge"
+      },
+      "unit": "%",
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "name": "Remaining Capacity",
+      "platform": "sensor",
+      "precision": 0.1,
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "remaining_capacity"
+      },
+      "unit": "Ah",
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "icon": "mdi:battery-sync",
+      "name": "Cycle Count",
+      "platform": "sensor",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "cycle_count"
+      },
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "name": "Activity",
+      "platform": "sensor",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "activity"
+      },
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "device_class": "voltage",
+      "name": "Highest Cell Voltage",
+      "platform": "sensor",
+      "precision": 0.001,
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "max_cell_voltage"
+      },
+      "unit": "V",
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "device_class": "voltage",
+      "name": "Lowest Cell Voltage",
+      "platform": "sensor",
+      "precision": 0.001,
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "min_cell_voltage"
+      },
+      "unit": "V",
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "device_class": "voltage",
+      "name": "Cell Voltage Difference",
+      "platform": "sensor",
+      "precision": 0.001,
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "cell_voltage_difference"
+      },
+      "unit": "V",
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "device_class": "temperature",
+      "name": "Temperature 1",
+      "platform": "sensor",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "temperature_1"
+      },
+      "unit": "C",
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "device_class": "temperature",
+      "name": "Highest Temperature",
+      "platform": "sensor",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "max_temperature"
+      },
+      "unit": "C",
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "device_class": "power",
+      "name": "Power",
+      "notes": "Not seen above zero in a capture. Voltage times current is a safer source.",
+      "platform": "sensor",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "power"
+      },
+      "unit": "W",
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "name": "Balancing",
+      "platform": "binary_sensor",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "is_on": "balancing"
+      },
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "name": "Faults 1",
+      "notes": "Raw bit word. Names are in payload_formats.D2FaultBits.",
+      "platform": "sensor",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "fault_status_1"
+      },
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "name": "Faults 2",
+      "notes": "Raw bit word. Names are in payload_formats.D2FaultBits.",
+      "platform": "sensor",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "fault_status_2"
+      },
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "commands": {
+        "poll": "d2_read_runtime"
+      },
+      "name": "Faults 3",
+      "notes": "Raw bit word. Names are in payload_formats.D2FaultBits.",
+      "platform": "sensor",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "value": "fault_status_3"
+      },
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "command_characteristic": "0000fff2-0000-1000-8000-00805f9b34fb",
+      "commands": {
+        "turn_off": "d2_charge_mosfet_off",
+        "turn_on": "d2_charge_mosfet_on"
+      },
+      "name": "Charge MOSFET",
+      "notes": "Both directions are advanced. Read the state back after writing: the echo is not proof. A protection can hold the MOSFET off whatever this is set to.",
+      "platform": "switch",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "is_on": "charge_mosfet"
+      },
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "command_characteristic": "0000fff2-0000-1000-8000-00805f9b34fb",
+      "commands": {
+        "turn_off": "d2_discharge_mosfet_off",
+        "turn_on": "d2_discharge_mosfet_on"
+      },
+      "name": "Discharge MOSFET",
+      "notes": "Both directions are advanced. Read the state back after writing: the echo is not proof. A protection can hold the MOSFET off whatever this is set to.",
+      "platform": "switch",
+      "state_characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "state_mapping": {
+        "is_on": "discharge_mosfet"
+      },
+      "variants": [
+        "0xD2 generation"
+      ]
+    },
+    {
+      "command_characteristic": "0000fff2-0000-1000-8000-00805f9b34fb",
+      "commands": {
+        "turn_off": "d2_active_balance_off",
+        "turn_on": "d2_active_balance_on"
+      },
+      "name": "Active Balancer",
+      "notes": "State is register 0xCF, the last word of d2_read_state_block. Only packs with an active balancer.",
+      "platform": "switch",
+      "variants": [
+        "0xD2 generation"
+      ]
+    }
+  ],
+  "evidence": {
+    "documentation_review": "The vendor Modbus sheet gives registers 0x00-0xF3 with scales. The vendor UART/RS485 V1.2 document gives the A5 frame and IDs 0x90-0x98. Address 0x80 is assigned there to the Bluetooth app.\n",
+    "open_implementations": "esphome-daly-bms and aiobmsble agree on the 0xD2 map. batmon-ha is the source for 0xA5 over Bluetooth, the 0xD9 and 0xDA switches and the ff00 service report.\n",
+    "open_questions": [
+      "Which byte of each fault register holds bits 0-7?",
+      "Does a 0x81 pack answer as described? No capture was available.",
+      "What do registers 0xF0-0xF3 expect as a value?",
+      "What do the three values of register 0xE2 do?"
+    ]
+  },
+  "helpful_urls": [
+    {
+      "description": "ESPHome component for 0xD2 and 0x81 packs, with captures and the vendor register sheet.",
+      "title": "syssi/esphome-daly-bms",
+      "url": "https://github.com/syssi/esphome-daly-bms"
+    },
+    {
+      "description": "Home Assistant add-on. Supports the legacy A5 frame over Bluetooth.",
+      "title": "fl4p/batmon-ha",
+      "url": "https://github.com/fl4p/batmon-ha"
+    },
+    {
+      "description": "Arduino library for the wired A5 protocol, with the vendor's protocol documents.",
+      "title": "maland16/daly-bms-uart",
+      "url": "https://github.com/maland16/daly-bms-uart"
+    },
+    {
+      "description": "Vendor manual for the H, K, M and S series: wiring, Bluetooth module and the SMART BMS app. About 74 MB.",
+      "kind": "manual",
+      "title": "Daly H/K/M/S series Smart BMS manual (PDF)",
+      "url": "https://www.dalybms.com/uploads/HKMS-Series-Smart-BMS-manual.pdf"
+    },
+    {
+      "description": "Two-page vendor manual for the older Smart BMS, the A5 generation.",
+      "kind": "manual",
+      "title": "Daly old-series Smart BMS manual (PDF)",
+      "url": "https://www.dalybms.com/uploads/Old-Series-Smart-BMS-Manual.pdf"
+    }
+  ],
+  "payload_formats": {
+    "A5Reply": {
+      "description": "Legacy reply frame, 13 bytes: A5, 01, data ID, 08, eight data bytes, sum of the first 12 bytes modulo 256. Layouts are from the vendor's wired V1.2 document. Multi-byte values are big-endian.",
+      "fields": [
+        {
+          "description": "Pack voltage u16 x 0.1 V; measured sum u16 x 0.1 V; current u16, (raw - 30000) x 0.1 A; SOC u16 x 0.1 %.",
+          "name": "0x90"
+        },
+        {
+          "description": "Highest cell u16 mV; its number u8; lowest cell u16 mV; its number u8.",
+          "name": "0x91"
+        },
+        {
+          "description": "Highest temperature u8 - 40 C; its sensor; lowest temperature u8 - 40 C; its sensor.",
+          "name": "0x92"
+        },
+        {
+          "description": "Activity u8 (0 idle, 1 charge, 2 discharge); charge MOSFET u8; discharge MOSFET u8; heartbeat u8; remaining capacity u32 mAh.",
+          "name": "0x93"
+        },
+        {
+          "description": "Cell count u8; sensor count u8; charger present u8; load present u8; DI1-4 and DO1-4 bits u8; then cycle count u16 in community code (reserved in the document).",
+          "name": "0x94"
+        },
+        {
+          "description": "Frame number u8, then three cell voltages u16 mV. ceil(cells / 3) frames.",
+          "name": "0x95"
+        },
+        {
+          "description": "Frame number u8, then seven temperatures u8 - 40 C. ceil(sensors / 7) frames.",
+          "name": "0x96"
+        },
+        {
+          "description": "48 balancing bits, bit 0 = cell 1.",
+          "name": "0x97"
+        },
+        {
+          "description": "Seven bytes of fault bits. The first six follow D2FaultBits; byte 6 adds current module fault, pack voltage detection fault, short circuit, low-voltage charging forbidden. Byte 7 is a fault code.",
+          "name": "0x98"
+        }
+      ],
+      "parse_rules": [
+        "Two sources disagree on the sign of the current: the offset is the same as 0xD2, but a comment in the community client says negative is charging. Check on a real pack.",
+        "Two sources disagree on frame numbers in 0x95: the document starts at 0, the community client expects 1."
+      ]
+    },
+    "D2DeviceInfo": {
+      "description": "Reply to d2_read_device_info: 69 bytes.",
+      "fields": [
+        {
+          "description": "ASCII padded with zeros. On the 2024 capture the text was stored in reverse order.",
+          "length": 16,
+          "name": "software_version",
+          "offset": 3,
+          "type": "string"
+        },
+        {
+          "description": "ASCII. Reversed on the 2024 capture.",
+          "length": 16,
+          "name": "hardware_version",
+          "offset": 19,
+          "type": "string"
+        },
+        {
+          "description": "ASCII. The default text is BMS. May hold an owner's own code.",
+          "length": 32,
+          "name": "machine_code",
+          "offset": 35,
+          "type": "string"
+        }
+      ],
+      "parse_rules": [
+        "The vendor app reverses the two version strings before showing them. If a string looks backwards, reverse it: 303E-032DG-SMB is BMS-GD230-E303 stored backwards."
+      ]
+    },
+    "D2FaultBits": {
+      "description": "Bit names for fault_status_1 to 3 (registers 0x3A-0x3C) from the vendor document. L1 is a warning, L2 is the protection trip. See protocol_details.fault_bits for the table.",
+      "parse_rules": [
+        "Unsure: bit order across the two bytes. The document says byte 0 then byte 1. Registers are sent high byte first, so byte 0 may be the first byte on the wire (bits 8-15 of the word) rather than the low byte. Both captures read zero, so it has not been checked.",
+        "The table numbers byte 0 as bits 0-7 and byte 1 as bits 8-15, in the document's order.",
+        "Register 0x3D has no names."
+      ]
+    },
+    "D2GpsBlock": {
+      "description": "Reply to d2_read_gps. Vendor document only; no capture of a pack with GPS.",
+      "fields": [
+        {
+          "description": "0xA5 = valid.",
+          "endianness": "big",
+          "length": 2,
+          "name": "valid",
+          "offset": 3,
+          "type": "uint16"
+        },
+        {
+          "description": "E or W. Encoding not stated.",
+          "length": 2,
+          "name": "longitude_hemisphere",
+          "offset": 5
+        },
+        {
+          "description": "Degrees. Word order assumed high word first.",
+          "endianness": "big",
+          "length": 4,
+          "name": "longitude",
+          "offset": 7,
+          "scale": 1e-06,
+          "type": "uint32"
+        },
+        {
+          "description": "S or N.",
+          "length": 2,
+          "name": "latitude_hemisphere",
+          "offset": 11
+        },
+        {
+          "description": "Degrees. Word order assumed high word first.",
+          "endianness": "big",
+          "length": 4,
+          "name": "latitude",
+          "offset": 13,
+          "scale": 1e-06,
+          "type": "uint32"
+        },
+        {
+          "endianness": "big",
+          "length": 2,
+          "name": "speed",
+          "offset": 17,
+          "scale": 0.1,
+          "type": "uint16",
+          "unit": "km/h"
+        },
+        {
+          "endianness": "big",
+          "length": 2,
+          "name": "altitude",
+          "offset": 19,
+          "type": "uint16",
+          "unit": "m"
+        },
+        {
+          "endianness": "big",
+          "length": 2,
+          "name": "satellites",
+          "offset": 21,
+          "type": "uint16"
+        }
+      ]
+    },
+    "D2Settings": {
+      "description": "Reply to d2_read_settings: registers 0x80-0xA8, 87 bytes. Offsets are into the whole reply. All are u16 big-endian.",
+      "fields": [
+        {
+          "description": "Register 0x80, u16 big-endian: 0.1 Ah.",
+          "name": "rated_capacity",
+          "offset": 3
+        },
+        {
+          "description": "Register 0x81, u16 big-endian: mV.",
+          "name": "cell_reference_voltage",
+          "offset": 5
+        },
+        {
+          "description": "Register 0x82, u16 big-endian: count.",
+          "name": "acquisition_board_count",
+          "offset": 7
+        },
+        {
+          "description": "Register 0x83, u16 big-endian: count, three registers.",
+          "name": "cells_on_boards_1_to_3",
+          "offset": 9
+        },
+        {
+          "description": "Register 0x86, u16 big-endian: count, three registers.",
+          "name": "sensors_on_boards_1_to_3",
+          "offset": 15
+        },
+        {
+          "description": "Register 0x89, u16 big-endian: 0 LiFePO4, 1 NMC, 2 LTO.",
+          "name": "chemistry",
+          "offset": 21
+        },
+        {
+          "description": "Register 0x8A, u16 big-endian: s.",
+          "name": "sleep_wait",
+          "offset": 23
+        },
+        {
+          "description": "Register 0x8B, u16 big-endian: mV, two registers.",
+          "name": "cell_overvoltage_level_1 / level_2",
+          "offset": 25
+        },
+        {
+          "description": "Register 0x8D, u16 big-endian: mV, two registers.",
+          "name": "cell_undervoltage_level_1 / level_2",
+          "offset": 29
+        },
+        {
+          "description": "Register 0x8F, u16 big-endian: 0.1 V, two registers.",
+          "name": "pack_overvoltage_level_1 / level_2",
+          "offset": 33
+        },
+        {
+          "description": "Register 0x91, u16 big-endian: 0.1 V, two registers.",
+          "name": "pack_undervoltage_level_1 / level_2",
+          "offset": 37
+        },
+        {
+          "description": "Register 0x93, u16 big-endian: (raw - 30000) x 0.1 A, two registers.",
+          "name": "charge_overcurrent_level_1 / level_2",
+          "offset": 41
+        },
+        {
+          "description": "Register 0x95, u16 big-endian: (raw - 30000) x 0.1 A, two registers.",
+          "name": "discharge_overcurrent_level_1 / level_2",
+          "offset": 45
+        },
+        {
+          "description": "Register 0x97, u16 big-endian: raw - 40 C, two registers.",
+          "name": "charge_overtemperature_level_1 / level_2",
+          "offset": 49
+        },
+        {
+          "description": "Register 0x99, u16 big-endian: raw - 40 C, two registers.",
+          "name": "charge_undertemperature_level_1 / level_2",
+          "offset": 53
+        },
+        {
+          "description": "Register 0x9B, u16 big-endian: raw - 40 C, two registers.",
+          "name": "discharge_overtemperature_level_1 / level_2",
+          "offset": 57
+        },
+        {
+          "description": "Register 0x9D, u16 big-endian: raw - 40 C, two registers.",
+          "name": "discharge_undertemperature_level_1 / level_2",
+          "offset": 61
+        },
+        {
+          "description": "Register 0x9F, u16 big-endian: mV, two registers.",
+          "name": "cell_difference_level_1 / level_2",
+          "offset": 65
+        },
+        {
+          "description": "Register 0xA1, u16 big-endian: C, two registers.",
+          "name": "temperature_difference_level_1 / level_2",
+          "offset": 69
+        },
+        {
+          "description": "Register 0xA3, u16 big-endian: mV.",
+          "name": "balance_start_voltage",
+          "offset": 73
+        },
+        {
+          "description": "Register 0xA4, u16 big-endian: mV.",
+          "name": "balance_start_difference",
+          "offset": 75
+        },
+        {
+          "description": "Register 0xA5, u16 big-endian: 0 off, 1 on.",
+          "name": "charge_mosfet_switch",
+          "offset": 77
+        },
+        {
+          "description": "Register 0xA6, u16 big-endian: 0 off, 1 on.",
+          "name": "discharge_mosfet_switch",
+          "offset": 79
+        },
+        {
+          "description": "Register 0xA7, u16 big-endian: 0.1 %.",
+          "name": "soc_setting",
+          "offset": 81
+        },
+        {
+          "description": "Register 0xA8, u16 big-endian: raw - 40 C.",
+          "name": "mos_overtemperature_alarm",
+          "offset": 83
+        }
+      ],
+      "parse_rules": [
+        "These are the protection limits. They can be written with function 0x06 to the same register, and the BMS asks for no password. This spec names no command for that on purpose."
+      ]
+    },
+    "X81DeviceInfo": {
+      "description": "Reply to x81_read_device_info. One community client.",
+      "fields": [
+        {
+          "length": 28,
+          "name": "software_version",
+          "offset": 3,
+          "type": "string"
+        },
+        {
+          "length": 14,
+          "name": "hardware_version",
+          "offset": 31,
+          "type": "string"
+        },
+        {
+          "description": "Identifies the pack. Do not log it.",
+          "length": 14,
+          "name": "serial_number",
+          "offset": 45,
+          "type": "string"
+        }
+      ]
+    },
+    "X81Realtime": {
+      "description": "0x81 generation. Two replies, each starting 51 03. Register numbers below; byte offset in the reply is 3 + 2 x (register - first register). From the vendor app and one community client. No capture.",
+      "fields": [
+        {
+          "description": "Registers 0x00-0x2F, 48 slots, mV.",
+          "name": "cell_voltages"
+        },
+        {
+          "description": "Registers 0x30-0x37, raw minus 40 C.",
+          "name": "temperatures"
+        },
+        {
+          "description": "Register 0x38, first reply.",
+          "endianness": "big",
+          "length": 2,
+          "name": "pack_voltage",
+          "offset": 115,
+          "scale": 0.1,
+          "type": "uint16",
+          "unit": "V"
+        },
+        {
+          "description": "Register 0x39, first reply.",
+          "endianness": "big",
+          "length": 2,
+          "name": "current",
+          "offset": 117,
+          "scale": 0.1,
+          "type": "uint16",
+          "unit": "A",
+          "value_offset": -3000
+        },
+        {
+          "description": "Register 0x3A, first reply.",
+          "endianness": "big",
+          "length": 2,
+          "name": "state_of_charge",
+          "offset": 119,
+          "scale": 0.1,
+          "type": "uint16",
+          "unit": "%"
+        },
+        {
+          "description": "Register 0x3C, first reply.",
+          "endianness": "big",
+          "length": 2,
+          "name": "cell_count",
+          "offset": 123,
+          "type": "uint16"
+        },
+        {
+          "description": "Register 0x3D, first reply.",
+          "endianness": "big",
+          "length": 2,
+          "name": "temperature_sensor_count",
+          "offset": 125,
+          "type": "uint16"
+        },
+        {
+          "description": "Register 0x4B, second reply.",
+          "endianness": "big",
+          "length": 2,
+          "name": "remaining_capacity",
+          "offset": 23,
+          "scale": 0.1,
+          "type": "uint16",
+          "unit": "Ah"
+        },
+        {
+          "description": "Register 0x4C, second reply.",
+          "endianness": "big",
+          "length": 2,
+          "name": "cycle_count",
+          "offset": 25,
+          "type": "uint16"
+        },
+        {
+          "description": "Register 0x4D, second reply.",
+          "endianness": "big",
+          "length": 2,
+          "name": "balancing",
+          "offset": 27,
+          "type": "uint16"
+        },
+        {
+          "description": "Register 0x52, second reply. 1 = on.",
+          "endianness": "big",
+          "length": 2,
+          "name": "charge_mosfet",
+          "offset": 37,
+          "type": "uint16"
+        },
+        {
+          "description": "Register 0x53, second reply. 1 = on.",
+          "endianness": "big",
+          "length": 2,
+          "name": "discharge_mosfet",
+          "offset": 39,
+          "type": "uint16"
+        },
+        {
+          "description": "Register 0x55, second reply. 1 = on.",
+          "endianness": "big",
+          "length": 2,
+          "name": "heater",
+          "offset": 43,
+          "type": "uint16"
+        },
+        {
+          "description": "Registers 0x6D-0x6E, second reply. Not labelled.",
+          "length": 4,
+          "name": "fault_bits",
+          "offset": 91,
+          "type": "bytes"
+        }
+      ],
+      "parse_rules": [
+        "Both 62-register replies, 0xD2 runtime and the second 0x81 block, have byte count 0x7C. Tell them apart by byte 0 and by which request is outstanding."
+      ]
+    }
+  },
+  "protocol_details": {
+    "bluetooth_module": {
+      "notes": "The HLK-B40 module adds service 02f00000-0000-0000-0000-00000000fe00. Writing the ASCII text HiLink to 02f00000-0000-0000-0000-00000000ff05 unlocks the module's AT commands; reading it back gives 01 00. The text is the same on every unit. Battery reads and writes do not need it. Then AT+VER=? with CR LF on ...ff04 returns the module version. AT+NAME= and AT+BAND= on fff3 change the name and the UART speed. A wrong speed cuts the module off from the BMS. ff01 and ff02 carry module firmware.\n",
+      "verification": "reported"
+    },
+    "fault_bits": {
+      "registers": {
+        "0x3A": {
+          "0": "cell voltage high L1",
+          "1": "cell voltage high L2",
+          "10": "charge temperature low L1",
+          "11": "charge temperature low L2",
+          "12": "discharge temperature high L1",
+          "13": "discharge temperature high L2",
+          "14": "discharge temperature low L1",
+          "15": "discharge temperature low L2",
+          "2": "cell voltage low L1",
+          "3": "cell voltage low L2",
+          "4": "pack voltage high L1",
+          "5": "pack voltage high L2",
+          "6": "pack voltage low L1",
+          "7": "pack voltage low L2",
+          "8": "charge temperature high L1",
+          "9": "charge temperature high L2"
+        },
+        "0x3B": {
+          "0": "charge current high L1",
+          "1": "charge current high L2",
+          "10": "temperature difference high L1",
+          "11": "temperature difference high L2",
+          "2": "discharge current high L1",
+          "3": "discharge current high L2",
+          "4": "SOC high L1",
+          "5": "SOC high L2",
+          "6": "SOC low L1",
+          "7": "SOC low L2",
+          "8": "cell difference high L1",
+          "9": "cell difference high L2"
+        },
+        "0x3C": {
+          "0": "charge MOSFET hot",
+          "1": "discharge MOSFET hot",
+          "10": "cell temperature sensor fault",
+          "11": "EEPROM fault",
+          "12": "clock fault",
+          "13": "precharge failed",
+          "14": "vehicle communication lost",
+          "15": "internal communication fault",
+          "2": "charge MOSFET sensor fault",
+          "3": "discharge MOSFET sensor fault",
+          "4": "charge MOSFET stuck",
+          "5": "discharge MOSFET stuck",
+          "6": "charge MOSFET open circuit",
+          "7": "discharge MOSFET open circuit",
+          "8": "front-end chip fault",
+          "9": "cell sense wire lost"
+        }
+      }
+    },
+    "firmware_update": {
+      "notes": "Main-board updates use registers 0xF01-0xF05 with address 0x81, or A5 frames to address 0x40 on older boards. The image comes from the vendor's server against a per-device code. Not written up here, because a failed update leaves a pack without protection.\n",
+      "verification": "reported"
+    },
+    "other_d2_registers": [
+      {
+        "meaning": "Settings password, 6 ASCII characters. Readable.",
+        "register": "0xC9-0xCB",
+        "verification": "reported"
+      },
+      {
+        "meaning": "Production date, YY MM DD 00.",
+        "register": "0xCC-0xCD",
+        "verification": "reported"
+      },
+      {
+        "meaning": "Two sources disagree: the app and a capture read cell count here. The vendor sheet says 0xCE-0xE5 is an IP address as text.",
+        "register": "0xCE",
+        "verification": "hypothesis"
+      },
+      {
+        "meaning": "Probably an anti-theft or rental lock on discharge, values 0, 1 or 2. The vendor app fetches the value from its cloud and writes it here. A local client should never write it.",
+        "register": "0xE2",
+        "verification": "hypothesis"
+      },
+      {
+        "meaning": "An unlabelled enable switch in the app.",
+        "register": "0xE6",
+        "verification": "hypothesis"
+      },
+      {
+        "meaning": "Cell voltages 33-48, mV (vendor sheet).",
+        "register": "0x47-0x56",
+        "verification": "reported"
+      },
+      {
+        "meaning": "The vendor sheet uses 0x0C in an enable-discharge example. A community client found that it echoes but switches nothing. Use 0xA6.",
+        "register": "0x0C / 0x0D",
+        "verification": "reported"
+      }
+    ],
+    "test_vectors": {
+      "note": "Requests were recomputed. The reply is from a public capture of a real 16-cell pack (dreadnought/python-daly-bms issue 9).",
+      "requests": [
+        {
+          "command": "d2_read_runtime",
+          "hex": "d2 03 00 00 00 3e d7 b9"
+        },
+        {
+          "command": "d2_read_device_info",
+          "hex": "d2 03 00 a9 00 20 87 91"
+        },
+        {
+          "command": "d2_charge_mosfet_off",
+          "hex": "d2 06 00 a5 00 00 8a 4a"
+        },
+        {
+          "command": "a5_read_cell_voltages",
+          "hex": "a5 80 95 08 00 00 00 00 00 00 00 00 c2"
+        }
+      ],
+      "runtime_reply": {
+        "decodes_to": {
+          "cell_count": 16,
+          "cell_difference_v": 0.003,
+          "charge_mosfet": 1,
+          "current_a": 0.0,
+          "discharge_mosfet": 1,
+          "max_cell_v": 3.712,
+          "min_cell_v": 3.709,
+          "pack_voltage_v": 59.3,
+          "remaining_capacity_ah": 13.9,
+          "state_of_charge_pct": 53.0,
+          "temperature_1_c": 28
+        },
+        "hex": "d2037c0e7d0e7d0e7e0e7e0e7f0e7e0e7e0e7e0e800e7f0e7e0e7f0e7f0e7f0e7f0e7f0000000000000000000000000000000000000000000000000000000000000000004400280028000000000000000000000251753002120e800e7d004400440000008b0010000100000000000100010e7e000300000000000000000000ae6a"
+      }
+    },
+    "wifi_modules": {
+      "notes": "Probably also reachable on the LAN, from app code only: send the ASCII text HLK to UDP port 988 by broadcast and the module answers with JSON. Then open TCP port 9999 and exchange the same Modbus frames.\n",
+      "verification": "hypothesis"
+    },
+    "x81_registers": {
+      "clock_probe": "The Pro app probes this generation by writing its clock: 81 10 01 23 00 03, six time bytes, CRC. A reply within 500 ms selects 0x81.",
+      "map": {
+        "0x101": "cell count (D2 0xCE)",
+        "0x113": "chemistry (D2 0x89)",
+        "0x114": "cell reference voltage (D2 0x81)",
+        "0x115": "sleep wait (D2 0x8A, unsure)",
+        "0x116": "SOC setting (D2 0xA7)",
+        "0x119": "active balance switch (D2 0xCF)",
+        "0x11A": "balance start voltage (D2 0xA3)",
+        "0x11B": "balance start difference (D2 0xA4)",
+        "0x11C": "balance current (D2 0xD0, unsure)",
+        "0x121": "charge MOSFET",
+        "0x122": "discharge MOSFET",
+        "0x123-0x125": "clock",
+        "0x128-0x12A": "settings password",
+        "0x12B-0x12C": "communication mode and inverter protocol (D2 0xD1-0xD2)",
+        "0x12E": "force start (D2 0xD7)",
+        "0x130-0x15F": "alarm limits (D2 0x8B-0xA2)",
+        "0x1F7": "heating (D2 0xD8)",
+        "0xF2": "zero the current sensor"
+      },
+      "notes": "0x81 settings registers, from the vendor app. Same scales as the 0xD2 register on the left where one exists.",
+      "verification": "reported"
+    }
+  },
+  "remaining_unknowns": [
+    "Exact model coverage of each generation. Only K-series and two unnamed packs are evidenced.",
+    "Fault bit order and the meaning of fault_status_4.",
+    "MOSFET temperature register on packs where it is not reserved.",
+    "Blocks 0x63-0x7E and 0xDF-0xEF, which read 0xFFFF in the capture.",
+    "History record layout."
+  ],
+  "services": [
+    {
+      "characteristics": [
+        {
+          "format": [
+            {
+              "length": 1,
+              "name": "address",
+              "notes": "0xD2 (210) on this generation. 0x51 means a 0x81-generation pack, whose layout is different: do not decode it with these fields.",
+              "offset": 0,
+              "role": "framing",
+              "type": "uint8"
+            },
+            {
+              "length": 1,
+              "name": "function",
+              "notes": "0x03 for a read reply.",
+              "offset": 1,
+              "role": "framing",
+              "type": "uint8"
+            },
+            {
+              "length": 1,
+              "name": "byte_count",
+              "notes": "124 for this block.",
+              "offset": 2,
+              "role": "framing",
+              "type": "uint8"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_1_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 3,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_2_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 5,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_3_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 7,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_4_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 9,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_5_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 11,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_6_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 13,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_7_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 15,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_8_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 17,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_9_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 19,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_10_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 21,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_11_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 23,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_12_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 25,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_13_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 27,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_14_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 29,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_15_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 31,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_16_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 33,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_17_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 35,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_18_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 37,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_19_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 39,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_20_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 41,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_21_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 43,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_22_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 45,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_23_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 47,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_24_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 49,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_25_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 51,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_26_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 53,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_27_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 55,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_28_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 57,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_29_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 59,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_30_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 61,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_31_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 63,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_32_voltage",
+              "no_reading": {
+                "values": {
+                  "0": "no cell in this slot"
+                }
+              },
+              "offset": 65,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "big",
+              "length": 2,
+              "name": "temperature_1",
+              "no_reading": {
+                "values": {
+                  "0": "no sensor",
+                  "255": "no sensor"
+                }
+              },
+              "notes": "Only the first temperature_sensor_count entries are real. Unused slots were seen as raw 0 and as raw 40 (0 C).",
+              "offset": 67,
+              "type": "uint16",
+              "unit": "C",
+              "value_offset": -40
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "big",
+              "length": 2,
+              "name": "temperature_2",
+              "no_reading": {
+                "values": {
+                  "0": "no sensor",
+                  "255": "no sensor"
+                }
+              },
+              "notes": "As temperature_1.",
+              "offset": 69,
+              "type": "uint16",
+              "unit": "C",
+              "value_offset": -40
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "big",
+              "length": 2,
+              "name": "temperature_3",
+              "no_reading": {
+                "values": {
+                  "0": "no sensor",
+                  "255": "no sensor"
+                }
+              },
+              "notes": "As temperature_1.",
+              "offset": 71,
+              "type": "uint16",
+              "unit": "C",
+              "value_offset": -40
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "big",
+              "length": 2,
+              "name": "temperature_4",
+              "no_reading": {
+                "values": {
+                  "0": "no sensor",
+                  "255": "no sensor"
+                }
+              },
+              "notes": "As temperature_1.",
+              "offset": 73,
+              "type": "uint16",
+              "unit": "C",
+              "value_offset": -40
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "big",
+              "length": 2,
+              "name": "temperature_5",
+              "no_reading": {
+                "values": {
+                  "0": "no sensor",
+                  "255": "no sensor"
+                }
+              },
+              "notes": "As temperature_1.",
+              "offset": 75,
+              "type": "uint16",
+              "unit": "C",
+              "value_offset": -40
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "big",
+              "length": 2,
+              "name": "temperature_6",
+              "no_reading": {
+                "values": {
+                  "0": "no sensor",
+                  "255": "no sensor"
+                }
+              },
+              "notes": "As temperature_1.",
+              "offset": 77,
+              "type": "uint16",
+              "unit": "C",
+              "value_offset": -40
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "big",
+              "length": 2,
+              "name": "temperature_7",
+              "no_reading": {
+                "values": {
+                  "0": "no sensor",
+                  "255": "no sensor"
+                }
+              },
+              "notes": "As temperature_1.",
+              "offset": 79,
+              "type": "uint16",
+              "unit": "C",
+              "value_offset": -40
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "big",
+              "length": 2,
+              "name": "temperature_8",
+              "no_reading": {
+                "values": {
+                  "0": "no sensor",
+                  "255": "no sensor"
+                }
+              },
+              "notes": "As temperature_1.",
+              "offset": 81,
+              "type": "uint16",
+              "unit": "C",
+              "value_offset": -40
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "pack_voltage",
+              "offset": 83,
+              "scale": 0.1,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "current",
+              "endianness": "big",
+              "length": 2,
+              "name": "current",
+              "notes": "Amps = (raw - 30000) / 10. Above 30000 is charging.",
+              "offset": 85,
+              "scale": 0.1,
+              "type": "uint16",
+              "unit": "A",
+              "value_offset": -3000
+            },
+            {
+              "device_class": "battery",
+              "endianness": "big",
+              "length": 2,
+              "name": "state_of_charge",
+              "offset": 87,
+              "scale": 0.1,
+              "type": "uint16",
+              "unit": "%"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "max_cell_voltage",
+              "offset": 89,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "min_cell_voltage",
+              "offset": 91,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "big",
+              "length": 2,
+              "name": "max_temperature",
+              "offset": 93,
+              "type": "uint16",
+              "unit": "C",
+              "value_offset": -40
+            },
+            {
+              "device_class": "temperature",
+              "endianness": "big",
+              "length": 2,
+              "name": "min_temperature",
+              "offset": 95,
+              "type": "uint16",
+              "unit": "C",
+              "value_offset": -40
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "activity",
+              "offset": 97,
+              "type": "uint16",
+              "values": {
+                "0": "idle",
+                "1": "charging",
+                "2": "discharging"
+              }
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "remaining_capacity",
+              "offset": 99,
+              "scale": 0.1,
+              "type": "uint16",
+              "unit": "Ah"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_count",
+              "offset": 101,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "temperature_sensor_count",
+              "offset": 103,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "cycle_count",
+              "offset": 105,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "balancing",
+              "notes": "1 = balancing. The vendor app also treats 0x3F as active balancing (reported).",
+              "offset": 107,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "charge_mosfet",
+              "offset": 109,
+              "type": "uint16",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "discharge_mosfet",
+              "offset": 111,
+              "type": "uint16",
+              "values": {
+                "0": "off",
+                "1": "on"
+              }
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "average_cell_voltage",
+              "offset": 113,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "voltage",
+              "endianness": "big",
+              "length": 2,
+              "name": "cell_voltage_difference",
+              "offset": 115,
+              "scale": 0.001,
+              "type": "uint16",
+              "unit": "V"
+            },
+            {
+              "device_class": "power",
+              "endianness": "big",
+              "length": 2,
+              "name": "power",
+              "notes": "Vendor document says W. One vendor app shows raw / 1000 as kW, which agrees. Zero in both captures, so the scale has not been seen on air. The sign convention is not stated.",
+              "offset": 117,
+              "type": "uint16",
+              "unit": "W"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "fault_status_1",
+              "notes": "Bit flags: cell voltage, pack voltage and temperature alarms. Bit names are in payload_formats.D2FaultBits. 1 = active.",
+              "offset": 119,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "fault_status_2",
+              "notes": "Bit flags: current, SOC and difference alarms. Bit names are in payload_formats.D2FaultBits. 1 = active.",
+              "offset": 121,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "fault_status_3",
+              "notes": "Bit flags: hardware faults. Bit names are in payload_formats.D2FaultBits. 1 = active.",
+              "offset": 123,
+              "type": "uint16"
+            },
+            {
+              "endianness": "big",
+              "length": 2,
+              "name": "fault_status_4",
+              "notes": "Bit flags: not labelled by the vendor document. Bit names are in payload_formats.D2FaultBits. 1 = active.",
+              "offset": 125,
+              "type": "uint16"
+            },
+            {
+              "endianness": "little",
+              "length": 2,
+              "name": "crc",
+              "notes": "CRC-16/MODBUS over bytes 0-126, low byte first.",
+              "offset": 127,
+              "role": "framing",
+              "type": "uint16"
+            }
+          ],
+          "format_match": {
+            "notes": "0xD2. Also check that byte 2 is 124 before decoding: shorter 0xD2 replies are other blocks.",
+            "offset": 0,
+            "value": 210
+          },
+          "name": "Reply notify",
+          "notes": "All replies arrive here. The format covers a whole d2_read_runtime reply of 129 bytes. Everything else is in payload_formats.",
+          "properties": [
+            "read",
+            "notify"
+          ],
+          "role": "notify",
+          "uuid": "0000fff1-0000-1000-8000-00805f9b34fb"
+        },
+        {
+          "commands": {
+            "a5_charge_mosfet_off": {
+              "advanced": true,
+              "advanced_reason": "Stops the pack charging until it is switched on again. A pack on solar or a charger can then run flat. Undo with a5_charge_mosfet_on.",
+              "description": "Legacy A5 generation: charge MOSFET off (data ID 0xDA, data 00).",
+              "value": [
+                165,
+                128,
+                218,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                7
+              ],
+              "verification": "reported"
+            },
+            "a5_charge_mosfet_on": {
+              "advanced": true,
+              "advanced_reason": "Lets current flow into the pack again.",
+              "description": "Legacy A5 generation: charge MOSFET on (data ID 0xDA, data 01).",
+              "value": [
+                165,
+                128,
+                218,
+                8,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                8
+              ],
+              "verification": "reported"
+            },
+            "a5_discharge_mosfet_off": {
+              "advanced": true,
+              "advanced_reason": "Cuts power to everything the battery feeds, at once. Undo with a5_discharge_mosfet_on from a client that can still reach the pack.",
+              "description": "Legacy A5 generation: discharge MOSFET off (data ID 0xD9, data 00).",
+              "value": [
+                165,
+                128,
+                217,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                6
+              ],
+              "verification": "reported"
+            },
+            "a5_discharge_mosfet_on": {
+              "advanced": true,
+              "advanced_reason": "Re-energises everything wired to the pack.",
+              "description": "Legacy A5 generation: discharge MOSFET on (data ID 0xD9, data 01).",
+              "value": [
+                165,
+                128,
+                217,
+                8,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                7
+              ],
+              "verification": "reported"
+            },
+            "a5_read_balance_state": {
+              "description": "Legacy A5 generation: read per-cell balancing bits (data ID 0x97).",
+              "value": [
+                165,
+                128,
+                151,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                196
+              ],
+              "verification": "reported"
+            },
+            "a5_read_cell_extremes": {
+              "description": "Legacy A5 generation: read highest and lowest cell voltage (data ID 0x91).",
+              "value": [
+                165,
+                128,
+                145,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                190
+              ],
+              "verification": "reported"
+            },
+            "a5_read_cell_voltages": {
+              "description": "Legacy A5 generation: read all cell voltages, three per reply frame (data ID 0x95).",
+              "value": [
+                165,
+                128,
+                149,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                194
+              ],
+              "verification": "reported"
+            },
+            "a5_read_faults": {
+              "description": "Legacy A5 generation: read fault bits (data ID 0x98).",
+              "value": [
+                165,
+                128,
+                152,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                197
+              ],
+              "verification": "reported"
+            },
+            "a5_read_mosfet_status": {
+              "description": "Legacy A5 generation: read activity, MOSFET states and remaining capacity (data ID 0x93).",
+              "value": [
+                165,
+                128,
+                147,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                192
+              ],
+              "verification": "reported"
+            },
+            "a5_read_status": {
+              "description": "Legacy A5 generation: read cell and sensor counts (data ID 0x94).",
+              "value": [
+                165,
+                128,
+                148,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                193
+              ],
+              "verification": "reported"
+            },
+            "a5_read_temperature_extremes": {
+              "description": "Legacy A5 generation: read highest and lowest temperature (data ID 0x92).",
+              "value": [
+                165,
+                128,
+                146,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                191
+              ],
+              "verification": "reported"
+            },
+            "a5_read_temperatures": {
+              "description": "Legacy A5 generation: read all temperatures, seven per reply frame (data ID 0x96).",
+              "value": [
+                165,
+                128,
+                150,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                195
+              ],
+              "verification": "reported"
+            },
+            "a5_read_voltage_current_soc": {
+              "description": "Legacy A5 generation: read pack voltage, current and SOC (data ID 0x90).",
+              "value": [
+                165,
+                128,
+                144,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                189
+              ],
+              "verification": "reported"
+            },
+            "d2_active_balance_off": {
+              "advanced": true,
+              "advanced_reason": "Cells are no longer equalised, so they drift apart until it is switched on again.",
+              "description": "Active balancer off (register 0xCF = 0).",
+              "notes": "Seen in a third-party capture: write, then a read of 0xCF returned 0.",
+              "value": [
+                210,
+                6,
+                0,
+                207,
+                0,
+                0,
+                170,
+                86
+              ],
+              "verification": "reported"
+            },
+            "d2_active_balance_on": {
+              "advanced": true,
+              "advanced_reason": "Changes how the BMS equalises cells. Only packs with an active balancer have it.",
+              "description": "Active balancer on (register 0xCF = 1).",
+              "notes": "Seen in a third-party capture: write, then a read of 0xCF returned 1.",
+              "value": [
+                210,
+                6,
+                0,
+                207,
+                0,
+                1,
+                107,
+                150
+              ],
+              "verification": "reported"
+            },
+            "d2_charge_mosfet_off": {
+              "advanced": true,
+              "advanced_reason": "Stops the pack charging until it is switched on again. A pack on solar or a charger can then run flat. Undo with d2_charge_mosfet_on.",
+              "description": "Charge MOSFET off (register 0xA5 = 0).",
+              "value": [
+                210,
+                6,
+                0,
+                165,
+                0,
+                0,
+                138,
+                74
+              ],
+              "verification": "reported"
+            },
+            "d2_charge_mosfet_on": {
+              "advanced": true,
+              "advanced_reason": "Lets current flow into the pack again. Check why charging was stopped first.",
+              "description": "Charge MOSFET on (register 0xA5 = 1).",
+              "value": [
+                210,
+                6,
+                0,
+                165,
+                0,
+                1,
+                75,
+                138
+              ],
+              "verification": "reported"
+            },
+            "d2_discharge_mosfet_off": {
+              "advanced": true,
+              "advanced_reason": "Cuts power to everything the battery feeds, at once. Undo with d2_discharge_mosfet_on from a client that can still reach the pack.",
+              "description": "Discharge MOSFET off (register 0xA6 = 0).",
+              "value": [
+                210,
+                6,
+                0,
+                166,
+                0,
+                0,
+                122,
+                74
+              ],
+              "verification": "reported"
+            },
+            "d2_discharge_mosfet_on": {
+              "advanced": true,
+              "advanced_reason": "Re-energises everything wired to the pack.",
+              "description": "Discharge MOSFET on (register 0xA6 = 1).",
+              "value": [
+                210,
+                6,
+                0,
+                166,
+                0,
+                1,
+                187,
+                138
+              ],
+              "verification": "reported"
+            },
+            "d2_force_start": {
+              "advanced": true,
+              "advanced_reason": "Overrides a protection that disconnected the pack. The exact effect and duration are not known.",
+              "description": "Probably forces the output on after a low-voltage cut-off (register 0xD7 = 1).",
+              "value": [
+                210,
+                6,
+                0,
+                215,
+                0,
+                1,
+                235,
+                145
+              ],
+              "verification": "hypothesis"
+            },
+            "d2_heating_off": {
+              "advanced": true,
+              "advanced_reason": "A pack below 0 C may then refuse to charge.",
+              "description": "Heating switch off (register 0xD8 = 0).",
+              "value": [
+                210,
+                6,
+                0,
+                216,
+                0,
+                0,
+                26,
+                82
+              ],
+              "verification": "reported"
+            },
+            "d2_heating_on": {
+              "advanced": true,
+              "advanced_reason": "Runs the pack heater. Only some packs have one, and whether the BMS still applies a temperature cut-off is not known.",
+              "description": "Heating switch on (register 0xD8 = 1).",
+              "value": [
+                210,
+                6,
+                0,
+                216,
+                0,
+                1,
+                219,
+                146
+              ],
+              "verification": "reported"
+            },
+            "d2_read_device_info": {
+              "description": "Read registers 0xA9-0xC8: software and hardware version text. Layout: payload_formats.D2DeviceInfo.",
+              "value": [
+                210,
+                3,
+                0,
+                169,
+                0,
+                32,
+                135,
+                145
+              ],
+              "verification": "reported"
+            },
+            "d2_read_gps": {
+              "description": "Read twelve registers from 0x57: the optional GPS block. Layout: payload_formats.D2GpsBlock.",
+              "notes": "A pack with no GPS answers all 0xFF (seen in a third-party capture).",
+              "value": [
+                210,
+                3,
+                0,
+                87,
+                0,
+                12,
+                231,
+                188
+              ],
+              "verification": "reported"
+            },
+            "d2_read_history": {
+              "description": "Probably reads the history log: 127 registers from 0x100.",
+              "notes": "The vendor app recognises a 254-byte reply as history. The record layout is not known.",
+              "value": [
+                210,
+                3,
+                1,
+                0,
+                0,
+                127,
+                22,
+                117
+              ],
+              "verification": "hypothesis"
+            },
+            "d2_read_mos_temperature": {
+              "description": "Read nine registers from 0x3E. Reply bytes 11-12 (register 0x42) are the MOSFET temperature, raw minus 40 C.",
+              "notes": "Unsure: two community clients read register 0x42 as MOSFET temperature, but the vendor document calls it reserved. Some packs do not answer, and 0x0000 or 0xFFFF means no reading.",
+              "value": [
+                210,
+                3,
+                0,
+                62,
+                0,
+                9,
+                247,
+                163
+              ],
+              "verification": "hypothesis"
+            },
+            "d2_read_runtime": {
+              "description": "Read registers 0x00-0x3D: cells, temperatures, pack voltage, current, SOC and faults. The reply is decoded by the `format` on fff1.",
+              "value": [
+                210,
+                3,
+                0,
+                0,
+                0,
+                62,
+                215,
+                185
+              ],
+              "verification": "reported"
+            },
+            "d2_read_settings": {
+              "description": "Read the settings block, registers 0x80-0xA8. Layout: payload_formats.D2Settings.",
+              "value": [
+                210,
+                3,
+                0,
+                128,
+                0,
+                41,
+                150,
+                95
+              ],
+              "verification": "reported"
+            },
+            "d2_read_state_block": {
+              "description": "Read five registers from 0xCC: production date (2), an unlabelled word, cell count (0xCE) and the active-balance switch (0xCF).",
+              "value": [
+                210,
+                3,
+                0,
+                204,
+                0,
+                5,
+                86,
+                85
+              ],
+              "verification": "reported"
+            },
+            "d2_reset": {
+              "advanced": true,
+              "advanced_reason": "May restore default protection limits, which can be wrong for the fitted cells.",
+              "description": "Reset (register 0xF3).",
+              "notes": "The register is in the vendor document as \"reset\". Whether that means factory defaults is not stated. The value is a guess.",
+              "value": [
+                210,
+                6,
+                0,
+                243,
+                0,
+                1,
+                171,
+                154
+              ],
+              "verification": "hypothesis"
+            },
+            "d2_restart": {
+              "advanced": true,
+              "advanced_reason": "Power to the load is likely to drop during the restart.",
+              "description": "Restart the BMS (register 0xF0).",
+              "notes": "The register is in the vendor document as write-only. The value to write is not given; 1 is a guess.",
+              "value": [
+                210,
+                6,
+                0,
+                240,
+                0,
+                1,
+                91,
+                154
+              ],
+              "verification": "hypothesis"
+            },
+            "d2_set_clock": {
+              "description": "Set the BMS clock: registers 0xD4-0xD6, written with function 0x10 as six bytes. Note that there is NO byte-count byte, unlike standard Modbus.",
+              "notes": "The vendor app sends this on every connect. Example from a third-party capture: d2 10 00 d4 00 03 18 0b 07 09 34 1c f7 d8.",
+              "parameters": {
+                "crc": {
+                  "auto": "crc16_modbus",
+                  "checksum_start": 0,
+                  "endianness": "little",
+                  "type": "uint16"
+                },
+                "day": {
+                  "description": "Day of month.",
+                  "max": 31,
+                  "min": 1,
+                  "type": "uint8"
+                },
+                "hour": {
+                  "description": "Hour, local time.",
+                  "max": 23,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "minute": {
+                  "description": "Minute.",
+                  "max": 59,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "month": {
+                  "description": "Month.",
+                  "max": 12,
+                  "min": 1,
+                  "type": "uint8"
+                },
+                "second": {
+                  "description": "Second.",
+                  "max": 59,
+                  "min": 0,
+                  "type": "uint8"
+                },
+                "year": {
+                  "description": "Year minus 2000.",
+                  "max": 99,
+                  "min": 0,
+                  "type": "uint8"
+                }
+              },
+              "template": [
+                210,
+                16,
+                0,
+                212,
+                0,
+                3,
+                "{year}",
+                "{month}",
+                "{day}",
+                "{hour}",
+                "{minute}",
+                "{second}",
+                "{crc}"
+              ],
+              "verification": "reported"
+            },
+            "d2_set_state_of_charge": {
+              "advanced": true,
+              "advanced_reason": "Overwrites the coulomb counter. A wrong value misleads every charge and low-battery decision until the next full charge.",
+              "description": "Set the SOC counter (register 0xA7), in 0.1 % steps.",
+              "parameters": {
+                "crc": {
+                  "auto": "crc16_modbus",
+                  "checksum_start": 0,
+                  "endianness": "little",
+                  "type": "uint16"
+                },
+                "soc": {
+                  "description": "State of charge.",
+                  "endianness": "big",
+                  "max": 1000,
+                  "min": 0,
+                  "scale": 0.1,
+                  "type": "uint16",
+                  "unit": "%"
+                }
+              },
+              "template": [
+                210,
+                6,
+                0,
+                167,
+                "{soc}",
+                "{crc}"
+              ],
+              "verification": "reported"
+            },
+            "d2_shutdown": {
+              "advanced": true,
+              "advanced_reason": "Cuts the output. The pack may need a charger or a button press to wake.",
+              "description": "Shut the BMS down (register 0xF1).",
+              "notes": "The register is in the vendor document. The value to write is not given; 1 is a guess.",
+              "value": [
+                210,
+                6,
+                0,
+                241,
+                0,
+                1,
+                10,
+                90
+              ],
+              "verification": "hypothesis"
+            },
+            "d2_zero_current": {
+              "advanced": true,
+              "advanced_reason": "Sent while current flows, it offsets every later current reading and the over-current protection.",
+              "description": "Zero the current sensor (register 0xF2).",
+              "notes": "The register is in the vendor document. The value to write is not given; 1 is a guess.",
+              "value": [
+                210,
+                6,
+                0,
+                242,
+                0,
+                1,
+                250,
+                90
+              ],
+              "verification": "hypothesis"
+            },
+            "x81_charge_mosfet_off": {
+              "advanced": true,
+              "advanced_reason": "Stops the pack charging until it is switched on again. A pack on solar or a charger can then run flat. Undo with x81_charge_mosfet_on.",
+              "description": "0x81 generation: charge MOSFET off (register 0x121 = 0).",
+              "value": [
+                129,
+                6,
+                1,
+                33,
+                0,
+                0,
+                199,
+                252
+              ],
+              "verification": "reported"
+            },
+            "x81_charge_mosfet_on": {
+              "advanced": true,
+              "advanced_reason": "Lets current flow into the pack again.",
+              "description": "0x81 generation: charge MOSFET on (register 0x121 = 1).",
+              "value": [
+                129,
+                6,
+                1,
+                33,
+                0,
+                1,
+                6,
+                60
+              ],
+              "verification": "reported"
+            },
+            "x81_discharge_mosfet_off": {
+              "advanced": true,
+              "advanced_reason": "Cuts power to everything the battery feeds, at once. Undo with x81_discharge_mosfet_on from a client that can still reach the pack.",
+              "description": "0x81 generation: discharge MOSFET off (register 0x122 = 0).",
+              "value": [
+                129,
+                6,
+                1,
+                34,
+                0,
+                0,
+                55,
+                252
+              ],
+              "verification": "reported"
+            },
+            "x81_discharge_mosfet_on": {
+              "advanced": true,
+              "advanced_reason": "Re-energises everything wired to the pack.",
+              "description": "0x81 generation: discharge MOSFET on (register 0x122 = 1).",
+              "value": [
+                129,
+                6,
+                1,
+                34,
+                0,
+                1,
+                246,
+                60
+              ],
+              "verification": "reported"
+            },
+            "x81_read_device_info": {
+              "description": "0x81 generation: read 74 registers from 0x178. Layout: payload_formats.X81DeviceInfo.",
+              "value": [
+                129,
+                3,
+                1,
+                120,
+                0,
+                74,
+                90,
+                24
+              ],
+              "verification": "reported"
+            },
+            "x81_read_realtime_1": {
+              "description": "0x81 generation: read registers 0x00-0x3F. Layout: payload_formats.X81Realtime.",
+              "value": [
+                129,
+                3,
+                0,
+                0,
+                0,
+                64,
+                91,
+                250
+              ],
+              "verification": "reported"
+            },
+            "x81_read_realtime_2": {
+              "description": "0x81 generation: read registers 0x41-0x7E. Layout: payload_formats.X81Realtime.",
+              "value": [
+                129,
+                3,
+                0,
+                65,
+                0,
+                62,
+                139,
+                206
+              ],
+              "verification": "reported"
+            },
+            "x81_read_settings": {
+              "description": "0x81 generation: read 81 settings registers from 0x100.",
+              "notes": "Register names are in protocol_details.x81_registers.",
+              "value": [
+                129,
+                3,
+                1,
+                0,
+                0,
+                81,
+                154,
+                10
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Request write",
+          "notes": "The vendor app writes without response.",
+          "properties": [
+            "read",
+            "write",
+            "write_without_response"
+          ],
+          "role": "command",
+          "uuid": "0000fff2-0000-1000-8000-00805f9b34fb"
+        },
+        {
+          "commands": {
+            "module_read_baud": {
+              "description": "Ask the module for its UART speed. ASCII AT+BAND=?, answered 9600 in a capture.",
+              "value": [
+                65,
+                84,
+                43,
+                66,
+                65,
+                78,
+                68,
+                61,
+                63
+              ],
+              "verification": "reported"
+            },
+            "module_read_product": {
+              "description": "Ask for the product ID. ASCII AT+PRODUCTINFO=?.",
+              "value": [
+                65,
+                84,
+                43,
+                80,
+                82,
+                79,
+                68,
+                85,
+                67,
+                84,
+                73,
+                78,
+                70,
+                79,
+                61,
+                63
+              ],
+              "verification": "reported"
+            }
+          },
+          "name": "Bluetooth module AT channel",
+          "notes": "Settings of the Bluetooth module, not of the BMS. Replies arrive on fff1. Present on the HLK-B40 module.",
+          "properties": [
+            "read",
+            "write",
+            "write_without_response"
+          ],
+          "uuid": "0000fff3-0000-1000-8000-00805f9b34fb"
+        }
+      ],
+      "initialization": [
+        {
+          "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+          "notes": "Subscribe before the first request.",
+          "subscribe": true
+        }
+      ],
+      "name": "Daly data service",
+      "notes": "A plain UART bridge. Shared UUID, so not proof of a Daly pack.",
+      "uuid": "0000fff0-0000-1000-8000-00805f9b34fb"
+    }
+  ]
+}
