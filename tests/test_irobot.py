@@ -10,7 +10,7 @@ import pytest
 
 import _irobot as irobot
 
-LOCAL, CLOUD = irobot.SPECS
+LOCAL, NEWER = irobot.SPEC, "irobot-roomba-v4"
 BLID = "3176D6C8B1234567"
 PASSWORD = ":1:1486937829:gktkDoYpWaDxCfGh"
 
@@ -30,25 +30,37 @@ def _robot(specs, **said) -> irobot.Robot:
     ("X085020", LOCAL, "Roomba Combo 10 Max (X085020)"),
     ("Y014020", LOCAL, "Roomba Combo Essential (Y014020)"),
     ("m613840", LOCAL, "Braava jet m6 (m613840)"),
-    ("Y414040", CLOUD, "Roomba 115 Combo (Y414040)"),
-    ("G185020", CLOUD, "Roomba 405 Combo (G185020)"),
-    ("N185040", CLOUD, "Roomba 505 Combo (N185040)"),
-    ("W155040", CLOUD, "Roomba 705 Vac (W155040)"),
-    ("R285020", CLOUD, "Roomba 575 Combo (R285020)"),  # an R, like the 600 to 900 series
+    ("Y414040", NEWER, "Roomba 115 Combo (Y414040)"),
+    ("G185020", NEWER, "Roomba 405 Combo (G185020)"),
+    ("N185040", NEWER, "Roomba 505 Combo (N185040)"),
+    ("W155040", NEWER, "Roomba 705 Vac (W155040)"),
+    ("R285020", NEWER, "Roomba 575 Combo (R285020)"),  # an R, like the 600 to 900 series
     ("R111840", None, "model R111840"),  # nobody has said whether this one works locally
     ("N", None, "model N"),
     ("", None, "model unknown"),
 ])  # fmt: skip
-def test_a_model_number_tells_which_robots_need_the_cloud(specs, model, spec, title):
+def test_a_model_number_tells_what_a_robot_is(specs, model, spec, title):
     robot = _robot(specs, model=model)
     assert (robot.spec, robot.title) == (spec, title)
     assert _robot(specs, model=model, name="Rosie").title == f"Rosie, {title}"
 
 
+@pytest.mark.parametrize("model, status, protocol", [
+    ("i755840", "native", None),  # the protocol of its own spec
+    ("N185040", "native", "matter-device"),
+    ("G185020", "none_known", None),
+    ("Y414040", "none_known", None),  # nobody has said, so its spec's answer
+    ("R111840", None, None),
+])  # fmt: skip
+def test_a_robot_knows_what_it_can_do_without_the_cloud(specs, model, status, protocol):
+    robot = _robot(specs, model=model)
+    assert (robot.access.get("status"), robot.access.get("spec")) == (status, protocol)
+
+
 def test_no_model_is_in_both_lists(specs):
     prefixes = [
         variant["identification"]["model_prefix"].lower()
-        for stem in irobot.SPECS
+        for stem in (LOCAL, NEWER)
         for variant in specs[stem]["device"]["variants"]
         if "identification" in variant
     ]
@@ -73,7 +85,7 @@ def test_a_robot_is_known_by_the_id_in_its_network_name(specs, hostname, same):
 def test_a_robot_that_is_awake_introduces_itself(specs):
     said = {"ver": "4", "hostname": f"iRobot-{BLID}", "robotname": "Dusty", "sku": "Y351020", "sw": "p25-105"}
     robot = irobot.introduced(said, specs)
-    assert (robot.blid, robot.title, robot.spec) == (BLID, "Dusty, Roomba 104/105 Combo (Y351020)", CLOUD)
+    assert (robot.blid, robot.title, robot.spec) == (BLID, "Dusty, Roomba 104/105 Combo (Y351020)", NEWER)
     assert irobot.introduced({"hostname": f"Roomba-{BLID}"}, specs) is None
     odd = irobot.introduced({"hostname": 5, "robotname": ["x"], "sku": {"a": 1}}, specs)
     assert (odd.blid, odd.spec) == ("", None)

@@ -42,7 +42,8 @@ actively refuses local MQTT connections on 8883 — connection refused, not
 timeout (HA community, 2026-04, Roomba 105 firmware p25-105). Cloud
 credentials still retrievable but local broker is gone. The 705 Vac has one,
 but only a changed TLS library gets in (irobot-explore, 2026-08), and a reboot
-closes its port again (roombapy-prime). Not every 2024+ model is a dud: the
+closes its port again (roombapy-prime). Some of the line have Matter instead, and
+`irobot-roomba-v4.yaml` says which. Not every 2024+ model is a dud: the
 Combo Essential and Combo 10 Max work locally. For V4's separate cloud custom-authorizer protocol,
 see `device-specs/devices/irobot-roomba-v4.yaml` and
 `research-notes/irobot-roomba-v4-cloud.md`.

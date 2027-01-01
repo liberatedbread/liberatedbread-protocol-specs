@@ -20,6 +20,7 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
+from _specs import find_model, local_access
 from _specs import load_yaml as load
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -2740,6 +2741,105 @@ def test_managed_by_and_platform_tables_resolve(specs):
             f"which {managed['spec']}'s identification.platform_prefixes does "
             f"not list (it has {sorted(known)})"
         )
+
+
+def test_the_schema_shapes_what_one_model_can_do_without_its_vendor(closed_world_spec):
+    """`variants[].local_access` decides what an owner is told about their own
+    robot, so a missing verdict or reason is an error and not a gap to guess."""
+    validator = Draft202012Validator(_schema())
+
+    def errors(entry: dict) -> list:
+        spec = copy.deepcopy(closed_world_spec)
+        spec["device"]["variants"] = [{"model": "505", **entry}]
+        return list(validator.iter_errors(spec))
+
+    matter = {
+        "status": "native",
+        "spec": "matter-device",
+        "internet_block_safe": False,
+        "summary": "Pair it over Matter first.",
+        "verification": "reported",
+        "basis": "The vendor's list.",
+    }
+    dead_end = {**matter, "status": "none_known"}
+    del dead_end["spec"]
+    seen = {**matter, "verification": "confirmed"}
+    del seen["basis"]
+    for label, entry in (
+        ("another spec's protocol", {"local_access": matter}),
+        ("no way known", {"local_access": dead_end}),
+        ("something we saw ourselves", {"local_access": seen}),
+        ("no answer of its own", {}),
+        ("a pointer to another spec", {"spec": "irobot-roomba-v4"}),
+    ):
+        assert not errors(entry), f"the schema must accept a model with {label}"
+    without = {key: {k: v for k, v in matter.items() if k != key} for key in matter if key != "spec"}
+    for label, entry in (
+        *((f"no {key}", {"local_access": block}) for key, block in without.items()),
+        ("a status outside the list", {"local_access": {**matter, "status": "cloud_only"}}),
+        ("no way known, and the spec of one", {"local_access": {**matter, "status": "none_known"}}),
+        ("a file name for a spec", {"local_access": {**matter, "spec": "matter-device.yaml"}}),
+        ("an undeclared key", {"local_access": {**matter, "notes": "see elsewhere"}}),
+        ("a pointer and an answer beside it", {"spec": "irobot-roomba-v4", "local_access": matter}),
+        ("a file name for a pointer", {"spec": "irobot-roomba-v4.yaml"}),
+    ):
+        assert errors(entry), f"the schema must reject a model with {label}"
+
+
+def test_the_specs_a_model_points_to_exist(specs):
+    """The half the schema cannot check. A scan follows `variants[].spec` with a
+    model number in hand, so the spec it lands on has to list some."""
+    for device_id, spec in specs.items():
+        for entry in spec["device"].get("variants") or []:
+            for name in filter(None, (entry.get("spec"), entry.get("local_access", {}).get("spec"))):
+                assert name in specs, f"{device_id}: {entry['model']!r} points to {name!r}, which does not exist"
+                assert name != device_id, f"{device_id}: {entry['model']!r} points to its own spec"
+            if "spec" in entry:
+                there = specs[entry["spec"]]["device"].get("variants") or []
+                assert any("model_prefix" in v.get("identification", {}) for v in there), (
+                    f"{device_id}: {entry['model']!r} points to {entry['spec']!r}, which lists no model numbers"
+                )
+
+
+def test_a_model_number_is_looked_up_where_the_spec_says():
+    """The rule in the schema: here first, then in the specs named here, and the
+    longest prefix wins. Case doesn't count, because vendors mix it."""
+    own, other = {"status": "native"}, {"status": "none_known"}
+    specs = {
+        "old": {
+            "local_access": own,
+            "device": {
+                "variants": [
+                    {"model": "the new ones", "spec": "new"},
+                    {"model": "R", "identification": {"model_prefix": "R"}},
+                    {"model": "R9", "identification": {"model_prefix": "R9"}},
+                    {"model": "by name only", "identification": {"local_name_prefix": "N1"}},
+                ]
+            },
+        },
+        "new": {
+            "local_access": other,
+            "device": {
+                "variants": [
+                    {"model": "N1", "identification": {"model_prefix": "N1"}, "local_access": {"status": "native", "spec": "x"}},
+                    {"model": "G2", "identification": {"model_prefix": "G2"}},
+                    {"model": "R98", "identification": {"model_prefix": "R98"}},
+                ]
+            },
+        },
+        "plain": {"device": {}},
+    }
+
+    def found(number: str, stem: str = "old") -> tuple:
+        name, entry = find_model(number, stem, specs)
+        return name, entry.get("model"), local_access(specs[name], entry) if name else None
+
+    assert found("r980020") == ("old", "R9", own)  # the longest here, before anything there
+    assert found("R285020") == ("old", "R", own)
+    assert found("n185040") == ("new", "N1", {"status": "native", "spec": "x"})
+    assert found("G285020") == ("new", "G2", other)  # no answer of its own, so its spec's
+    assert found("R980020", "new") == ("new", "R98", other)
+    assert found("N185040", "plain") == found("ZZ99") == found("") == (None, None, None)
 
 
 def test_the_schema_shapes_verdict_bands(closed_world_spec):

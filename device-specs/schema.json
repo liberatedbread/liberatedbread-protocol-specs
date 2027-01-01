@@ -403,6 +403,17 @@
       "description": "How much weight this fact carries. 'confirmed' = observed in our own capture or read back from the device; 'reported' = stated by vendor/community documentation but not reproduced here; 'hypothesis' = inferred and not yet tested. Anything not 'confirmed' must not be executed against a vehicle without review.",
       "default": "hypothesis"
     },
+    "local_access_status": {
+      "type": "string",
+      "enum": [
+        "native",
+        "bridge_hardware",
+        "replacement_hardware",
+        "firmware_replacement",
+        "none_known"
+      ],
+      "description": "'native': the device speaks a local protocol as shipped -- the normal case in this registry. 'bridge_hardware': a local interface exists but reaching it needs an adapter that is not part of the product (a BLE-to-UART bridge, a CAN interface). 'replacement_hardware': no local interface exists on the stock part, and local control means swapping a component for an aftermarket one. 'firmware_replacement': the stock hardware can be freed, but only by replacing its firmware. 'none_known': no path known today -- an honest dead end, not an omission."
+    },
     "number_semantics": {
       "$comment": "Shared vocabulary for what a numeric wire value MEANS, composed via allOf into every place a spec carries one: BLE command `parameters`, BLE characteristic `format` fields, `bus` message fields, and `payload_formats` fields. The OBD blocks keep their own `unit`/`scale`/`formula` trio because a decode-only `formula` can express non-linear scalings — but a formula cannot be run backwards, and command parameters must be ENCODED, so this block is deliberately linear (value = raw * scale + value_offset) and therefore invertible. A number whose meaning cannot be stated in these terms gets the linear part here and the rest in prose.",
       "type": "object",
@@ -4338,16 +4349,115 @@
         },
         "variants": {
           "type": "array",
-          "description": "Distinct device models covered by this one spec because they speak the same protocol, but which differ in command set or in what hardware they actually have -- BLE families sharing service UUIDs, and LAN families sharing a control protocol (the metering and non-metering Kasa plugs answer the same port-9999 JSON). Consumers match a connected device to a variant via its identification block, and an `entities[].variants` list says which models actually expose a given entity: without that pairing a spec draws a permanently unavailable control on the half of the family whose hardware does not have the sensor.",
+          "description": "Distinct device models covered by this one spec because they speak the same protocol, but which differ in command set or in what hardware they actually have -- BLE families sharing service UUIDs, and LAN families sharing a control protocol (the metering and non-metering Kasa plugs answer the same port-9999 JSON). Consumers match a connected device to a variant via its identification block, and an `entities[].variants` list says which models actually expose a given entity: without that pairing a spec draws a permanently unavailable control on the half of the family whose hardware does not have the sensor. An entry with `spec` is the exception: it names models that another spec covers.",
           "items": {
             "type": "object",
             "required": [
               "model"
             ],
+            "dependentSchemas": {
+              "spec": {
+                "$comment": "The other spec says what its models can do, so this one doesn't repeat it.",
+                "properties": {
+                  "local_access": false
+                }
+              }
+            },
             "properties": {
               "model": {
                 "type": "string",
                 "description": "Model identifier (e.g. 'SP107E'). This string is the name `entities[].variants` refers to, so spell it identically in both places."
+              },
+              "spec": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "description": "When ANOTHER spec covers these models, that spec's id. For models that answer this spec's discovery without speaking its protocol, so that a scan matches the wrong spec until somebody reads the model number: the 2025 Roombas answer the same probe as the older ones. A consumer that has the number looks for it among the `identification.model_prefix`es here, then among those of the specs named here, and uses the spec that has it. In neither, this spec stays the best guess. One entry without an `identification` can stand for all of them, because the other spec lists them. pytest checks that the spec exists and has prefixes to look in."
+              },
+              "local_access": {
+                "type": "object",
+                "description": "Whether THIS model can be controlled without the vendor's service, for a spec whose models differ: one Roomba of 2025 speaks Matter, the next one only to iRobot's cloud. For its model it replaces the spec's own `local_access` and `cloud.required`, as a whole, so a consumer that knows the model reads this block and nothing else. A model without one has the spec's, which therefore has to be true of a model that nobody has looked at.",
+                "$comment": "Closed, because consumers act on it by key. One that can't tell a cloud-only model apart offers its owner a password form that can't work, and one that goes by the spec-level default advises them to block it.",
+                "additionalProperties": false,
+                "required": [
+                  "status",
+                  "internet_block_safe",
+                  "summary",
+                  "verification"
+                ],
+                "properties": {
+                  "status": {
+                    "$ref": "#/$defs/local_access_status"
+                  },
+                  "spec": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                    "description": "The spec of the local protocol, when it isn't this one's: `matter-device` for a Roomba that is controlled over Matter. Without it, `native` means the protocol in this spec. A consumer that doesn't speak the named protocol says which one it is, and doesn't offer this spec's. pytest checks that it resolves."
+                  },
+                  "internet_block_safe": {
+                    "type": "boolean",
+                    "description": "Whether blocking this model's internet access is safe. Required, because the spec's own block counts as true when it says nothing. False as long as nobody has seen the model work that way; say so in `summary`."
+                  },
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "What its owner should know, in a few sentences that an app can show under the device's name: what to do first, and what nobody has tried. Required, so that whoever warns about a model has the words for it."
+                  },
+                  "covers": {
+                    "$ref": "#/properties/local_access/properties/covers"
+                  },
+                  "not_covered": {
+                    "$ref": "#/properties/local_access/properties/not_covered"
+                  },
+                  "verification": {
+                    "$ref": "#/$defs/verification"
+                  },
+                  "basis": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Who says so, and anything that weakens it. Required unless `verification` is 'confirmed', as it is for a `cloud.egress` entry. For `none_known` it says who looked, because 'owners found every port shut' and 'nobody has tried' are different news to somebody who is about to buy one."
+                  }
+                },
+                "allOf": [
+                  {
+                    "$comment": "With no local way known, there is no protocol to name.",
+                    "if": {
+                      "properties": {
+                        "status": {
+                          "const": "none_known"
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "spec": false
+                      }
+                    }
+                  },
+                  {
+                    "$comment": "An unconfirmed claim must cite its basis -- see `basis`.",
+                    "if": {
+                      "properties": {
+                        "verification": {
+                          "enum": [
+                            "reported",
+                            "hypothesis"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "verification"
+                      ]
+                    },
+                    "then": {
+                      "required": [
+                        "basis"
+                      ]
+                    }
+                  }
+                ]
               },
               "identification": {
                 "type": "object",
@@ -7173,26 +7283,18 @@
     },
     "local_access": {
       "type": "object",
-      "description": "Whether this device can be controlled without the vendor's service, and what it takes. Answers the question a repair café asks first: 'can I actually do anything with this one?' Applies to any spec, not only cloud devices.",
+      "description": "Whether this device can be controlled without the vendor's service, and what it takes. Answers the question a repair café asks first: 'can I actually do anything with this one?' Applies to any spec, not only cloud devices. Where the models of one spec differ, `device.variants[].local_access` answers it for a model, and this block holds for every model without one.",
       "required": [
         "status"
       ],
       "properties": {
         "status": {
-          "type": "string",
-          "enum": [
-            "native",
-            "bridge_hardware",
-            "replacement_hardware",
-            "firmware_replacement",
-            "none_known"
-          ],
-          "description": "'native': the device speaks a local protocol as shipped -- the normal case in this registry. 'bridge_hardware': a local interface exists but reaching it needs an adapter that is not part of the product (a BLE-to-UART bridge, a CAN interface). 'replacement_hardware': no local interface exists on the stock part, and local control means swapping a component for an aftermarket one. 'firmware_replacement': the stock hardware can be freed, but only by replacing its firmware. 'none_known': no path known today -- an honest dead end, not an omission.",
+          "$ref": "#/$defs/local_access_status",
           "default": "native"
         },
         "internet_block_safe": {
           "type": "boolean",
-          "description": "Whether blocking all internet access is safe across every variant covered by this spec. Set false for a mixed family whose local protocol exists only on some models or firmware; router guidance must identify the model before suggesting a block. Defaults to true when omitted."
+          "description": "Whether blocking all internet access is safe across every variant covered by this spec. Set false for a mixed family whose local protocol exists only on some models or firmware; router guidance must identify the model before suggesting a block, and `device.variants[].local_access` says which model is which. Defaults to true when omitted."
         },
         "summary": {
           "type": "string"

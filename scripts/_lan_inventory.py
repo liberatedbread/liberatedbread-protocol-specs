@@ -80,6 +80,7 @@ class Device:
     matches: list[Match] = field(default_factory=list)
     protected: str = ""  # why this one must never be blocked
     title: str = ""  # its own name and model, where we can find them out
+    access: dict = field(default_factory=dict)  # and what its spec says that model can do without its vendor
 
     @property
     def best(self) -> Match | None:

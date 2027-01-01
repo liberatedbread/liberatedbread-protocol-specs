@@ -1913,8 +1913,8 @@ that carry it; new work goes in `egress`, which is what
 ### One spec, several models
 
 A spec usually covers a family, not a single unit, and the family is rarely
-uniform. Two keys keep that from turning into controls that never work, and
-both are machine-readable on purpose — a caveat in `notes` is read by people,
+uniform. Four keys keep that from turning into controls that never work, and
+all are machine-readable on purpose — a caveat in `notes` is read by people,
 and the client drawing the dead tile is not a person.
 
 **`device.variants` + `entities[].variants`** — when a model *lacks the
@@ -1943,6 +1943,63 @@ reports its own capabilities, prefer that at runtime — Kasa's `get_sysinfo`
 answers a `feature` list, and `"ENE"` in it means *this unit* has the meter, a
 statement that stays true when a new model ships and a hand-written table does
 not.
+
+**`device.variants[].local_access`** — when one model *can do without its
+vendor* and the next one can't. The spec's own `local_access` has one answer for
+all of them, so it sends somebody the wrong way: an owner whose robot only speaks
+to the cloud gets a password form that can't work, or the advice to block it. The
+2025 Roombas (`irobot-roomba-v4.yaml`) are the worked example:
+
+```yaml
+device:
+  variants:
+    - model: "Roomba 505 Combo"
+      identification: { model_prefix: "N1" }       # iRobot's number is "N185040"
+      local_access:
+        status: "native"
+        spec: "matter-device"                      # the protocol, as it isn't this spec's
+        internet_block_safe: false                 # nobody has seen it work that way
+        summary: "Has Matter. Pair it with Home Assistant or another controller first."
+        verification: "reported"
+        basis: "iRobot's list of robots with Matter, read 2027-01-01."
+    - model: "Roomba 405 Combo"
+      identification: { model_prefix: "G1" }
+      local_access:
+        status: "none_known"
+        internet_block_safe: false
+        summary: "Only iRobot's cloud can control this model, as far as anyone has found."
+        verification: "reported"
+        basis: "An owner found TCP 8883 closed, and iRobot's list doesn't have it."
+    - model: "Roomba 415 Combo"                    # nobody has reported on this one,
+      identification: { model_prefix: "G2" }
+
+local_access:                                      # so it has the answer down here
+  status: "none_known"
+  internet_block_safe: false
+```
+
+For its model, the block replaces the spec's own and `cloud.required` as a whole.
+Nothing is merged, so a consumer that knows the model reads this block alone.
+`summary` is for the owner, and an app can show it as it is. Say
+`internet_block_safe: true` once somebody has seen the model work that way, and not
+because its protocol ought to. A model without a block has the spec's, so write
+that one for a model that nobody has looked at.
+
+**`device.variants[].spec`** — when *another spec* covers a model that answers this
+one's discovery. A scan finds a 505 by the older Roombas' probe, and only its model
+number says that it speaks something else. One entry in the older spec stands for
+all of them:
+
+```yaml
+    - model: "104, 105, 205, 405, 505, 705 and the rest of the 2025 line"
+      spec: "irobot-roomba-v4"                     # which lists them by number
+```
+
+To look a model number up, go through the `model_prefix`es of the spec that the
+scan matched, then through those of the specs its entries name. Ignore case, and
+take the longest prefix that fits. If nobody has the number, the model is unknown,
+and the spec that the scan matched stays the best guess. `find_model()` in
+`scripts/_specs.py` does this.
 
 **`state_mapping.<role>_fallback`** — when a revision *renames* a field.
 HS110 hardware v1 reports the same four readings as `voltage_mv`,

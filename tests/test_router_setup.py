@@ -682,6 +682,7 @@ ON_ACCOUNT = {
     DUSTY: {"name": "Dusty", "sku": "N185040", "password": ":1:148:dusty"},
     NEWEST: {"name": "", "sku": "ZZ99", "password": ":1:148:newest"},
 }
+PLUS = {"00112233445566AA": {"name": "Plus", "sku": "G185020", "password": ":1:148:plus"}}
 
 
 def _sign_in(monkeypatch, robots, *refusal):
@@ -703,13 +704,14 @@ def _sign_in(monkeypatch, robots, *refusal):
 
 
 def test_the_account_says_which_robots_can_do_without_the_cloud(monkeypatch, specs, capsys):
-    sent = _sign_in(monkeypatch, ON_ACCOUNT)
+    sent = _sign_in(monkeypatch, ON_ACCOUNT | PLUS)
     assert rs.main(["irobot"]) == 0
     assert sent[0][1].endswith("?country_code=US")  # the same wherever you live
     assert b"loginID=me%40example.com&password=account-password" in sent[1][3]
     said, path = capsys.readouterr().out, rs.OUT / "robots.yaml"
-    assert "Rosie, Roomba i7 (i755840): can be controlled without iRobot's cloud\n" in said
-    assert "Dusty, Roomba 505 Combo (N185040): needs iRobot's cloud, so don't block it\n" in said
+    assert "Rosie, Roomba i7 (i755840): can be controlled without iRobot's cloud\n  Dusty" in said
+    assert "Dusty, Roomba 505 Combo (N185040): may need iRobot's cloud, so don't block it yet\n    iRobot says" in said
+    assert "Plus, Roomba 405 Combo (G185020): needs iRobot's cloud, so don't block it\n    Only iRobot's" in said
     assert "model ZZ99: a model we don't know, so check" in said
     assert str(path) in said and "rosie" not in said  # where its password is, not what it is
     kept = path.read_text(encoding="utf-8")
@@ -785,7 +787,7 @@ def test_a_scan_calls_your_robots_by_name(home_with_robots, specs, capsys):
     rs.show(devices, specs)
     lines = {line.split()[1]: line for line in capsys.readouterr().out.splitlines()}
     assert lines[ROBOT.ip].endswith("hoover                        Rosie, Roomba i7 (i755840), recognised by your iRobot account")
-    assert lines[LAMP.ip].endswith("recognised by your iRobot account, needs its vendor's cloud")
+    assert lines[LAMP.ip].endswith("recognised by your iRobot account, may need its vendor's cloud")
 
 
 def test_a_robot_we_do_not_know_is_not_offered_for_blocking(monkeypatch, home_with_robots, specs, capsys):
@@ -820,10 +822,12 @@ def test_a_robots_file_edited_wrong_is_reported_before_the_scan(monkeypatch, spe
     ("i755840", "Rosie, Roomba i7 (i755840)", "i", "recognised by its reply to a probe"),
     ("Y351020", "Rosie, Roomba 104/105 Combo (Y351020)", "n",
      "recognised by its reply to a probe, needs its vendor's cloud"),
+    ("W155040", "Rosie, Roomba 705 Vac (W155040)", "n",
+     "recognised by its reply to a probe, may need its vendor's cloud"),
     ("ZZ99", "Rosie, model ZZ99", "n", ""),
 ])  # fmt: skip
 def test_a_robot_that_is_awake_needs_no_account(monkeypatch, specs, capsys, model, title, letter, how):
-    """All of them answer, and a 2025 one can't be controlled without the cloud."""
+    """All of them answer, and some of the 2025 ones can't be controlled without the cloud."""
     seen = [lan.Device(ROBOT.mac, ROBOT.ip)]
     answers = [_reply(f"iRobot-{ROSIE}", robotname="Rosie", sku=model)]
     (robot,), hint = _find(monkeypatch, specs, seen, answers=answers)
@@ -945,12 +949,33 @@ def test_the_saved_choices_are_not_committed():
 
 
 def test_a_mixed_family_is_told_apart_before_blocking(specs):
-    """Only some V4 Roombas have local control, so the warning has to say so."""
+    """Which warning fits depends on the model, so it has to ask for that first."""
     robot = lan.Device(ROBOT.mac, ROBOT.ip, matches=[lan.Match("irobot-roomba-v4", "", lan.BY_NAME)])
     (warning,) = rs.warnings(robot, specs)
     assert "Identify the exact model" in warning
-    robot.title = "Roomba 705 Vac (W155040)"  # now that is done, and even this one still needs the cloud
+    for number, said in (
+        ("N185040", "iRobot says this model has Matter"),
+        ("G185020", "Only iRobot's cloud can control this model"),
+        ("G285020", "Nobody has reported a way to control this model"),
+    ):
+        robot.access = rs.irobot.introduced({"sku": number}, specs).access
+        (warning,) = rs.warnings(robot, specs)
+        assert warning.startswith(said) and "\n" not in warning
+    robot.access = {"status": "native", "internet_block_safe": True}  # as it will be once somebody has tried it
     (warning,) = rs.warnings(robot, specs)
-    assert "no way to do without the vendor's cloud" in warning
-    for safe in (True, False):
-        assert rs.needs_cloud({"local_access": {"status": "native", "internet_block_safe": safe}}) is not safe
+    assert warning.startswith("Finish adding it in Liberated Bread") and rs.suggest(robot, specs, {}) == "i"
+
+
+@pytest.mark.parametrize("spec, model, need", [
+    ({"local_access": {"status": "native"}}, {}, ""),
+    ({"local_access": {"status": "native", "internet_block_safe": True}}, {}, ""),
+    ({"local_access": {"status": "native", "internet_block_safe": False}}, {}, "may need"),
+    ({"local_access": {"status": "none_known"}}, {}, "needs"),
+    ({"cloud": {"required": True}}, {}, "needs"),
+    # A model's own answer replaces all of that, either way.
+    ({"cloud": {"required": True}}, {"status": "native", "internet_block_safe": True}, ""),
+    ({"local_access": {"status": "none_known"}}, {"status": "native", "internet_block_safe": False}, "may need"),
+    ({"local_access": {"status": "native"}}, {"status": "none_known", "internet_block_safe": False}, "needs"),
+])  # fmt: skip
+def test_how_far_a_device_depends_on_its_vendors_cloud(spec, model, need):
+    assert rs.cloud_need(spec, model) == need

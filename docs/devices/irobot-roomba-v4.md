@@ -1,26 +1,29 @@
 # iRobot Roomba V4 family (the 2025 line)
 
 > **Status**: Cloud and model-specific local protocols documented from static analysis and public implementations; not replayed by this project
-> **Protocol**: Gigya + `/v2/login` + cloud custom authorizer; W155040 also has local MQTT
+> **Protocol**: Gigya + `/v2/login` + cloud custom authorizer; some models also have Matter, and W155040 has local MQTT
 > **Manufacturer**: iRobot (Picea Robotics since 2026-01)
 > **Manufacturer Status**: Active
 
 ## Overview
 
-Apps control the 2025 Roombas through iRobot's cloud, with the **V4 cloud
-protocol**, so **don't block one from the internet**. Reports for Roomba **104
-Combo, 105, 205 and Combo 405** found no local BLID/password MQTT listener on TCP
-8883, so the legacy [iRobot Roomba local-MQTT spec](irobot-roomba.md) does not
-apply to them. That holds even for one that answers UDP discovery, as
-[a 104 Combo does](https://community.home-assistant.io/t/1017110). Their V4
-cloud path uses account login, deployment-specific AWS IoT, short-lived
-custom-authorizer credentials and a separate command topic.
+iRobot's app controls the 2025 Roombas through iRobot's cloud, with the **V4 cloud
+protocol**. Some models also have [Matter](#control-it-over-matter), which works over
+your own network. For the **104, 105, 205 and 405**, nobody has found a way without
+the cloud. [Look yours up](#is-yours-one-of-these), and **don't block it from the
+internet** before you have seen it work that way.
 
-The result does not generalize to every 2025 robot. Public hardware-tested
-research on **Roomba Max 705 Vac (W155040)** reports both this cloud path and a
+The older robots' [local MQTT protocol](irobot-roomba.md) is no way in. Owners of a
+104, a 105 and a Combo 405 found TCP 8883 closed, even on
+[a 104 Combo that answers UDP discovery](https://community.home-assistant.io/t/1017110).
+That does not generalize to every 2025 robot. Public hardware-tested research on
+**Roomba Max 705 Vac (W155040)** reports both the cloud path and a
 [local BLID/password MQTT broker](#w155040-local-mqtt-and-ble-setup) on TCP 8883.
 Its preserved 8.6.2 / host 3.8.126 firmware independently contains a local command
 path. Model and firmware must therefore be identified before choosing a transport.
+
+The V4 cloud path uses account login, deployment-specific AWS IoT, short-lived
+custom-authorizer credentials and a separate command topic.
 
 Public implementations report working login, custom-authorizer MQTT, mission
 commands and shadow reads. Static analysis of iRobot Home 7.18.0 establishes
@@ -34,31 +37,31 @@ The start of iRobot's model number says so. A
 [your iRobot account](../router-setup.md#roombas-ask-your-irobot-account) has it for
 the others:
 
-| Starts with | Roomba |
-|---|---|
-| `Q3` | 105 Vac |
-| `Y3` | 104/105 Combo |
-| `Q4` | 115 Vac |
-| `Y4` | 115 Combo |
-| `Q5` | 125 Vac |
-| `U1` | 205 Vac |
-| `L1` | 205 Combo |
-| `F1` | Mini |
-| `F2` | Mini |
-| `G1` | 405 Combo |
-| `G2` | 415 Combo |
-| `K1` | 504 Vac |
-| `N1` | 505 Combo |
-| `N2` | 515 Combo |
-| `R2` | 575 Combo |
-| `V1` | 615/675 Combo |
-| `W1` | 705 Vac |
-| `X1` | 705 Combo |
-| `W2` | 715 Vac |
-| `W3` | 725 Combo |
-| `X2` | 775 Combo |
-| `Z1` | 875 |
-| `Z2` | 925 |
+| Starts with | Roomba | Without iRobot's cloud |
+|---|---|---|
+| `Q3` | 105 Vac | No way found |
+| `Y3` | 104/105 Combo | No way found |
+| `Q4` | 115 Vac | Unknown |
+| `Y4` | 115 Combo | Unknown |
+| `Q5` | 125 Vac | Unknown |
+| `U1` | 205 Vac | No way found |
+| `L1` | 205 Combo | No way found |
+| `F1` | Mini | Matter |
+| `F2` | Mini | Matter |
+| `G1` | 405 Combo | No way found |
+| `G2` | 415 Combo | Unknown |
+| `K1` | 504 Vac | Matter, say press reports |
+| `N1` | 505 Combo | Matter |
+| `N2` | 515 Combo | Unknown |
+| `R2` | 575 Combo | Unknown |
+| `V1` | 615/675 Combo | Unknown |
+| `W1` | 705 Vac | Matter, and [a local port with limits](#w155040-local-mqtt-and-ble-setup) |
+| `X1` | 705 Combo | Matter |
+| `W2` | 715 Vac | Unknown |
+| `W3` | 725 Combo | Unknown |
+| `X2` | 775 Combo | Unknown |
+| `Z1` | 875 | Unknown |
+| `Z2` | 925 | Unknown |
 
 Go by the number, not the name: the older Roomba 675 (`R675…`) works locally. So do
 the Combo Essential, the Combo 10 Max and the others in
@@ -67,6 +70,59 @@ us about.
 
 The list is from roombapy-prime. Owners have reported `G1`, `N1`, `W1`, `Y3` and
 `Y4` from real robots. The rest comes from the vendor app.
+
+### Control it over Matter
+
+Matter is a smart-home standard that works over your own network. Liberated Bread
+doesn't speak it. Home Assistant does, and Liberated Bread can control a robot that
+your Home Assistant has.
+
+1. Set the robot up in iRobot's **Roomba Home** app, version 2.2 or newer.
+2. In the app, tap the Home button, the account icon, **Smart Home** and then
+   **Connect your smart home**. It shows a QR code and a pairing code, which work once
+   and for five minutes. For Apple Home, tap **Apple Home** instead.
+3. Scan or type the code in Home Assistant, or in another Matter controller.
+4. Start the robot from there, and send it back to its dock.
+5. Only then [block its internet access](../router-setup.md), and try step 4 again.
+   **Nobody has reported whether it still works**, so keep an eye on it for a few
+   days, and [tell us](https://github.com/liberatedbread/liberatedbread-protocol-specs/issues)
+   how it went.
+
+You get start, stop, pause, resume, dock, locate and cleaning a room, with the battery
+and what the robot is doing. Maps, schedules and settings stay in iRobot's app.
+
+!!! warning "The app's two buttons cut earlier links"
+    **Connect your smart home** and **Apple Home** both remove the robot from every
+    Matter controller that has it. To add another one and keep those, turn on pairing
+    mode in a controller that already has the robot.
+
+If a new Mini can't be added, restart iRobot's app and try again. iRobot calls that a
+known fault. These steps come from
+[its help page](https://homesupport.irobot.com/s/article/1606), and we have not tried
+them.
+
+### How sure is this?
+
+None of it was tested by this project.
+
+- **Matter**: iRobot lists the Mini, the Plus 500 Combo, and the Max 705 Combo and Vac.
+  The [list of certified products](https://csa-iot.org/csa-iot_products/?p_keywords=irobot)
+  has their model numbers: `F155…` for the Mini, `N185…` and `N186020` for the 505 and
+  507, and `X185020` for the 705 Combo. It doesn't have the 705 Vac, but one of those
+  (W155020) reports the feature itself. The 504 Vac is in neither list. [Notebookcheck](https://www.notebookcheck.com/Vier-iRobot-Roomba-Saugroboter-koennen-nach-Update-ueber-Apple-Home-Alexa-und-Co-gesteuert-werden.1193948.0.html)
+  (in German) counted it among the European models that got the update.
+- **No way found**: owners of a 104, a 105 and a Combo 405 found port 8883 closed, and
+  none of these models is on iRobot's Matter list. Nobody has published the same test
+  of a 205. Home Assistant says that its local integration
+  [doesn't work with the "x05" models](https://www.home-assistant.io/integrations/roomba/).
+- **Unknown**: nobody has reported a way, or that they looked. iRobot
+  [told the press](https://www.channelnews.com.au/ifa-2026-irobot-unveils-roomba-max-875-combo-with-new-carpet-sealing-technology/)
+  that the Max 875 Combo and the Plus 678 Combo are being certified for Matter.
+
+A robot may know better than any list. Its capability flags have one called `matter`.
+It is 1 on a 705 Vac, and a Combo 405 has it too, with a value that nobody has
+published. roombapy-prime reads it from the cloud, as `cap.matter`. If you have a 104,
+105, 205 or 405, please tell us what yours says.
 
 ## Authentication flow
 
@@ -340,7 +396,10 @@ Remaining work:
 - Server-side IoT signature algorithm, padding, canonical input and rotation.
 - A fresh test-account capture of Gigya signing, SigV4 and the custom
   authorizer upgrade with secrets redacted.
-- Exact V4 model/firmware/local-transport coverage and response-shape transitions.
+- Whether the models marked Unknown have Matter or any other local way, and whether
+  the robot's own `cap.matter` answers that.
+- Whether Matter keeps working with the internet blocked, and for how long.
+- Response-shape transitions between firmware versions.
 - Temporary cleaning zones, the map-version key name and the real effect of most settings.
 - A stock-TLS W155040 client, nested block-trailer verification, an independently anchored OTA production-key chain and recovery behavior.
 
@@ -351,6 +410,9 @@ Remaining work:
   and [its current README](https://github.com/johnnyh1975/roombapy-prime) for the
   model numbers and the 705's local port
 - [irobot-explore](https://github.com/samm-git/irobot-explore)
+- [iRobot: Matter – Overview and FAQ's](https://homesupport.irobot.com/s/article/1606)
+- [Certified iRobot products](https://csa-iot.org/csa-iot_products/?p_keywords=irobot)
+  (Connectivity Standards Alliance)
 - [iRobot Roomba Max 705 Vac + AutoEmpty Dock Owner's Guide](https://images.thdstatic.com/catalog/pdfImages/eb/eb4b174d-3108-460c-ac68-a0c53dccf852.pdf)
 - [dorita980, for pre-V4 local MQTT](https://github.com/koalazak/dorita980)
 

@@ -102,7 +102,52 @@ A 104 and a 105 refused local BLID/password MQTT on 8883. The HOME-button passwo
 disclosure and one-local-client model do not apply, and an answer to the legacy
 UDP discovery proves nothing. The metadata's legacy `password` is not a V4 cloud
 MQTT password. On a 705 Vac, one project got basic commands through 8883 with it
-and a changed TLS library (irobot-explore, 2026-08). No local-only path is known.
+and a changed TLS library (irobot-explore, 2026-08).
+
+## Which models can do without the cloud
+
+Read on 2027-01-01. Nothing here was tried on a robot by this project, and no source
+says what happens when the internet is blocked.
+
+Matter, which works over the home network:
+
+- iRobot's article 1606, "Matter – Overview and FAQ's"
+  (homesupport.irobot.com/s/article/1606): Mini, Plus 500 Combo, Max 705 Combo, Max 705
+  Vac and Combo 10 Max. Roomba Home 1.5 adds the 505 and 705s to Apple Home. From 2.2 it
+  shows a pairing code for the other ecosystems, and names Home Assistant as one.
+  Commands: start, stop, pause, resume, dock, locate, clean chosen rooms. State:
+  cleaning, battery, room, location.
+- The Connectivity Standards Alliance's product list: F155... (Mini, Matter 1.5,
+  2026-07-30), N185... and N186020 (505 and 507) and X185020 (705 Combo, Matter 1.4,
+  2025-10-13). matterdevices.io, which copies it, also has N188040 (506) and N188000
+  (508). Neither has a W1, K1, 1xx, 2xx or 4xx.
+- The 705 Vac: roombapy-prime records `cap.matter: 1` from a W155020.
+- The 504 Vac: Notebookcheck (2025-12-30, in German) lists it with the 505, 705 Vac and
+  705 Combo as the European models that got the update, and two buying guides say the
+  same (yoursmarthomecentre.com, addtohomekit.com). iRobot's article leaves it out, and
+  so does its US product page for K151020.
+- Still to come: for the Max 875 Combo and the Plus 678 Combo, "iRobot says Matter
+  certification is also in progress" (ChannelNews, IFA 2026).
+
+No way found:
+
+- 104 Combo: answers the UDP probe, docked and awake, with no TCP port open
+  (community.home-assistant.io/t/1017110).
+- 105: refuses 8883, and doesn't answer the probe (.../t/1005750).
+- Plus 405 Combo (G185020): refuses 8883 (homebridge-plugins/homebridge-roomba issue
+  249; only its title was read).
+- 205: nobody has published a test. It is not on iRobot's Matter list, and guides count
+  it with the others.
+- Home Assistant's page on its local integration: it "does NOT work with the newer x05
+  Wi-Fi models, such as Roomba 105, 405, and 505".
+
+A closed port is weak evidence on its own, because the 705 Vac opens its port only during
+Bluetooth set-up. The robot's own word would be better. roombapy-prime reads the `cap`
+object of the unnamed cloud shadow. Its list of 36 flags comes from a capture of a
+G185020, and `matter` is one of them, so a 405 has the flag. The value isn't published.
+irobot-explore says that the UDP reply carries `cap` too, and roombapy-prime lists
+`matter` among the names that the vendor app knows for a discovery reply. No public copy
+of a reply shows it. An owner could check with one probe of an awake robot.
 
 ## Open questions
 

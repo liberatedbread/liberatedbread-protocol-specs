@@ -482,6 +482,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   from the spec's `token_flow`. Tried on made-up replies, not yet with a real
   account.
 
+- **What one model can do without its vendor** can differ from the rest of its spec now
+  (schema P27). `device.variants[].local_access` has the answer for a model, in words that
+  an app can show its owner, with its source. `device.variants[].spec` names the spec of
+  models that only look like this one's. The 2025 Roombas have both, and
+  `router_setup.py` goes by them: it no longer says that a 505 needs iRobot's cloud, and
+  it explains what to do first.
+
 - **`scripts/install.sh`** puts the Python packages the scripts use into `.venv`,
   so that nothing else on the computer changes.
 
@@ -668,9 +675,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   have no local control.
 
 - **Which Roombas need iRobot's cloud.** Both Roomba specs now list their models by
-  the start of iRobot's model number. No robot of the 2025 line has local control to
-  rely on, not just the 105, 205 and 405. The Combo Essential does, and moved to the
-  local spec. Two robots are sold as Roomba 675, one of each kind.
+  the start of iRobot's model number. Of the 2025 line, nobody has found a way without
+  it for the 104, 105, 205 and 405. The Mini, the 500 series and the 705s have Matter,
+  says iRobot, and so does the 504 Vac, say press reports. On the others, nobody has
+  reported. The Combo Essential doesn't need the cloud, and moved to the local spec. Two
+  robots are sold as Roomba 675, one of each kind.
 
 - **iRobot sign-in errors.** A locked account is no longer called a wrong password,
   and the API host is the one iRobot's directory gives now (`unauth3`).

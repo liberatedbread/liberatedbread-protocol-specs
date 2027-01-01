@@ -1228,6 +1228,50 @@ mobile app carries the path along as text and doesn't follow it yet.
 
 **Effort.** Schema, one spec, script, tests and docs: done.
 
+### P27 — What one model can do without its vendor { #p27 }
+
+**Status: landed.** `local_access` and `spec` are in `schema.json` on a
+`device.variants` entry, both Roomba specs use them, and `scripts/router_setup.py`
+goes by them.
+
+**Problem.** `local_access` had one answer for every model of a spec. For a mixed
+family, `internet_block_safe: false` could say that the models differ, but not which is
+which. That was prose, so no consumer could act on it:
+
+- The router script told every owner of a 2025 Roomba that it needs iRobot's cloud, and
+  a 505 has Matter.
+- The mobile app showed the model number of a 405 and then asked for the password of a
+  port that isn't open.
+
+These robots also answer the older Roombas' probe, so a scan files them under the older
+spec. That another spec has their numbers was prose too, and each consumer had to know it.
+
+**Evidence.** iRobot's list of robots with Matter has the Mini, the 500 series and the
+705s. Owners of a 104, a 105 and a 405 found the older robots' port closed. On a dozen
+other models of the same line, nobody has reported. The research note
+(`research-notes/irobot-roomba-v4-cloud.md`) has the sources.
+
+**Proposal, as landed.** Two optional fields on a `device.variants` entry.
+
+- `local_access` is the answer for that model. It replaces the spec's own and
+  `cloud.required`, as a whole. It has to say whether there is a way, whether blocking
+  the internet is safe, what the owner should know, and how sure that is. Its `spec`
+  names the spec of the protocol when that isn't this one, such as `matter-device`.
+- `spec` says which other spec covers these models. A consumer looks a model number up
+  here and then there.
+
+A model without an answer has the spec's own. That one now has to be true of a model
+nobody has looked at, so for the 2025 Roombas it went from `native` to `none_known`.
+
+A table like this has to be edited when a model ships or an update brings Matter. What
+a robot says about itself would be better. These have a capability flag called `matter`,
+but no public source shows it in a reply that a scan can read.
+
+**Compatibility.** Additive. A consumer that doesn't read them sees one changed value,
+the `status` of `irobot-roomba-v4`. Its `internet_block_safe` stays false.
+
+**Effort.** Schema, two specs, script, tests and docs: done.
+
 ## Strategic / optional
 
 ### P7 — A normalized capability vocabulary { #p7 }
@@ -1344,6 +1388,7 @@ this page classifiable.
 | [P24](#p24) | Breaking ties between matches | Medium | Low | **Landed (schema)** — needs the mobile consumer |
 | [P25](#p25) | The name in a router's lease list | Medium | Very low | **Landed** |
 | [P26](#p26) | One device's values in a reply about several | Medium | Very low | **Landed** |
+| [P27](#p27) | What one model can do without its vendor | High | Very low | **Landed** |
 | [P7](#p7) | Normalized capability vocabulary | High | Medium | Needs a design pass |
 | [P8](#p8) | Rename `command_class` → `adapter_class` | Low | Low | Governance |
 | [P9](#p9) | SemVer the schema | Medium | Low | Governance — enables the rest |

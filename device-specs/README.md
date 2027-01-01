@@ -577,6 +577,12 @@ rest tethered — a replacement controller that makes the drivetrain programmabl
 alarm and telemetry stay on the vendor's cloud has freed the throttle map, not the vehicle.
 A spec that lists only `covers` reads as a bigger win than it is.
 
+**When the models of one spec differ,** give a model its own answer, with its evidence, in
+`device.variants[].local_access`. Of the 2025 Roombas, some have Matter and some only speak to
+iRobot's cloud. The block above then holds for the models that nobody has looked at. The
+[spec-format guide](../docs/api/spec-format.md#one-spec-several-models) has an example, and the
+pointer for models that another spec covers.
+
 Hardware entries are documentation of what exists, not endorsements: we generally have not
 tested them, commercial listings go dead, and parts that raise current limits on a road
 vehicle carry the usual thermal and legal consequences.

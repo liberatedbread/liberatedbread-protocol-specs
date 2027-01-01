@@ -31,11 +31,12 @@ For UniFi, OPNsense and other routers, follow the steps at
     control it from there. For a Roomba, that means
     [getting its password](devices/irobot-roomba.md#getting-the-password).
 
-    **Don't block a Roomba from the 2025 line, such as a 105, 205, 405, 505 or
-    705.** There is no dependable way to control one
-    [without iRobot's cloud](devices/irobot-roomba-v4.md).
-    [Your iRobot account](#roombas-ask-your-irobot-account) can tell you whether
-    you have one.
+    **Look a 2025 Roomba up before you block it**, such as a 105, 205, 405, 505 or
+    705. Some of them
+    [can't do without iRobot's cloud](devices/irobot-roomba-v4.md#is-yours-one-of-these).
+    Others have Matter, and you have to pair those first.
+    [Your iRobot account](#roombas-ask-your-irobot-account) can tell you which model
+    you have.
 
 ## Look around first
 
@@ -96,7 +97,14 @@ Email: me@example.com
 Password:
 
   Rosie, Roomba i7 (i755840): can be controlled without iRobot's cloud
-  Dusty, Roomba 505 Combo (N185040): needs iRobot's cloud, so don't block it
+  Dusty, Roomba 505 Combo (N185040): may need iRobot's cloud, so don't block it yet
+    iRobot says this model has Matter, which works over your own network. Set the robot
+    up in the Roomba Home app, get a Matter code there, and add the robot to Home
+    Assistant or another Matter controller. Nobody has reported whether it still works
+    with the internet blocked, so try that before you rely on it.
+  Plus, Roomba 405 Combo (G185020): needs iRobot's cloud, so don't block it
+    Only iRobot's cloud can control this model, as far as anyone has found. If you block
+    it from the internet, no app can reach it any more.
 ```
 
 It asks for the email and password you use in the iRobot app, signs in once, and
@@ -106,7 +114,7 @@ to yourself**: anybody on your network who has a robot's ID and password can
 control it.
 
 - `scan` and `setup` use the file from then on. They call your robots by name, and
-  `setup` suggests `n` for one that needs the cloud.
+  `setup` suggests `n` for one that needs the cloud or may need it.
 - To add a robot in Liberated Bread, choose **I already have the BLID and
   password** and copy the two from the file.
 - iRobot doesn't say where a robot is on your network, so the scan still has to

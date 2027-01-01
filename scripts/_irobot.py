@@ -20,10 +20,11 @@ from pathlib import Path
 import yaml
 
 import _token_flow as flow
+from _specs import find_model, local_access
 
-# One for the robots you can control directly, one for those that need the cloud.
-# Each lists its models by the first characters of iRobot's model number.
-SPECS = ("irobot-roomba", "irobot-roomba-v4")
+# The spec that every Roomba answers to. Its list of models sends the ones it
+# doesn't cover on to the spec that does.
+SPEC = "irobot-roomba"
 SAVED = ("blid", "name", "model", "software", "password")
 
 ADVICE = {
@@ -43,6 +44,7 @@ class Robot:
     password: str = field(default="", repr=False)  # its own, not the account's
     spec: str | None = None  # the one that covers its model, or None for a model we don't know
     kind: str = ""  # what that model is called
+    access: dict = field(default_factory=dict, repr=False, compare=False)  # what it can do without iRobot's cloud
 
     @property
     def title(self) -> str:
@@ -54,21 +56,12 @@ class Robot:
         return any(self.blid.lower().startswith(part) for part in re.findall(r"[0-9a-z]{8,}", hostname.lower()))
 
 
-def _model(number: str, specs: dict[str, dict]) -> tuple[str | None, str]:
-    """The spec that covers a model number, and what that model is called."""
-    for stem in SPECS:
-        for variant in specs[stem]["device"]["variants"]:
-            prefix = (variant.get("identification") or {}).get("model_prefix")
-            if prefix and number.lower().startswith(prefix.lower()):
-                return stem, variant["model"]
-    return None, ""
-
-
 def _robot(specs: dict[str, dict], password: object, **said: object) -> Robot:
     """A robot from what the account, or the saved file, says about it."""
     known = {key: flow.printable(str(value or ""), 60) for key, value in said.items()}
-    spec, kind = _model(known["model"], specs)
-    return Robot(**known, password=str(password or ""), spec=spec, kind=kind)
+    spec, entry = find_model(known["model"], SPEC, specs)
+    access = local_access(specs[spec], entry) if spec else {}
+    return Robot(**known, password=str(password or ""), spec=spec, kind=entry.get("model", ""), access=access)
 
 
 def introduced(said: dict, specs: dict[str, dict]) -> Robot | None:
@@ -81,7 +74,7 @@ def introduced(said: dict, specs: dict[str, dict]) -> Robot | None:
 
 def sign_in(email: str, password: str, specs: dict[str, dict], send: Callable = flow.https) -> list[Robot]:
     """The robots on an account. Its password is used for this and not kept."""
-    methods = specs[SPECS[0]]["device"]["setup"]["methods"]
+    methods = specs[SPEC]["device"]["setup"]["methods"]
     method = next(m for m in methods if "token_flow" in m)
     # Always US. Every country that iRobot serves is sent to the same sign-in, and
     # one that it doesn't serve gets none (checked on 2026-12-27).

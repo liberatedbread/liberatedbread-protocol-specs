@@ -56,3 +56,30 @@ def discover_specs() -> list[Path]:
 def load_specs(specs_dir: Path = DEVICES_DIR) -> dict[str, dict]:
     """Every device spec, parsed and keyed by filename stem."""
     return {path.stem: load_yaml(path) or {} for path in sorted(specs_dir.glob("*.yaml"))}
+
+
+def find_model(number: str, stem: str, specs: dict[str, dict]) -> tuple[str | None, dict]:
+    """The spec that covers a model number, and the model's entry in its ``variants``.
+
+    *stem* is the spec that a scan matched. A model it doesn't cover may have answered
+    just the same, so its entries can name other specs to look in. The longest
+    ``model_prefix`` that fits is the most exact. A number that nobody lists gives
+    ``(None, {})``.
+    """
+
+    def entries(name: str) -> list[dict]:
+        return specs[name]["device"].get("variants") or []
+
+    def prefix(entry: dict) -> str:
+        return (entry.get("identification") or {}).get("model_prefix", "").lower()
+
+    for name in dict.fromkeys([stem, *(entry["spec"] for entry in entries(stem) if "spec" in entry)]):
+        fits = [entry for entry in entries(name) if prefix(entry) and number.lower().startswith(prefix(entry))]
+        if fits:
+            return name, max(fits, key=lambda entry: len(prefix(entry)))
+    return None, {}
+
+
+def local_access(spec: dict, entry: dict) -> dict:
+    """What a model can do without its vendor: its entry's own answer, or else its spec's."""
+    return entry.get("local_access") or spec.get("local_access") or {}

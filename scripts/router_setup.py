@@ -55,6 +55,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import textwrap
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -841,7 +842,8 @@ def about(dev: lan.Device) -> str:
 def show(devices: list[lan.Device], specs: dict[str, dict], first: int = 1) -> None:
     for n, dev in enumerate(devices, first):
         what = [title(dev, specs), about(dev)] if dev.spec or not dev.protected else []
-        what += ["needs its vendor's cloud"] if dev.spec and needs_cloud(specs[dev.spec]) else []
+        need = cloud_need(specs[dev.spec], dev.access) if dev.spec else ""
+        what += [f"{need} its vendor's cloud"] if need else []
         what += [f"{dev.protected}, left alone"] if dev.protected else []
         print(f"{n:3}  {dev.ip or '?':15}  {(lan.clean(dev.hostname) or '-')[:28]:28}  {', '.join(what)}")
 
@@ -854,7 +856,7 @@ def suggest(dev: lan.Device, specs: dict[str, dict], updates: dict[str, int]) ->
     category = spec["device"].get("category")
     if category == "tv":
         return "ua" if dev.spec in updates else "a"
-    access = spec.get("local_access") or {}
+    access = dev.access or spec.get("local_access") or {}
     native = access.get("status") == "native"
     block_safe = access.get("internet_block_safe", True)
     if native and block_safe and category not in STREAMERS | {"network"}:
@@ -865,14 +867,17 @@ def suggest(dev: lan.Device, specs: dict[str, dict], updates: dict[str, int]) ->
 CHECK_FIRST = "a model we don't know, so check that you can control it from Liberated Bread before you block it"
 
 
-def needs_cloud(spec: dict) -> bool:
-    """Whether its spec knows no way for every model of it to do without the vendor."""
-    access = spec.get("local_access") or {}
-    return (
-        bool((spec.get("cloud") or {}).get("required"))
-        or access.get("status") == "none_known"
-        or access.get("internet_block_safe") is False
-    )
+def cloud_need(spec: dict, access: dict) -> str:
+    """How far a device depends on its vendor's cloud: it "needs" it, "may need" it, or "".
+
+    *access* is what the spec says of its exact model. Without that, the answer has to
+    hold for every model the spec covers.
+    """
+    required = not access and (spec.get("cloud") or {}).get("required")
+    access = access or spec.get("local_access") or {}
+    if required or access.get("status") == "none_known":
+        return "needs"
+    return "may need" if access.get("internet_block_safe") is False else ""
 
 
 def warnings(dev: lan.Device, specs: dict[str, dict]) -> list[str]:
@@ -880,12 +885,14 @@ def warnings(dev: lan.Device, specs: dict[str, dict]) -> list[str]:
     if not dev.spec:
         return [f"This is {CHECK_FIRST}."] if dev.title else []
     out, spec = [], specs[dev.spec]
-    mixed = (spec.get("local_access") or {}).get("internet_block_safe") is False
+    need = cloud_need(spec, dev.access)
     if spec["device"].get("category") in STREAMERS:
         out.append("Streaming apps on it need the internet, so 'i' stops those too.")
-    if mixed and not dev.title:  # with a title, we know which model it is
+    if need and dev.access.get("summary"):  # we know its model, and this is what the spec says about that one
+        out.append(" ".join(dev.access["summary"].split()))
+    elif not dev.access and any("local_access" in model for model in spec["device"].get("variants") or []):
         out.append("Local control is model-specific. Identify the exact model before blocking it; some variants need the vendor's cloud.")
-    elif needs_cloud(spec):
+    elif need:
         out.append("Its spec knows no way to do without the vendor's cloud. Blocked, it may do nothing.")
     elif any(m.get("cloud") for m in (spec["device"].get("setup") or {}).get("methods") or []):
         out.append(
@@ -1026,7 +1033,7 @@ def name_robots(
     devices: list[lan.Device], answers: list[lan.Answer], robots: list[irobot.Robot], specs: dict[str, dict]
 ) -> list[irobot.Robot]:
     """Say which devices are which robots. Returns those on the iRobot account that aren't there."""
-    replies = {a.ip: a for a in answers if a.spec == irobot.SPECS[0]}
+    replies = {a.ip: a for a in answers if a.spec == irobot.SPEC}
     seen = set()
     for dev in devices:
         reply = replies.get(dev.ip)
@@ -1038,7 +1045,7 @@ def name_robots(
             how, rank = reply.how, reply.rank
         else:
             continue
-        dev.title = robot.title
+        dev.title, dev.access = robot.title, robot.access
         # Every Roomba answers to the same name and probe, so now the model decides, and we may not know it.
         dev.matches = [lan.Match(robot.spec, how, rank)] if robot.spec else []
     return [robot for robot in robots if robot.blid not in seen]
@@ -1079,7 +1086,7 @@ def find_devices(
     hints = []
     if absent := name_robots(devices, answers, robots, specs):
         hints.append("On your iRobot account, but not recognised here:\n" + "\n".join(f"  {r.title}" for r in absent))
-    if not robots and any(d.spec in irobot.SPECS and not d.title for d in devices):
+    if not robots and any(d.spec == irobot.SPEC and not d.title for d in devices):
         hints.append(
             "Some Roombas can't do without iRobot's cloud, and one here didn't say which model it is.\n"
             "Wake it and scan again, or ask your iRobot account:\n"
@@ -1111,6 +1118,14 @@ def cmd_scan(args: argparse.Namespace) -> int:
     return 0
 
 
+ROBOT_ADVICE = {
+    None: CHECK_FIRST,
+    "": "can be controlled without iRobot's cloud",
+    "may need": "may need iRobot's cloud, so don't block it yet",
+    "needs": "needs iRobot's cloud, so don't block it",
+}
+
+
 def cmd_irobot(args: argparse.Namespace) -> int:
     path, specs = OUT / "robots.yaml", load_specs()
     saved = irobot.load(path, specs)
@@ -1124,16 +1139,13 @@ def cmd_irobot(args: argparse.Namespace) -> int:
         raise SystemExit("\nThere are no robots on that account.")
     print()
     for robot in found:
-        if not robot.spec:
-            verdict = CHECK_FIRST
-        elif needs_cloud(specs[robot.spec]):
-            verdict = "needs iRobot's cloud, so don't block it"
-        else:
-            verdict = "can be controlled without iRobot's cloud"
-        print(f"  {robot.title}: {verdict}")
+        need = cloud_need(specs[robot.spec], robot.access) if robot.spec else None
+        print(f"  {robot.title}: {ROBOT_ADVICE[need]}")
+        if need:
+            print(textwrap.fill(robot.access.get("summary", ""), 88, initial_indent="    ", subsequent_indent="    "))
     irobot.save(list({robot.blid: robot for robot in [*saved, *found]}.values()), path)
     print(f"\nSaved in {path}, with each robot's own password, so keep that file to yourself.")
-    if any(robot.spec == irobot.SPECS[0] for robot in found):
+    if any(robot.spec == irobot.SPEC for robot in found):
         print('To add one in Liberated Bread, choose "I already have the BLID and password" and copy them from there.')
     print("Next, find them on your network: python scripts/router_setup.py scan")
     return 0

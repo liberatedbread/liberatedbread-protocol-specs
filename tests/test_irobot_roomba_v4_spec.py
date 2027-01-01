@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -142,14 +143,45 @@ def test_command_topics_examples_and_advanced_boundaries():
     assert SPEC["commands"]["start_on_demand_ota"]["advanced"] is True
 
 
+def test_which_models_can_do_without_the_cloud():
+    """Each answer needs a source, which its `basis` names. Nobody has reported on
+    the other models, so they have none and get the spec's."""
+    answers = {
+        model["identification"]["model_prefix"]: model["local_access"]
+        for model in SPEC["device"]["variants"]
+        if "local_access" in model
+    }
+    cloud_only = {prefix for prefix, answer in answers.items() if answer["status"] == "none_known"}
+    matter = {prefix for prefix, answer in answers.items() if answer.get("spec") == "matter-device"}
+    assert cloud_only == {"Q3", "Y3", "U1", "L1", "G1"}  # 104, 105, 205 and 405
+    assert matter == {"F1", "F2", "K1", "N1", "W1", "X1"}  # Mini, 504, 505 and 705
+    assert cloud_only | matter == answers.keys()
+    assert {answer["verification"] for answer in answers.values()} == {"reported"}
+    # Nobody has tried one with the internet blocked, whatever it can do.
+    assert not any(block["internet_block_safe"] for block in [*answers.values(), SPEC["local_access"]])
+    assert SPEC["local_access"]["status"] == "none_known"
+
+
+def test_the_guide_gives_the_same_answers():
+    """Its table is the one place where a reader looks their robot up by hand."""
+    page = (ROOT / "docs/devices/irobot-roomba-v4.md").read_text(encoding="utf-8")
+    table = re.findall(r"^\| `(\w\w)` \| ([^|]+) \| ([^|]+) \|$", page, re.M)
+
+    def words(answer: dict) -> str:
+        return "Matter" if answer.get("spec") == "matter-device" else "No way found" if answer else "Unknown"
+
+    assert [(prefix, f"Roomba {name}", said.split(",")[0]) for prefix, name, said in table] == [
+        (model["identification"]["model_prefix"], model["model"], words(model.get("local_access", {})))
+        for model in SPEC["device"]["variants"]
+    ]
+
+
 def test_firmware_entry_and_legacy_boundary():
     feature = SPEC["features"][0]
     dfu = feature["dfu"]
     assert dfu["mechanisms"] == ["vendor_cloud"]
     assert dfu["enter"]["command"] == "start_on_demand_ota"
     assert SPEC["commands"][dfu["enter"]["command"]]["advanced"] is True
-    assert SPEC["local_access"]["status"] == "native"
-    assert SPEC["local_access"]["internet_block_safe"] is False
     assert "w155040_local_mqtt" in DETAILS
     # The schema reserves "capture-verified" for captures this project holds, and
     # it holds none for this device.

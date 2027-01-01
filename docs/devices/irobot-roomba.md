@@ -33,16 +33,18 @@ the **Braava jet m6**. The spec's `variants` lists them by the first two
 characters of iRobot's model number. The m6 shares discovery, credentials and MQTT
 framing, but vacuum-only commands, bin sensors and settings are not implied for it.
 
-!!! danger "The 2025 line has no local control to rely on"
+!!! danger "The 2025 line doesn't speak this protocol"
     That is the "V4 protocol" reboot, such as the Roomba **105, 205, 405, 505 and
-    705**. Owners of a 104 and a 105 found that they **refuse** connections on
-    8883. Connection refused, not a timeout: there is nothing listening. The
-    account route still returns a password, but it doesn't get you local control.
-    The one exception so far is the **Max 705 Vac**: it has a local broker, but only
-    one public client, with special TLS settings, is reported to get in. If you are buying a robot to
-    control locally, pick one from the list above.
-    [iRobot Roomba V4](irobot-roomba-v4.md) has the whole list, what is known about
-    the 705, and the cloud protocol these models use.
+    705**. Owners of a 104, a 105 and a Combo 405 found that they **refuse**
+    connections on 8883. Connection refused, not a timeout: there is nothing
+    listening. The account route still returns a password, but it doesn't get you
+    local control. The one exception so far is the **Max 705 Vac**: it has a local
+    broker, but only one public client, with special TLS settings, is reported to get
+    in.
+
+    Some of these models have Matter instead, and some need iRobot's cloud for
+    everything. [iRobot Roomba V4](irobot-roomba-v4.md#is-yours-one-of-these) says
+    which. If you are buying a robot to control locally, pick one from the list above.
 
     **Go by the model number, not the name.** Two robots are sold as "Roomba 675".
     The one from the 600 series (`R675…`) works locally, and the 2025 Combo
@@ -303,8 +305,8 @@ Bind mission phase, not position.
 ## Keep it off the internet
 
 The single biggest risk to everything on this page is an over-the-air firmware
-update that removes the local broker — which is exactly what happened to the
-2025 models. dorita980's README has said so for years: block the robot's
+update that removes the local broker. iRobot's 2025 models already come without a
+dependable one. dorita980's README has said so for years: block the robot's
 internet access.
 
 What you lose by blocking it: remote (off-LAN) control from the vendor app,
