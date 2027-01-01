@@ -322,6 +322,12 @@ Three things did not work, and are recorded so they are not retried blind:
   setter in any shape tried; `1105 {value:1}` is ignored. Both got the receipt
   unit and nothing else.
 
+The status query is also answered while the printer works (seen in a deep
+clean, white-ink recovery, a print and the built-in pattern). Two things to
+watch for there: `1207 {ink, cleanser}` is present whatever it is doing and is
+not progress, and `1001.img` is a URL with the printer's serial in it, to be
+kept out of logs.
+
 `protocol_details.local_session` in the spec has the exact bytes and timings.
 
 Bulk files use a separate `AA BB` family, not MA fragmentation:
