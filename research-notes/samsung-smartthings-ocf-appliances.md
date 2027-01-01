@@ -93,6 +93,51 @@ a credential recipe.
   (`transcribed: false`). That transcription is the path to
   `integration: supported`, and is proposed as a **separate** piece of work.
 
+## Consuming this locally — and the phone-app question
+The `local_access.software` entries are Python. That is the right tool for a
+Home Assistant user (HA runs Python on a hub), but it is **not** directly usable
+by a Dart/Flutter phone app, which cannot practically run the library in
+process. Three ways a consumer could actually drive these appliances locally:
+
+- **(a) Embed CPython + the library.** Python 3.13 is the first release to add
+  iOS (PEP 730) and Android (PEP 738) as official (Tier 3) CPython *build
+  targets*, so embedding no longer means maintaining a patched fork — but Tier 3
+  is a build-target guarantee, not turnkey embedding or official third-party
+  wheels. Caveats for *this* library: a Dart↔Python bridge (FFI or a platform
+  channel) and ~tens of MB of interpreter + stdlib per platform; on iOS no JIT
+  and no runtime `pip` (everything bundled at build time); and the real long
+  pole is packaging the library's native-backed crypto dependencies (the
+  `cryptography` / pyOpenSSL stack) for arm64 iOS/Android — Tier 3 covers
+  CPython itself, not third-party wheels with compiled code. Stays coupled to
+  the library's churn.
+- **(b) Native reimplementation.** The "specs are the product" path: the app
+  speaks OCF/CoAP + the DTLS-client-cert handshake itself, no Python. But the
+  spec carries only the transport and the credential/discovery *model* — it
+  deliberately omits both the credential material (the fleet certificate, UUID
+  and PSK derivation) and the per-appliance resource→entity maps
+  (`transcribed: false`). So from the YAML alone a client understands the
+  protocol and how to discover, but still needs separately sourced credentials
+  to authenticate and separately sourced per-appliance maps to drive the
+  controls. It decouples from the library and works everywhere the app runs,
+  but the handshake is the hard part — and Dart's `SecureSocket` is TLS-over-TCP
+  only,
+  with no built-in DTLS-over-UDP, so even a Dart path needs a native plugin
+  (mbedTLS/OpenSSL) for the DTLS layer. That native-DTLS need is the one place
+  (a) is competitive, since embedding Python brings its own DTLS stack.
+- **(c) Bridge / daemon.** The phone talks to something that runs the Python
+  elsewhere. LocalThings is a Home Assistant *integration*, not a phone-facing
+  API, so in practice the app talks to Home Assistant's own REST/WebSocket API
+  (and handles its token auth), and HA hosts the integration. No OCF/DTLS work
+  in the app, but it trades that for the HA API boundary and needs a hub running
+  Home Assistant (or another separately exposed daemon).
+
+So the transcription question below is really an architecture choice, not a docs
+chore. Whatever the path, the genuinely reuse-everywhere part is the **protocol
+core** — the ports, the DTLS cipher and client-cert model, and the OCF resource
+conventions already in the spec's `protocol_details` — which barely changes; the
+per-appliance resource→entity maps are the churny part a static copy would have
+to chase.
+
 ## Open questions
 - Is a static YAML transcription of the control surface worth it given how
   active LocalThings is? (The reason `transcribed` is false and a second PR is
