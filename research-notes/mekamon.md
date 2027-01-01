@@ -1,5 +1,9 @@
 # MekaMon (Reach Robotics) — Research Notes
 
+> **Update 2027-01-01.** There is a spec now: `device-specs/devices/mekamon.yaml`. It wins
+> where this note differs. Built from yabbas/mekamon at e2d0685adb7f88f06ab6c4b74db3ad6041f699bd.
+
+
 ## What it is
 **MekaMon** (Berserker V1 2016 / V2 2017): four-legged app-controlled battle robot with augmented-reality gameplay, from UK startup **Reach Robotics**. Phone↔robot link is **BLE**; the Unity-based app adds AR overlays and a visual-programming mode.
 

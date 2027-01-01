@@ -1,0 +1,692 @@
+# MekaMon (Reach Robotics) — Device Specification
+# Copyright 2026 Pigs Can Fly Labs LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# Sources:
+#   - yabbas/mekamon, commit e2d0685adb7f88f06ab6c4b74db3ad6041f699bd:
+#     PROTOCOL.md, a decompilation of app 2.3.0 and firmware 2.18.01 with
+#     reports from one real robot on firmware 1.10 and 2.13.
+#   - dzik32/Mekamon-BLE-Project (MIT), an independent Python client.
+#   - research-notes/mekamon.md: company history and prior art.
+# Nothing here was run on a robot by this project, so every fact is reported.
+# Test vectors are invented (tests/test_mekamon_spec.py).
+
+device:
+  name: "MekaMon (Reach Robotics)"
+  manufacturer: "Reach Robotics"
+  manufacturer_status: "shutdown"
+  aliases: ["MekaMon", "MekaMon Berserker", "MekaMon V1", "MekaMon V2"]
+  type: "battle-robot"
+  openness:
+    status: "undocumented"
+    reverse_engineered: true
+    source_code: "https://github.com/yabbas/mekamon/tree/e2d0685adb7f88f06ab6c4b74db3ad6041f699bd"
+  testing:
+    status: "untested"
+    notes: >
+      No MekaMon robot was used by this project. The sources are two independent
+      community projects; one of them reports partial tests on a real robot
+      running firmware 1.10 and later 2.13. Every fact here is reported and
+      packet vectors are synthetic.
+  protocol: "ble"
+  transport: "ble-gatt"
+  category: "robot"
+  notes: >
+    Four-legged app-controlled battle robot (Berserker V1 2016, V2 2017) from
+    Reach Robotics, which shut down in September 2019 and pulled the apps. The
+    robot is not cloud-dependent: it speaks a vendor protocol the app calls
+    "Hermes" over the Nordic UART service, with no pairing, password or
+    encryption found in the app's protocol code.
+
+    A frame is the COBS-encoded payload, one checksum byte, and 0x00. The
+    payload starts with a message ID and its arguments; multi-byte numbers are
+    big-endian except infrared intervals, which are little-endian. Replies and
+    streams arrive on the notify characteristic as a byte stream, so a frame
+    may span notifications.
+
+    Firmware differs. Firmware 1.10 rejects the head-light commands and
+    joint-angle control, and uses the older Transform form without a mode byte.
+    Firmware 2.13 to 2.18 reject some commands; see protocol_details.firmware.
+
+    SAFETY: the firmware-update group (IDs 18-30, 32, 33) rewrites the robot's
+    firmware and is documented only so it can be recognised. Never send those
+    IDs, nor IDs 210, 211, 239 or 240.
+  safety_advisory:
+    severity: "warning"
+    summary: >-
+      Motion commands move a powered four-legged robot, and the firmware
+      update group can leave a discontinued robot unusable.
+    detail: >-
+      Send stop commands on input release or focus loss. Keep the robot on a
+      clear surface for the first run. Do not send any firmware update ID
+      (18-30, 32, 33) or IDs 210, 211, 239, 240.
+    acknowledge_required: false
+
+  identification:
+    notes: >
+      The app accepts a device whose name contains "MEKA_" (case-insensitive).
+      When the name is exactly 14 characters, its last letter gives the body
+      colour: W white, B black, G grey. Confirm the Nordic UART service and a
+      valid reply after connecting.
+
+  discovery:
+    methods:
+      - type: "ble_scan"
+        ble:
+          local_name:
+            match: "regex"
+            value: "(?i)MEKA_"
+        notes: >
+          Match the advertised name substring "MEKA_". The Nordic UART service
+          is shared with many unrelated products, so the name is the matcher.
+        verification: "reported"
+    identity:
+      stable_keys: ["address"]
+      display: "local_name"
+      notes: "The source does not state whether the address is public or random-static."
+    static_ip_required: false
+
+  setup:
+    required: false
+    confidence: "medium"
+    notes: >
+      Nothing to provision — Bluetooth only, no account. Connect, subscribe to
+      notifications, send ConnectionEstablished, wait for its reply, then enter
+      the Play state before moving.
+    methods:
+      - type: "ble_direct"
+        name: "Connect, handshake, enter Play state"
+        role: "primary"
+        verified: false
+        basis: "yabbas/mekamon protocol document."
+        description: >
+          Connect and subscribe, send [16] every 0.5 s until [145] arrives,
+          query the firmware version, then send [7, 1, 0] to enter Play.
+        ble:
+          pairing_required: false
+          service_uuid: "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+          write_characteristic: "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
+          read_characteristic: "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
+        steps:
+          - action: "Turn the robot on and scan for a name containing MEKA_."
+            actor: "user"
+          - action: "Connect and subscribe to notifications on 6e400003-b5a3-f393-e0a9-e50e24dcca9e."
+            actor: "client"
+          - action: "Write ConnectionEstablished [16], repeating every 0.5 s until reply 145 arrives."
+            actor: "client"
+            expect: "Reply [145]."
+          - action: "Read the firmware version (11), optionally start the battery stream (10) every 10 s, read leg statistics (44) and serial numbers (34, 35, 36)."
+            actor: "client"
+            expect: "Reply [138, major, minor] for firmware; streams and serial replies as documented."
+          - action: "Send GameState [7, 1, 0] to enter Play before any motion command."
+            actor: "client"
+            expect: "Reply [133]."
+    factory_reset:
+      applicable: "unknown"
+      confidence: "low"
+      effect: "Not recorded in the sources."
+    rejoin:
+      in_place_supported: true
+      requires_factory_reset: false
+      notes: "Bluetooth only; reconnect to the robot."
+    credentials:
+      wifi_passphrase_protection: "not_applicable"
+      stored_on_device:
+        - "Firmware version, serial numbers and statistics"
+        - "Gait configuration"
+      issued_to_client: []
+
+  pairing:
+    required: false
+    confidence: "medium"
+    security_mode: "none"
+    bonding: "none"
+    notes: >
+      No pairing, password or encryption was found in the app's protocol code.
+      Whether any firmware insists on a bond is not known.
+
+initialization:
+  - characteristic: "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
+    subscribe: true
+
+services:
+  - uuid: "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+    name: "Nordic UART"
+    verification: "reported"
+    notes: >
+      Frames are COBS(payload) + checksum + 0x00, written without response to
+      6e400002 and received as a byte stream on 6e400003. The checksum is
+      (sum of COBS bytes) % 255 + 1. Replies report [128] ChecksumError and
+      [129, id] CommandError.
+    characteristics:
+      - uuid: "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
+        name: "Command write"
+        properties: ["write", "write_without_response"]
+        role: "command"
+        verification: "reported"
+        notes: >
+          Each command is the COBS-encoded message ID followed by its
+          arguments. Multi-byte numbers are big-endian except infrared
+          intervals, which are little-endian. Reply IDs and sizes are in
+          protocol_details.message_ids.
+        commands:
+          connection_established:
+            description: "ConnectionEstablished. Send every 0.5 s until reply 145 arrives."
+            value: [16]
+            verification: "reported"
+          game_state:
+            description: "Set the game state. Enter Play (1) before moving."
+            template: [7, "{state}", "{force_defaults}"]
+            parameters:
+              state:
+                type: "uint8"
+                min: 0
+                max: 5
+                labels: ["idle", "play", "sleep", "passive", "unknown4", "game_create"]
+              force_defaults:
+                type: "uint8"
+                min: 0
+                max: 1
+            verification: "reported"
+          robot_firmware_version:
+            description: "Read the firmware version. Reply [138, major, minor]."
+            value: [11]
+            verification: "reported"
+          transform:
+            description: >
+              Transform: mode 0 rotation (pitch, roll, yaw), 1 translation
+              (x, y, z), 2 centre point (x, y, z), 3 walking (forward, right,
+              clockwise), 4 dead reckoning (forward, right, degrees/2). A, B
+              and C are signed. Firmware 1.10 uses an older form without the
+              mode byte: [6, forward, right, turn].
+            template: [6, "{mode}", "{a}", "{b}", "{c}"]
+            parameters:
+              mode:
+                type: "uint8"
+                min: 0
+                max: 4
+                labels: ["rotation", "translation", "centre_point", "walking", "dead_reckoning"]
+              a:
+                type: "int8"
+                min: -127
+                max: 127
+              b:
+                type: "int8"
+                min: -127
+                max: 127
+              c:
+                type: "int8"
+                min: -127
+                max: 127
+            verification: "reported"
+          walk_forward:
+            description: "Walk forward: mode 3, forward up to ±80, at most every 0.1 s. Stop with stop_drive."
+            template: [6, 3, "{forward}", "{right}", "{clockwise}"]
+            parameters:
+              forward:
+                type: "int8"
+                min: -80
+                max: 80
+              right:
+                type: "int8"
+                min: -80
+                max: 80
+              clockwise:
+                type: "int8"
+                min: -24
+                max: 24
+            verification: "reported"
+          stop_drive:
+            description: "Stop walking. Also resets odometry in firmware 2.18."
+            value: [6, 3, 0, 0, 0]
+            verification: "reported"
+          clear_odometry:
+            description: "Clear odometry."
+            value: [225]
+            verification: "reported"
+          setup_odometry:
+            description: "Start or stop the odometry stream; 0 stops it. Period in milliseconds, big-endian."
+            template: [227, "{milliseconds_high}", "{milliseconds_low}"]
+            parameters:
+              milliseconds_high:
+                type: "uint8"
+              milliseconds_low:
+                type: "uint8"
+            verification: "reported"
+          kinematic_stance:
+            description: "Set the kinematic stance."
+            template: [8, "{stance}"]
+            parameters:
+              stance:
+                type: "uint8"
+                min: 0
+                max: 6
+                labels: ["gyrate", "mimic", "linear", "kinematic", "leg_control_point", "leg_joint_angles", "create"]
+            verification: "reported"
+          take_steps:
+            description: "Take a number of steps."
+            template: [224, "{count}"]
+            parameters:
+              count:
+                type: "uint8"
+            verification: "reported"
+          set_leg_joint_angles:
+            description: >
+              Set joint angles for all four legs: 12 unsigned bytes, ordered
+              (knee, thigh, hip) for front left, front right, back left, back
+              right. Switch to stance 5 first and back to 3 afterwards.
+              Standing is knee 180, thigh 125, hip 150. Firmware 1.10 rejects
+              this command.
+            template: [58, "{angles}"]
+            parameters:
+              angles:
+                type: "bytes"
+                min_length: 12
+                max_length: 12
+            verification: "reported"
+          setup_joint_angles:
+            description: "Start the joint-angle stream every N milliseconds (big-endian). Reply 194, then stream 195."
+            template: [60, "{milliseconds_high}", "{milliseconds_low}"]
+            parameters:
+              milliseconds_high:
+                type: "uint8"
+              milliseconds_low:
+                type: "uint8"
+            verification: "reported"
+          head_colour_set:
+            description: "Set the head light colour. Firmware 1.10 rejects this; 2.13 accepts it."
+            template: [46, "{red}", "{green}", "{blue}"]
+            parameters:
+              red:
+                type: "uint8"
+                min: 0
+                max: 255
+              green:
+                type: "uint8"
+                min: 0
+                max: 255
+              blue:
+                type: "uint8"
+                min: 0
+                max: 255
+            verification: "reported"
+          head_colour_get:
+            description: "Read the head light colour. Reply [177, r, g, b]."
+            value: [47]
+            verification: "reported"
+          head_mode_set:
+            description: "Set the head light mode."
+            template: [230, "{mode}"]
+            parameters:
+              mode:
+                type: "uint8"
+                min: 0
+                max: 6
+                labels: ["sleep", "normal", "custom", "rainbow", "error", "snooze", "flashing"]
+            verification: "reported"
+          play_animation:
+            description: >
+              Play a built-in animation (ID list in protocol_details.animations).
+              Blends are in 1/50 s, at least 2; layering 0..100 percent;
+              transform 0 none, 1 mirror left-right, 2 mirror front-back,
+              3/4/5 rotate 90/180/270 degrees. Firmware 1.10 rejects ID 220;
+              use play_animation_legacy.
+            template: [220, "{animation_id}", "{blend_in}", "{blend_out}", "{layering}", "{transform}"]
+            parameters:
+              animation_id:
+                type: "uint8"
+                min: 1
+                max: 77
+              blend_in:
+                type: "uint8"
+                min: 2
+                max: 255
+              blend_out:
+                type: "uint8"
+                min: 2
+                max: 255
+              layering:
+                type: "uint8"
+                min: 0
+                max: 100
+              transform:
+                type: "uint8"
+                min: 0
+                max: 5
+            verification: "reported"
+          play_animation_legacy:
+            description: "Older animation command (1.x apps). Firmware 1.10 accepts it; blends are in 1/50 s, at least 2."
+            template: [2, "{animation_id}", "{blend_in}", "{blend_out}"]
+            parameters:
+              animation_id:
+                type: "uint8"
+                min: 1
+                max: 77
+              blend_in:
+                type: "uint8"
+                min: 2
+                max: 255
+              blend_out:
+                type: "uint8"
+                min: 2
+                max: 255
+            verification: "reported"
+          animation_controls:
+            description: "Animation controls: 0 play, 1 pause, 7 end."
+            template: [229, "{action}"]
+            parameters:
+              action:
+                type: "uint8"
+                min: 0
+                max: 7
+                labels: ["play", "pause", "unknown2", "unknown3", "unknown4", "unknown5", "unknown6", "end"]
+            verification: "reported"
+          setup_battery_stream:
+            description: "Start or stop the battery stream; 0 stops it. Period in milliseconds, big-endian. Reply 142, then stream [134, millivolts:2, current:2]."
+            template: [10, "{milliseconds_high}", "{milliseconds_low}"]
+            parameters:
+              milliseconds_high:
+                type: "uint8"
+              milliseconds_low:
+                type: "uint8"
+            verification: "reported"
+          setup_heartbeat:
+            description: "Start or stop the heartbeat stream; 0 stops it."
+            template: [17, "{milliseconds_high}", "{milliseconds_low}"]
+            parameters:
+              milliseconds_high:
+                type: "uint8"
+              milliseconds_low:
+                type: "uint8"
+            verification: "reported"
+          kill_streams:
+            description: "Stop all sensor streams (inferred from the name)."
+            value: [247]
+            verification: "reported"
+          robot_serial_number:
+            description: "Read the robot serial number. Reply [163, type:2, variant, serial:4]."
+            value: [34]
+            verification: "reported"
+          leg_serial_number:
+            description: "Read a leg serial number (leg 0 front left, 1 front right, 2 back left, 3 back right). Reply 164."
+            template: [35, "{leg}"]
+            parameters:
+              leg:
+                type: "uint8"
+                min: 0
+                max: 3
+            verification: "reported"
+          leg_version:
+            description: "Read a leg's firmware and bootloader version. Reply 166."
+            template: [37, "{leg}"]
+            parameters:
+              leg:
+                type: "uint8"
+                min: 0
+                max: 3
+            verification: "reported"
+          robot_statistic_get:
+            description: "Read a robot statistic (0 power-on seconds, 1 Bluetooth packets, 2 bytes, 3 bad packets, 4 serial characters, 5 game animations, 6 idle animations, 7 infrared packets, 8 power-up cycles, 9 watchdogs, 10 Bluetooth connections, 11 disconnections, 12 leg recoveries). Reply 173."
+            template: [43, "{statistic}"]
+            parameters:
+              statistic:
+                type: "uint8"
+                min: 0
+                max: 12
+            verification: "reported"
+          leg_statistics_trigger_get_all:
+            description: "Ask the robot to refresh its leg statistics (inferred). Reply 174."
+            value: [44]
+            verification: "reported"
+          imu_start_static:
+            description: "Start static IMU calibration. Reply 178."
+            value: [48]
+            verification: "reported"
+          imu_stop_static:
+            description: "Stop static IMU calibration. Reply 179."
+            value: [49]
+            verification: "reported"
+          imu_setup_static:
+            description: "Static calibration stream period in milliseconds (big-endian). Reply 189, then stream [190, finished]."
+            template: [56, "{milliseconds_high}", "{milliseconds_low}"]
+            parameters:
+              milliseconds_high:
+                type: "uint8"
+              milliseconds_low:
+                type: "uint8"
+            verification: "reported"
+          imu_is_calibrated:
+            description: "Read whether the IMU is calibrated. Reply [184, 0 or 1]."
+            value: [53]
+            verification: "reported"
+          imu_reset:
+            description: "Reset the IMU. Reply 208."
+            value: [208]
+            verification: "reported"
+          infrared_intensity_get:
+            description: "Read the infrared intensity. Reply [169, intensity]."
+            value: [40]
+            verification: "reported"
+          infrared_intensity_set:
+            description: "Set the infrared intensity. Reply 168."
+            template: [39, "{intensity}"]
+            parameters:
+              intensity:
+                type: "uint8"
+                min: 0
+                max: 255
+            verification: "reported"
+          infrared_mode_set:
+            description: "Set the infrared mode: 0 off, 1 beacon, 2 message, 3 message (listen only). Reply 250."
+            template: [250, "{mode}"]
+            parameters:
+              mode:
+                type: "uint8"
+                min: 0
+                max: 3
+                labels: ["off", "beacon", "message", "message_listen_only"]
+            verification: "reported"
+          infrared_send_message_burst:
+            description: "Send an infrared message burst. Sides add up: 1 front, 2 right, 4 back, 8 left, 15 all. Reply 252."
+            template: [252, "{message}", "{sides}", "{return_to_listen}"]
+            parameters:
+              message:
+                type: "uint8"
+                min: 0
+                max: 255
+              sides:
+                type: "uint8"
+                min: 0
+                max: 15
+              return_to_listen:
+                type: "uint8"
+                min: 0
+                max: 1
+            verification: "reported"
+      - uuid: "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
+        name: "Notification stream"
+        properties: ["notify"]
+        role: "notify"
+        verification: "reported"
+        notes: >
+          Replies, streams and events, as a byte stream: a frame may span
+          notifications. Reply IDs, stream layouts and events are in
+          protocol_details.
+
+entities:
+  - platform: "button"
+    name: "Stop"
+    command_characteristic: "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
+    commands:
+      press: "stop_drive"
+
+local_access:
+  status: "native"
+  internet_block_safe: true
+  summary: "Bluetooth only. No account or cloud path was needed for control."
+
+protocol_details:
+  framing:
+    layout: "COBS(payload) + checksum + 0x00; checksum = (sum of COBS bytes) % 255 + 1"
+    write: "One write without response per frame; no frame exceeds 20 bytes."
+    reply: "Replies are a byte stream, so a frame may span notifications."
+    endianness: "Big-endian for multi-byte fields, except infrared intervals (little-endian)."
+  message_ids:
+    verification: "reported"
+    note: "Reply size is the whole reply payload including its ID."
+    commands:
+      "1": {name: "AddonGet", reply: 135, size: 9}
+      "3": {name: "SetupCompass", reply: 141, size: 1}
+      "4": {name: "GaitSet", reply: 130, size: 1}
+      "5": {name: "SetupInfrared", reply: 137, size: 1}
+      "6": {name: "Transform", reply: 6, size: 1}
+      "7": {name: "GameState", reply: 133, size: 1}
+      "8": {name: "KinematicStance", reply: 132, size: 2}
+      "10": {name: "SetupBattery", reply: 142, size: 1}
+      "11": {name: "RobotFirmwareVersion", reply: 138, size: 3}
+      "13": {name: "GaitSetAll", reply: 143, size: 1}
+      "14": {name: "GaitGetAll", reply: 144, size: 11}
+      "16": {name: "ConnectionEstablished", reply: 145, size: 1}
+      "17": {name: "SetupHeartbeat", reply: 146, size: 1}
+      "31": {name: "Twitch", reply: null}
+      "34": {name: "RobotSerialNumber", reply: 163, size: 8}
+      "35": {name: "LegSerialNumber", reply: 164, size: 10}
+      "36": {name: "AddonSerialNumber", reply: 165, size: 10}
+      "37": {name: "LegVersion", reply: 166, size: 7}
+      "39": {name: "InfraredIntensitySet", reply: 168, size: 1}
+      "40": {name: "InfraredIntensityGet", reply: 169, size: 2}
+      "43": {name: "RobotStatisticGet", reply: 173, size: 10}
+      "44": {name: "LegStatisticsTriggerGetAll", reply: 174, size: 1}
+      "45": {name: "LegStatisticGet", reply: 175, size: 12}
+      "46": {name: "HeadColourSet", reply: 176, size: 1}
+      "47": {name: "HeadColourGet", reply: 177, size: 4}
+      "48": {name: "ImuStartStatic", reply: 178, size: 1}
+      "49": {name: "ImuStopStatic", reply: 179, size: 1}
+      "50": {name: "ImuStartCompass", reply: 180, size: 1}
+      "51": {name: "ImuStopCompass", reply: 183, size: 1}
+      "52": {name: "ImuSetupCompass", reply: 181, size: 1}
+      "53": {name: "ImuIsCalibrated", reply: 184, size: 2}
+      "54": {name: "ImuSetInclination", reply: 185, size: 1}
+      "55": {name: "ImuSetDeclination", reply: 186, size: 1}
+      "56": {name: "ImuSetupStatic", reply: 189, size: 1}
+      "57": {name: "BluetoothVersion", reply: 191, size: 2}
+      "58": {name: "SetLegJointAngles", reply: 192, size: 5}
+      "59": {name: "SetLegControlPoint", reply: 193, size: 5}
+      "60": {name: "SetupJointAngles", reply: 194, size: 1}
+      "61": {name: "SetLegCompliance", reply: 196, size: 1}
+      "208": {name: "ImuReset", reply: 208, size: 1}
+      "218": {name: "SetupIsOnFloor", reply: 218, size: 1}
+      "220": {name: "PlayAnimation", reply: 220, size: 2}
+      "221": {name: "PlayAnimationHold", reply: 221, size: 2}
+      "222": {name: "PlayAnimationLoop", reply: 222, size: 2}
+      "224": {name: "TakeSteps", reply: 224, size: 1}
+      "225": {name: "ClearOdometry", reply: 225, size: 1}
+      "227": {name: "SetupOdometry", reply: 227, size: 1}
+      "229": {name: "AnimationControls", reply: 229, size: 1}
+      "230": {name: "HeadModeSet", reply: 230, size: 1}
+      "232": {name: "KinematicStanceExtended", reply: 232, size: 1}
+      "234": {name: "HeadFlashingSet", reply: 234, size: 1}
+      "236": {name: "SetLegDamage", reply: 236, size: 1}
+      "237": {name: "DirectionalReaction", reply: 237, size: 1}
+      "238": {name: "TriggerLinearMotion", reply: 238, size: 1}
+      "247": {name: "KillStreams", reply: 247, size: 1}
+      "250": {name: "InfraredModeSet", reply: 250, size: 1}
+      "251": {name: "InfraredMessageConfig", reply: 251, size: 1}
+      "252": {name: "InfraredSendMessageBurst", reply: 252, size: 1}
+    unsolicited:
+      "128": {name: "ChecksumError", size: 1}
+      "129": {name: "CommandError", size: 2}
+      "134": {name: "StreamBattery", size: 5}
+      "140": {name: "StreamCompass", size: 2}
+      "147": {name: "StreamHeartbeat", size: 1}
+      "182": {name: "ImuStreamCompass", size: 4}
+      "190": {name: "ImuStreamStatic", size: 2}
+      "195": {name: "StreamJointAngles", size: 13}
+      "198": {name: "InfraredPacketReceived", size: 10}
+      "199": {name: "EventEducational", size: 3}
+      "219": {name: "StreamIsOnFloor", size: 2}
+      "228": {name: "StreamOdometry", size: 8}
+  streams:
+    note: "Start a stream by setting its period, [id, milliseconds:2] (big-endian); a period of 0 stops it. [247] stops all streams."
+    battery: "[134, millivolts:2, current:2] — the app shows (millivolts - 8500) / 3500 limited to 0..1; current is signed, likely milliamps."
+    compass: "[140, degrees / 2]"
+    heartbeat: "[147]"
+    joint_angles: "[195, (knee, thigh, hip) × 4 legs]"
+    on_floor: "[219, 1 if on the floor]"
+    odometry: "[228, forward:2, sideways:2, heading:2, walking] — signed, millimetres and degrees; [225] resets it."
+  events:
+    layout: "[199, event, value]"
+    values:
+      "5": "tapped (value: axis 0 x, 1 y, 2 z)"
+      "7": "right way up"
+      "8": "upside down"
+      "10": "joint pushed (value: 0 front, 1 right, 2 back, 3 left, 5 not set)"
+      "19": "power button pressed"
+      "20": "power button sequence (value: a number)"
+      "21": "on-floor change (value 0 or 1)"
+  infrared:
+    modes: {0: "off", 1: "beacon", 2: "message", 3: "message listen only"}
+    sides: "1 front, 2 right, 4 back, 8 left, 15 all"
+    beacon_ids: "0-3"
+    received: "[198, mode, front:2, right:2, back:2, left:2]"
+    received_mode_1: "first byte = sender's beacon ID; second = which side of the sender it came from (0 front, 1 right, 2 back, 3 left, 5 nothing)"
+    received_mode_2: "first byte = the message; second = 1 if one was received"
+  gait:
+    parameters: >
+      Ten parameters, each a 0..1 value converted by the app: 0 stance angle
+      × 90, 1 stance distance × 200, 2 walking speed × 150, 3 step duration
+      × 75 + 15, 4 step shift × 75 + 15, 5 step height × 120, 6 gait type
+      (2 trot, 4 crawl), 7 body height × 120, 8 crank randomness × 100,
+      9 stance randomness × 100. GaitSetAll is [13, ten bytes]; GaitGetAll
+      [14] replies [144, ten bytes].
+    default: "[13, 45, 110, 75, 55, 70, 90, 2, 36, 0, 0]"
+  animations:
+    note: "Built-in animation IDs 1-74 are listed in the source protocol document; ID 77 (wave hello) exists in the app's coding block but is missing from that table."
+    transforms: {0: "none", 1: "mirror left-right", 2: "mirror front-back", 3: "rotate 90 anticlockwise", 4: "rotate 180", 5: "rotate 270"}
+    legacy: "Firmware 1.10 rejects ID 220 and accepts the older [2, id, blend_in, blend_out] command (reply 131)."
+  firmware:
+    verification: "reported"
+    never_send: >
+      IDs 18-30, 32 and 33 rewrite the robot's firmware and are refused by the
+      open library. They are listed only so a client can recognise them; never
+      send them. Also never send 210 (makes 2.18 hang), 211 (turns off its
+      movement calculation), 239 (plain restart) or 240 (sets bootloader flag
+      and restarts).
+    group_ids: [18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 32, 33]
+    sectors: "4096 bytes; CRC is ordinary CRC-32. State 0 unknown, 1 empty, 2 updating, 3 uploaded, 4 validated, 5 bootload."
+    rejected_by_firmware:
+      "2.13-2.15": [1, 17, 24, 50, 51, 52, 54, 55, 224, 225, 227, 247, 250, 251, 252]
+      "2.17-2.18": [1, 17, 24, 50, 51, 52, 54, 55]
+    notes: >
+      The robot does not verify the image at Close, Valid or ForceBootload. The
+      image is for a PIC32; uploads go to a separate 4 MB flash chip. The 1.x
+      firmware server no longer exists.
+  test_vectors:
+    origin: "Built here from the framing rule; matches the source's examples."
+    connection_established: "02 10 13 00"
+    game_state_play_legacy: "03 07 01 0c 00"
+    transform_zeros: "02 06 01 01 01 0c 00"
+
+evidence:
+  documentation_review: >
+    Read from yabbas/mekamon at the pinned commit (PROTOCOL.md, app 2.3.0 and
+    firmware 2.18.01 decompilation) and dzik32/Mekamon-BLE-Project; both agree
+    on the Nordic UART link and framing. The source reports partial hardware
+    tests on firmware 1.10 and 2.13.
+
+remaining_unknowns:
+  - "Why firmware 1.10 rejects the head light commands."
+  - "What firmware 1.10 does if the link drops while walking."
+  - "The real mechanical joint limits."
+  - "Units for leg control points."
+  - "Which motion form firmware 2.16 uses."
+
+helpful_urls:
+  - title: "MekaMon Bluetooth protocol document"
+    url: "https://github.com/yabbas/mekamon/blob/main/PROTOCOL.md"
+    kind: "protocol_writeup"
+    description: "Decompiled app and firmware protocol notes for the Reach Robotics MekaMon."
+  - title: "Mekamon-BLE-Project"
+    url: "https://github.com/dzik32/Mekamon-BLE-Project"
+    kind: "implementation"
+    description: "Independent Python library and desktop controller for the MekaMon."
