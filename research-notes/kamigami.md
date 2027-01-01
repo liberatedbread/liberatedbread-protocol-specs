@@ -1,5 +1,9 @@
 # Kamigami (Dash Robotics) — Research Notes
 
+> **Update 2027-01-01.** There is a spec now: `device-specs/devices/kamigami.yaml`. It wins
+> where this note differs. Built from rkj/open-kamigami at 0a494853b844550aea263523da107ea52e85f139.
+
+
 ## What it is
 **Kamigami**: build-it-yourself origami-style hexapod robot (2015 Kickstarter by **Dash Robotics**, UC Berkeley spinout; Mattel distributed a retail line from 2017). Fast (~5 body lengths/s) six-legged bug bots with IR "battle" between robots, light sensor, gyro/accel, RGB LED. Phone control is **BLE**; drag-and-drop coding in the app.
 
