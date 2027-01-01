@@ -6,6 +6,8 @@
 #   - An earlier static reading of the 2016-era Polaroid Zip Android app. The app
 #     is no longer on hand, so these facts could not be checked again.
 #   - The FCC user manual for 2ADOC-POLMP01.
+#   - ethanpierce/polaroid-zink-printer-driver, an open macOS app whose author printed
+#     on a real POLMP01 and wrote down the bytes.
 # Nothing here was run on a printer by this project.
 
 device:
@@ -22,12 +24,12 @@ device:
   openness:
     status: "undocumented"
     reverse_engineered: true
-    notes: "Command layouts were read from the old app. Replies were never worked out."
+    notes: "Printing is standard OBEX Object Push. The control commands were read from the old app."
   testing:
     status: untested
     notes: >
-      One source: an earlier reading of the old app. The frames pass offline layout checks. No
-      printer ever accepted them for this project, and no print has been made.
+      Printing comes from an open macOS app that prints on a real printer. The control commands
+      come only from an earlier reading of the old app. This project has not printed.
   protocol: "bluetooth_classic"
   category: "printer"
   notes: >
@@ -35,34 +37,40 @@ device:
     services. One takes short control commands. The other takes the picture as a standard
     Bluetooth file push (OBEX Object Push).
 
-    How the two work together is not known. A plain file push from a phone may be enough to
-    print. That is the easiest thing to try.
+    A file push is enough to print. No control command and no pairing is needed.
 
     Later Polaroid printers use other protocols. This spec is for POLMP01 only.
   identification:
-    local_name_prefixes: ["Pomini("]
+    local_name_prefixes: ["Polaroid ZIP(", "Pomini("]
     local_name_advisory: true
-    notes: "The name is a guess from a screen shown in the manual, Pomini(XX:XX). Units sold as Polaroid may use another name."
+    notes: "A real unit is called Polaroid ZIP(XX:XX), with the last two bytes of its address. The manual shows Pomini(XX:XX). Addresses start with 70:2C:1F, the maker of the Bluetooth module. Class of device 042680."
   discovery:
     methods:
       - type: "bt_classic_inquiry"
         bt_classic:
           name:
             match: "prefix"
-            value: "Pomini("
+            value: "Polaroid ZIP("
           service_uuids:
             - "00001101-0000-1000-8000-00805f9b34fb"
             - "00001105-0000-1000-8000-00805f9b34fb"
-        verification: "hypothesis"
+        verification: "reported"
         notes: "Both services are common to many devices. They do not identify this printer."
+      - type: "bt_classic_inquiry"
+        bt_classic:
+          name:
+            match: "prefix"
+            value: "Pomini("
+        verification: "hypothesis"
+        notes: "The name in the manual. Perhaps only on units sold as Pomini."
     identity:
       stable_keys: ["mac"]
       display: "name"
     static_ip_required: false
   setup:
-    required: true
-    confidence: "low"
-    notes: "Pairing only. Nothing else has to be set."
+    required: false
+    confidence: "medium"
+    notes: "A Mac prints without pairing. A phone may want to pair first."
     methods:
       - type: "bt_classic_pairing"
         verified: false
@@ -74,7 +82,7 @@ device:
             actor: "user"
           - action: "Push a JPEG picture to the printer with the phone's Bluetooth share."
             actor: "user"
-            expect: "Probably prints. Not confirmed."
+            expect: "Prints, if the picture is a plain JPEG of about 45 KB or less. Bigger ones can come out with parts missing."
     factory_reset:
       applicable: "unknown"
       confidence: "low"
@@ -88,13 +96,13 @@ device:
       stored_on_device: []
       issued_to_client: []
   pairing:
-    required: true
-    confidence: "low"
+    required: false
+    confidence: "medium"
     security_mode: "just_works"
     bonding: "optional"
     enter_pairing_mode:
       required: false
-    notes: "The manual has the user pair first. The old app opened the control port without asking for a secured link."
+    notes: "The manual has the user pair first, but the open macOS app prints without it."
   host_compatibility:
     - stack: "corebluetooth"
       status: "incompatible"
@@ -113,13 +121,18 @@ bluetooth_classic:
       role: "control"
       secure: false
       verification: "reported"
-      notes: "Look up the channel by service. One forum report says fixed channel 1 fails."
+      notes: "Channel 2 on a real unit. It sent nothing by itself. Not needed for printing."
     - profile: "opp"
       uuid: "00001105-0000-1000-8000-00805f9b34fb"
       role: "file_transfer"
       secure: "unknown"
       verification: "reported"
-      notes: "Takes the picture as image/jpeg."
+      notes: "Takes the picture as image/jpeg, and prints it. Channel 4 on a real unit. Look it up by service first."
+    - profile: "iap2"
+      uuid: "00000000-deca-fade-deca-deafdecacaff"
+      role: "undocumented"
+      verification: "reported"
+      notes: "Channel 1. Polaroid's iPhone app uses it. Apple keeps it for approved accessories."
   serial:
     profile_uuid: "00001101-0000-1000-8000-00805f9b34fb"
     encoding: "binary"
@@ -132,10 +145,11 @@ bluetooth_classic:
     notes: "Replies carry battery, firmware versions, errors and a print count, by the old app. Their layout is not known."
 
 commands:
+  # From an app that is no longer on hand. Nobody has seen a printer accept them.
   get_info:
     transport: "rfcomm"
     description: "Ask for printer details. The reply layout is not known."
-    verification: "reported"
+    verification: "hypothesis"
     value: [0x1B, 0x2A, 0x43, 0x41, 0x00, 0x00, 0x01, 0x00]
     response:
       expected: "unknown"
@@ -143,7 +157,7 @@ commands:
   get_status:
     transport: "rfcomm"
     description: "Ask for the printer's state. The reply layout is not known."
-    verification: "reported"
+    verification: "hypothesis"
     value: [0x1B, 0x2A, 0x43, 0x41, 0x00, 0x00, 0x06, 0x00]
     response:
       expected: "unknown"
@@ -151,7 +165,7 @@ commands:
   print_ready:
     transport: "rfcomm"
     description: "Announce a picture before sending it. What the post, page, print mode and ratio values do is not known."
-    verification: "reported"
+    verification: "hypothesis"
     template: [0x1B, 0x2A, 0x43, 0x41, 0x00, 0x00, 0x00, 0x00, "{image_size}", "{count}", "{post_mode}", "{page01}", "{page02}", "{print_mode}", "{ratio}"]
     parameters:
       image_size:
@@ -170,7 +184,7 @@ commands:
   print_cancel:
     transport: "rfcomm"
     description: "Cancel a print."
-    verification: "reported"
+    verification: "hypothesis"
     value: [0x1B, 0x2A, 0x43, 0x41, 0x00, 0x00, 0x00, 0x01]
     response:
       expected: "unknown"
@@ -178,7 +192,7 @@ commands:
   print_action:
     transport: "rfcomm"
     description: "Start an action on the data sent. The values are not known."
-    verification: "reported"
+    verification: "hypothesis"
     template: [0x1B, 0x2A, 0x43, 0x41, 0x00, 0x00, 0x02, 0x00, "{data_type}"]
     parameters:
       data_type: {type: "uint8", description: "Meaning not known."}
@@ -188,7 +202,7 @@ commands:
   change_settings:
     transport: "rfcomm"
     description: "Set automatic exposure, automatic power-off and print mode. The values are not known."
-    verification: "reported"
+    verification: "hypothesis"
     template: [0x1B, 0x2A, 0x43, 0x41, 0x00, 0x00, 0x01, 0x01, "{auto_exposure}", "{auto_power}", "{print_mode}"]
     parameters:
       auto_exposure: {type: "uint8", description: "Meaning of the values not known."}
@@ -206,16 +220,25 @@ entities:
 
 protocol_details:
   other_commands:
-    verification: "reported"
+    verification: "hypothesis"
     firmware_start: "0300, then the size (three bytes, high byte first) and a data type. Writes firmware. Not offered as a command."
     firmware_cancel: "0301"
     data: "0500, then a two-byte length with the high byte first, then the data. Used for firmware."
   picture_push:
     verification: "reported"
     service: "00001105-0000-1000-8000-00805f9b34fb"
-    connect: "80 00 07 10 00 and the largest packet size in two bytes"
-    put: "82, packet length, header 01 (name), 42 (type image/jpeg), c3 (size), 49 (picture)"
-    notes: "Standard OBEX. Whether print_ready must be sent first is not known. The old app made pictures about 1280 pixels long. The exact size it wants is not known."
+    source: "ethanpierce/polaroid-zink-printer-driver, docs/PROTOCOL.md"
+    connect: "80 00 07 10 00 ff ff. The printer answers a0 00 07 10 00 ff 00."
+    first_put: "02, packet length, header 01 (name, UTF-16 with the high byte first, ends in a zero), 42 (type image/jpeg, ends in a zero), c3 (picture size, 4 bytes), 48 (first part of the picture). The printer answers 90 00 03."
+    more_puts: "02, packet length, 48 (next part). The printer answers 90 00 03 each time."
+    last_put: "82, packet length, 49 (last part). a0 00 03 means that it prints."
+    disconnect: "81 00 03"
+    picture: "Portrait baseline JPEG, 640 x 960 pixels, 45 KB or less. The printer stretches it to its own 640 x 1224 dots."
+    speed: "4 KB packets at about 12 KB per second. Faster sending overwrites data in the printer without any error."
+    errors:
+      verification: "hypothesis"
+      notes: "Answers to the last packet. The list is from LG's kit for the Pocket Photo, a sibling printer."
+      codes: {c0: "busy", c1: "bad picture", c2: "paper jam", c5: "no paper", c7: "battery low", c8: "system error", c9: "cover open", cb: "too hot", cc: "too cold", cd: "wrong paper", cf: "cooling down"}
   test_vectors:
     - name: "print_ready for a 1024-byte picture, one copy"
       hex: "1b2a434100000000000400010001000000"
@@ -225,13 +248,11 @@ protocol_details:
 evidence:
   legacy_note: "Command numbers and field order come from one reading of the old app."
   open_questions:
-    - "Whether a plain file push prints."
     - "The reply layouts."
-    - "The Bluetooth name of a Polaroid-branded unit."
+    - "Whether the control commands work. The open app's author saw nothing on that channel, but sent no command."
 
 remaining_unknowns:
   - "The values for post mode, page, print mode, ratio and data type."
-  - "The picture size and turn the printer expects."
   - "Battery level and error decoding."
 
 helpful_urls:
@@ -239,3 +260,7 @@ helpful_urls:
     url: "https://fccid.io/2ADOC-POLMP01/User-Manual/User-Manual-3393440"
     kind: "manual"
     description: "The manual filed for the POLMP01 printer."
+  - title: "polaroid-zink-printer-driver"
+    url: "https://github.com/ethanpierce/polaroid-zink-printer-driver"
+    kind: "implementation"
+    description: "Open macOS app that prints on the ZIP, with protocol notes."

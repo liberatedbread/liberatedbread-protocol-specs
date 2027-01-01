@@ -43,7 +43,7 @@ time. They were recorded from a Watch 9 on firmware 0.4.0.
 - Steps, alerts and the other C007 commands. They were built from the app's rules.
 - All of C001, and the Watch X and X Plus. They come from app code only.
 
-**Not known:** the company number in the advert, and the size of the steps value.
+**Not known:** the company number in the advert of newer watches.
 
 ## References
 

@@ -44,7 +44,7 @@ Other Nest products use the same service, so check the product.
 ## How sure are we?
 
 - **Seen by us:** the advertisement, from five alarms.
-- **Not known:** the first generation, what the pairing status means, and whether anything changes
+- **Not known:** the first generation, and whether anything changes
   while an alarm sounds.
 
 See `device-specs/devices/nest-protect.yaml` for the full spec.

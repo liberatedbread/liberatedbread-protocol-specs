@@ -72,9 +72,9 @@ Answer every frame with an acknowledgement, and wait for one before you send the
 - **Confirmed in public captures:** the frame, the sum and the commands marked
   `confirmed`. Over 4,000 frames from three models fit. They were owners' captures, not ours.
 - **Fuzzy:** the commands marked `reported` come from the vendor app. Noise control has
-  several forms, and we don't know which one the WH-1000XM4, XM5 and XM6 use.
-- **Not known:** if any model takes commands over Bluetooth LE, and how to turn off a V2
-  model.
+  several forms. An open client uses one form for the WH-1000XM5 and a longer one for the
+  XM6, but no capture shows either.
+- **Not known:** if any model takes commands over Bluetooth LE.
 
 The worked examples are checked by
 [`test_sony_headphones_mdr_spec.py`](https://github.com/liberatedbread/liberatedbread-protocol-specs/blob/main/tests/test_sony_headphones_mdr_spec.py).

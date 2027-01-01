@@ -60,8 +60,8 @@ A message is `ff`, a command, then values, ten bytes in all. Unused bytes are `0
 
 | Command | Message | What it does |
 |---------|---------|--------------|
-| `set_color` | `ff 28 fe {blue} {green} {red} 00 00 00 00` | Show one color on every light and save it. Each channel is 0 to 15. The order on the wire is blue, green, red. |
-| `preview_color` | `ff 18 fe {blue} {green} {red} 00 00 00 00` | Show one color without saving it. The app sends this while a finger moves over the color wheel. |
+| `set_color` | `ff 28 fe {blue} {green} {red} 00 00 00 00` | Show one color on every light. Each channel is 0 to 15. The order on the wire is blue, green, red. The app sends this while a finger moves over the color wheel. An open client says this is the form that is saved. The two disagree. |
+| `preview_color` | `ff 18 fe {blue} {green} {red} 00 00 00 00` | Show one color on every light. The app sends this when the finger leaves the color wheel. An open client says this form is not saved, and that both look the same. |
 | `turn_off` | `ff 28 fe 00 00 00 00 00 00 00` | All lights dark. It is set_color with every channel at zero. An open client uses this as off. |
 | `turn_on_white` | `ff 28 fe 0f 0f 0f 00 00 00 00` | All lights white at full. There is no separate on command. |
 | `set_brightness` | `ff 04 {level} 00 00 00 00 00 00 00` | Set the brightness and save it. 254 is brightest. |

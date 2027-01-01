@@ -18,9 +18,9 @@ device:
     status: untested
     notes: >
       Everything comes from reading the vendor app. The service numbers,
-      message numbers and key exchange are clear in its code. How a stream is
-      opened and how frames are checked could not be read. This is not enough
-      to write a client.
+      message numbers, frames and stream setup are clear in its code. Most
+      message contents and one key step were not read, so this is not enough
+      to write a full client.
   companion_apps:
     - name: "Garmin Connect"
       package: "com.garmin.android.apps.connectmobile"
@@ -323,11 +323,29 @@ protocol_details:
     "6a4e564b-667b-11e3-949a-0800200c9a66": "Sync for the vivofit jr. app."
   streams:
     verification: "reported"
-    notes: "Numbers of the streams inside Multi-Link. The app opens each one and gets a handle for it. The bytes for that are not known."
+    notes: "Numbers of the streams inside Multi-Link. The app opens each one and gets a one-byte handle for it."
     numbers: {1: "sync messages", 2: "NFC", 4: "registration", 6: "live data (6 to 21, and 26)", 15: "echo", 22: "keep alive, every 25 seconds"}
+  multi_link_commands:
+    verification: "reported"
+    notes: >
+      Sent on the chosen "To watch" characteristic. Answers come on the matching
+      "From watch" one. Byte 0 is handle 0, which is for commands. Byte 1 is the
+      command. Then comes the client ID, 8 bytes, which the app picks and the
+      watch repeats. Numbers are little-endian. Ignore answers with another
+      client ID.
+    register: "00 00 {client ID} {stream uint16} {flags}. Flags: 0 normal, 2 ask for the reliable mode."
+    register_answer: "00 01 {client ID} {stream uint16} {status}. Status 0 is followed by the handle and two optional bytes (bit 0 of the first: reliable mode). Status 1 is a wrong stream, 2 wait for the user, 3 in use on another characteristic (its 16-bit number follows), 4 refused."
+    close: "00 02 {client ID} {stream uint16} {handle}. Answer 00 03, with the same fields and a status."
+    bad_handle: "00 04, from the watch. The handle is at byte 14."
+    close_all: "00 05 {client ID} 00 00. Answer 00 06. The app sends this first, then opens stream 4."
+    data: "Every other packet is the handle, then a piece of the stream. This holds for normal mode. The reliable mode has its own header, which was not read."
   framing:
     verification: "reported"
-    notes: "Messages are packed with COBS, with a zero byte between frames. Numbers are little-endian. There is a CRC, but its type was not found."
+    layout: "uint16 total length, uint16 message number, data, uint16 CRC. All little-endian. The length counts itself and the CRC."
+    crc: "The CRC from the FIT file format (CRC-16/ARC: polynomial a001 reflected, start 0). It covers everything before it."
+    short_number: "If the top bit of the second number byte is set, the number is 5000 plus the first byte, and the low 7 bits of the second are a sequence number."
+    cobs: "The frame is then packed with COBS, with a zero byte before and after it."
+    encryption: "In an encrypted session the whole frame, CRC included, is encrypted before COBS."
   messages:
     verification: "reported"
     5000: "answer"
@@ -393,7 +411,7 @@ protocol_details:
   firmware: "Sent as an ordinary file (firmware.gcd). The watch installs it by itself. It is not Nordic DFU."
 
 evidence:
-  open_questions: "How is a Multi-Link stream opened, and which CRC do the frames use?"
+  open_questions: "How is the short-term key made, and what does the reliable Multi-Link mode look like on the wire?"
   artifacts:
     - type: "android_app"
       artifact: "com.garmin.android.apps.connectmobile 5.29"
@@ -401,8 +419,7 @@ evidence:
 
 remaining_unknowns:
   - "What the watches advertise."
-  - "How Multi-Link opens a stream, and the information page layout."
-  - "The CRC in the sync frames."
+  - "The information page layout, and the header of the reliable Multi-Link mode."
   - "How the short-term key is made."
   - "The layout of every live value."
 

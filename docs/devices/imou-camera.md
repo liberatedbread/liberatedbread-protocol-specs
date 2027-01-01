@@ -22,7 +22,7 @@ spec disagree, the spec wins.
 |----------|-------|
 | Setup required | Yes |
 | Method | The Imou Life app. Your own Bluetooth client may also work |
-| Found by | Bluetooth service `fdd0`, during set-up only |
+| Found by | Manufacturer field: `01` and the product code. Maybe also Bluetooth service `fdd0`. During set-up only |
 | Passphrase protection | Encrypted, but the other end is not checked |
 | Confidence | medium |
 

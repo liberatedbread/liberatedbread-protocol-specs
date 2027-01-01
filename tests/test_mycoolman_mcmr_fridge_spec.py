@@ -46,3 +46,19 @@ def test_every_command_is_eight_bytes():
         frame = render(name, pin=0x123, temperature=-5)
         assert len(frame) == 8 and frame[0] == 0xAA and frame[-1] == 0x55, name
     assert render("set_temperature", pin=0x123, temperature=-5)[2] == 0xFB
+
+
+def test_status_sample_decodes():
+    frame = bytes.fromhex(SPEC["protocol_details"]["status_sample"]["hex"])
+    assert len(frame) == 22 and frame[0] == 0x55 and frame[21] == 0xAA
+    fields = {f["name"]: f for f in SPEC["services"][0]["characteristics"][0]["format"]}
+
+    def raw(name):
+        field = fields[name]
+        part = frame[field["offset"] : field["offset"] + field["length"]]
+        return int.from_bytes(part, "big", signed=field["type"].startswith("int"))
+
+    assert raw("crc") == crc16(frame[1:19])
+    assert (raw("target_temperature"), raw("current_temperature")) == (4, 7)
+    assert raw("battery_protection") == 1
+    assert raw("input_voltage") == 154

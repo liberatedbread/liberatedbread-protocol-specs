@@ -56,6 +56,8 @@ bits, big-endian.
 | Set time | 1281 | With one 16-byte structure |
 | End a sync | 277 | `01 01 15 00 00` |
 
+A history request holds a start time (4 bytes) and the most samples wanted (2 bytes, 0 for all).
+
 Login: each side sends 16 random bytes, and the other answers with SHA-1 of those bytes, the
 Bluetooth address as text, and the shared secret.
 
@@ -73,7 +75,7 @@ login, battery, heart rate, time, alarms, goal and history.
 
 - The published secret works on a watch that Gadgetbridge set up. A watch tied to a Withings
   account probably has another one.
-- Units of distance, climb, calories and battery voltage are not recorded, so they stay raw.
+- Distance and climb probably come in centimetres. The app divides them by 100.
 - Two more characteristics are listed on the watch with no known use.
 
 ## References

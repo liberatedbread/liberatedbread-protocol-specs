@@ -10,8 +10,10 @@ Two different products share the name.
 
 - **2014 to 2016** (WG796E.1, WG797E): the mower serves a JSON page on the home
   network. It can be read and controlled.
-- **2017 and later**: cloud and Bluetooth. The Bluetooth frames are known, but
-  not the JSON inside them, so the spec cannot control these mowers yet.
+- **2017 and later**: cloud and Bluetooth. The Bluetooth frames and the JSON
+  envelope fields are known, so a command JSON can be built, but no command is
+  offered and no entity is bound: command 1 starts the blades and no Bluetooth
+  capture confirms the format.
 
 **These commands start a mower with spinning blades.** Look at the lawn first.
 
@@ -47,9 +49,10 @@ mower.
 
 **Maybe.**
 
-- The Bluetooth service and frames come only from reading the app.
+- The Bluetooth service, frames and JSON envelope fields (`cmd`, `sn`, `uuid`,
+  `tm`, `dt`, `id`) come only from reading the app.
 - The JSON over Bluetooth is probably the same as the cloud's. The spec lists
-  the cloud's state and error numbers for that reason.
+  the cloud's command, state and error numbers for that reason.
 - Alarm 5 means lifted in one source and tilted in another.
 
 Not known: the Bluetooth name, and whether the link needs pairing.

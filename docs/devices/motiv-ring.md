@@ -71,7 +71,6 @@ the order of the session, the record checksum, and the steps, heart rate and sle
 
 **Maybe:**
 
-- Where the mode byte sits in the advertisement. Two parts of the app disagree.
 - Whether a ring tied to an old account accepts a new client.
 - What message `7034` does.
 - The unit of the restlessness value and of the measurement settings.

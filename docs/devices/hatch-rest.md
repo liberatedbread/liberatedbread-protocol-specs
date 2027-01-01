@@ -30,7 +30,7 @@ models.
 |----------|-------|
 | Setup required | No |
 | Method | `ble_direct` |
-| Advertised | Company ID `0x0434`, then ASCII `R` or `r` |
+| Advertised | Company ID `0x0434`, then ASCII `R` or `r`, then the state record of `02260002` |
 | Passphrase protection | not_applicable |
 | Confidence | medium |
 

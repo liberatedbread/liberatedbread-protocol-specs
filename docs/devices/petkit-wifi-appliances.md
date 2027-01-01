@@ -44,7 +44,11 @@ Setup is JSON, carried by Espressif BluFi or by PETKIT's own frame:
 fa fc fd | 46 | control | sequence | length u16 | data | crc16 | fb
 ```
 
+The length counts the data and the checksum. The control byte is 18, or 38 when more parts follow.
+
 Key 110 asks for device information, 151 sends the Wi-Fi settings, and 112 asks for the status. The settings include the server address, so a local server may be possible. Nobody tried it.
+
+Older feeders use no Bluetooth. They open a Wi-Fi network (names such as `PETKIT_AP_…`) and take the same JSON on 192.168.4.1, TCP port 8001.
 
 See `device-specs/devices/petkit-wifi-appliances.yaml` for every field.
 

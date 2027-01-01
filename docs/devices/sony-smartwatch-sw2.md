@@ -73,7 +73,7 @@ header, the long-message pieces, and the time, version and vibration layouts.
 
 - Vibration times are probably in milliseconds.
 - The notification layout. It points at text and picture resources whose format is not known.
-- The order of fields in key, touch and swipe messages is not settled.
+- What the key number in a touch or swipe message means.
 - Whether the watch needs a bond.
 
 ## References

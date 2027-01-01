@@ -8,7 +8,7 @@
 ## Overview
 
 Home cameras that need the YI Home app and an account. At home, the live video goes straight
-from the camera to the phone. We know the packets but not the login, so the original firmware
+from the camera to the phone. The app's commands need a password that only the cloud gives out, so the original firmware
 can be found and not controlled. Many models take replacement firmware that gives you RTSP,
 ONVIF and MQTT.
 
@@ -61,7 +61,7 @@ Check the project's own list first. The wrong firmware can break the camera.
 
 **Seen**: the packet types above, from one camera, in a public capture.
 
-**From the app only**: the command numbers and the cloud addresses.
+**From the app only**: the command numbers, the command layout and login proof, and the cloud addresses.
 
 **Maybe**:
 

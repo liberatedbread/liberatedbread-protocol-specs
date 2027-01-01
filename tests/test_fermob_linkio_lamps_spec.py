@@ -24,3 +24,14 @@ def test_turn_on_frame():
     frame = bytes([header, vector["sequence"]]) + bytes.fromhex(vector["short_address_hex"])
     frame += bytes(a ^ b for a, b in zip(block, mask, strict=True))
     assert frame.hex() == vector["turn_on_60_frame_hex"]
+
+
+def test_first_byte_counts_the_rest_and_the_on_byte_carries_the_mode():
+    """The app fills byte 0 with the number of bytes after it; byte 3 is mode << 4 | on."""
+    messages = catalogue()["fermob-linkio-lamps"]["services"][0]["characteristics"][0]["commands"]
+    for name in ("turn_on", "turn_off", "set_tunable_white", "get_state", "unregister"):
+        body = messages[name].get("template") or messages[name]["value"]
+        assert body[0] == len(body) - 1, name
+    fixed_level = 1
+    assert messages["turn_on"]["template"][3] == fixed_level << 4 | 1
+    assert messages["turn_off"]["value"][3] == fixed_level << 4

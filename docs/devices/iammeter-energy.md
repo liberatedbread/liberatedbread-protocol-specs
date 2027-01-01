@@ -17,6 +17,8 @@ Clamp meters for one phase (WEM3080) or three (WEM3080T, WEM3046T, WEM3050T), an
 - In MQTT mode the meter sends the same rows to `device/<serial>/realtime` on your broker.
 - Modbus TCP on port 502, unit 1, function 0x03. Energy is counted in 1/800 kWh.
 
+The vendor app finds meters with an SSDP search for `urn:lewei50.com:iot`.
+
 ## Setup
 
 Join the open hotspot `iMeter_` and the serial number, open `http://11.11.11.1`, sign in with `admin` / `admin`, and choose the home Wi-Fi. Pick the *Stand-Alone* or *MQTT* run mode to keep data at home.
@@ -35,6 +37,8 @@ Join the open hotspot `iMeter_` and the serial number, open `http://11.11.11.1`,
 ## How sure are we?
 
 **Well supported** (the maker's own pages): readings, history, MQTT, Modbus, the heater controller.
+
+`GET /api/restart?reset=true` resets the meter to factory settings.
 
 **Maybe**: the restart and login paths come from the vendor app only. Import and export swap if the clamp faces the other way.
 

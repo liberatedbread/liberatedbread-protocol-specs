@@ -43,7 +43,7 @@ device:
   companion_apps:
     - {name: "ViHealth", package: "com.viatom.vihealth", platform: "android", role: "primary"}
   identification:
-    local_name_prefixes: ["Checkme_O2", "O2Ring", "O2M", "O2BAND", "O2NCI", "SleepU", "SleepO2", "WearO2", "Oxylink", "OxyRing", "OxyU", "Oxyfit", "KidsO2", "BabyO2", "CMRing", "SHQO2Pro", "SI PO"]
+    local_name_prefixes: ["Checkme_O2", "O2Ring", "O2R WAVE", "O2RMed", "O2M", "O2BAND", "O2NCI", "SleepU", "SleepO2", "WearO2", "Oxylink", "OxyRing", "OxyU", "Oxyfit", "KidsO2", "BabyO2", "CMRing", "SHQO2Pro", "SI PO"]
     service_uuids: ["14839ac4-7d7e-415c-9a42-167340cf2339"]
     notes: "The app's list has more names, such as O2 and O2S. They are too short to match alone. Checkme_O2 is from the research notes; the app's list says O2. Other products of this maker use the same service, so check the name too."
   discovery:
@@ -54,14 +54,14 @@ device:
         notes: "Whether every ring puts the service in its advertisement is not known. Fall back to the names."
       - type: "ble_scan"
         ble:
-          local_name: {match: "prefix", values: ["Checkme_O2", "O2Ring", "O2M", "O2BAND", "O2NCI", "SleepU", "SleepO2", "WearO2", "Oxylink", "OxyRing", "OxyU", "Oxyfit", "KidsO2", "BabyO2", "CMRing", "SHQO2Pro", "SI PO"]}
+          local_name: {match: "prefix", values: ["Checkme_O2", "O2Ring", "O2R WAVE", "O2RMed", "O2M", "O2BAND", "O2NCI", "SleepU", "SleepO2", "WearO2", "Oxylink", "OxyRing", "OxyU", "Oxyfit", "KidsO2", "BabyO2", "CMRing", "SHQO2Pro", "SI PO"]}
         notes: "See protocol_details.advertisement for the protocol flags."
     identity: {stable_keys: ["address"], display: "local_name"}
     static_ip_required: false
   setup:
     required: false
     confidence: "low"
-    notes: "The older protocol has no login in the app."
+    notes: "Most units have no login. If the advertisement asks for encryption, open a session first. See protocol_details.a5_protocol.encryption."
     methods:
       - type: "ble_direct"
         description: "Connect, subscribe, then poll."
@@ -80,7 +80,7 @@ device:
     credentials:
       wifi_passphrase_protection: not_applicable
       stored_on_device: ["Stored nights of SpO2, pulse and movement"]
-      notes: "Health data. The older protocol has no login, so anyone near can probably read it."
+      notes: "Health data. Most older units have no login, so anyone near can probably read them."
   pairing:
     required: false
     confidence: "low"
@@ -252,7 +252,7 @@ protocol_details:
       - "Command 03 with the name as ASCII and a zero byte. The reply has the size."
       - "Command 04 again and again, with the block number in the counter, until the size is reached."
       - "Command 05 to end."
-  commands_not_offered: {"0x15": "echo", "0x19 and 0x1a": "factory writes. Never send them.", "0x1d": "box information", "0x40": "measure again", "0xff": "key exchange"}
+  commands_not_offered: {"0x15": "echo", "0x19 and 0x1a": "factory writes. Never send them.", "0x1d": "box information", "0x40": "measure again", "0xff": "opens an encrypted session, see a5_protocol.encryption"}
   advertisement:
     source: "Manufacturer data, counted with the two company ID bytes."
     verification: "reported"
@@ -261,15 +261,16 @@ protocol_details:
   a5_protocol:
     verification: "reported"
     frame: "a5 | command | ff xor command | type (0 request, 1 good reply) | sequence | length u16 | data | crc8. Same CRC as above."
-    commands: {0: "read settings", 1: "write settings", 2: "live values", 3: "waveform", 4: "live values and waveform", 5: "red and infrared samples", 6: "list files, 16-byte names after a count", 7: "start file: 16-byte name, then offset u32", 8: "read file at offset", 9: "end file", 16: "choose pushed data: bit 0 live, 1 waveform, 2 samples, 3 acceleration", 225: "information", 228: "battery", 236: "set time"}
+    commands: {0: "read settings", 1: "write settings", 2: "live values", 3: "waveform", 4: "live values and waveform", 5: "red and infrared samples", 6: "list files, 16-byte names after a count", 7: "start file: 16-byte name, then offset u32", 8: "read file at offset", 9: "end file", 16: "choose pushed data: bit 0 live, 1 waveform, 2 samples, 3 acceleration", 225: "information", 228: "battery", 236: "set time: year u16, month, day, hour, minute, second, local time"}
     dangerous: {commands: [226, 227, 234, 235, 238, 248, 250], reason: "Restart, factory reset, factory writes, full reset, delete files and update mode. They are listed so that a client avoids them."}
     error_types: {2: "bad CRC", 224: "no such file", 241: "bad parameter", 242: "not allowed", 243: "could not decrypt", 251: "busy", 252: "bad format", 253: "not supported", 255: "other error"}
     encryption:
-      when: "Only when the advertisement says so."
+      when: "Only when the advertisement says so. The older protocol can use it too: same steps and bytes, in an AA frame with command 0xff. Then all data and replies, also the live reply, are encrypted."
       session: "Command 255 opens the session. The ring answers with a session key. Later data is AES-ECB with PKCS#7 padding under that key. The CRC is over the encrypted bytes."
       open_request: "16 bytes: bytes 0, 2, 4 ... 14 of MD5(\"lepucloud\"), then four ASCII digits (0000 by default), then four time bytes. All 16 are XORed with the MD5 value."
       open_reply: "XORed the same way. Byte 1 is the key length and the key starts at byte 4."
       note: "The time bytes in the app are the Unix time shifted right by 0, 1, 2 and 3 bits, which looks like a slip in the app. Whether the ring checks them is not known."
+    write_settings: "Command 1, 8 bytes for one setting: a number, three zeros, the value, three zeros. Numbers: 1 SpO2 alarm, 2 SpO2 limit, 3 pulse alarm, 4 low pulse, 5 high pulse, 6 vibration, 7 beeper, 8 screen mode, 9 brightness, 10 storage interval, 13 averaging time, 14 countdown, 15 hand, 20 movement alarm, 21 movement limit, 22 no-signal alarm, 23 no-signal time (u16), 24 function switch."
     settings_block: "Order: SpO2 alarm switch, SpO2 limit, low pulse, high pulse, vibration, beeper, screen mode, brightness, storage interval, UTC offset, push switches, averaging time, countdown, hand, movement alarm, movement limit, no-signal alarm, no-signal time u16, function switch. One byte each unless stated. Two alarm switches appear to share byte 0: bits 0 and 1 for SpO2, bits 4 and 5 for pulse (vibrate, beep)."
   sister_products:
     note: "The same app drives many other Viatom and Lepu products: BP2 and BP3 blood pressure monitors, ER1, ER2, ER3 and DuoEK ECG recorders, PC-60FW, PC-80B, PC-100, PC-300, SP-20, AP-20 and AirBP. Most use the a5 frame with their own commands. They need their own specs."

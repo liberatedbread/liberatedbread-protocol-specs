@@ -66,8 +66,8 @@ The messages below are before scrambling. They cannot be written as they are.
 | Command | Message | What it does |
 |---------|---------|--------------|
 | `turn_on` | `06 41 00 11 {level} 32 00` | Hoopik, dimmable white: on at a level. Send as FIRE with the private key. |
-| `turn_off` | `06 41 00 01 00 32 00` | Hoopik, dimmable white: off. Send as FIRE with the private key. |
-| `set_tunable_white` | `06 41 00 {on_mode} {cold} {warm} 32 00` | Tunable white models: cold and warm levels. Read from the app. Nobody is known to have tried it outside the app. |
+| `turn_off` | `06 41 00 10 32 32 00` | Hoopik, dimmable white: off. Send as FIRE with the private key. |
+| `set_tunable_white` | `07 41 00 {on_mode} {cold} {warm} 32 00` | Tunable white models: cold and warm levels. Read from the app. Nobody is known to have tried it outside the app. |
 | `get_state` | `0e 42 00 ff ff ff ff ff ff ff ff ff ff ff ff` | Ask for the state. Send as a mesh command (type 2) with the private key and the short address. |
 | `unregister` | `01 11` | Forget this client. Send as FIRE with the private key to address ff ff. The lamp flashes three times. **Advanced.** |
 
@@ -91,7 +91,6 @@ Nothing here was run on our own hardware.
 
 - The unit of the fade time.
 - How cold and warm levels map to kelvin.
-- The LED mode number for tunable white.
 - Battery level, groups, scenes, timers and the LUDO commands.
 - Where the model number sits in the advertisement.
 - Whether lamps from other Linkio brands work the same way.

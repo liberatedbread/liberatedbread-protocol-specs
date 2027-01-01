@@ -28,6 +28,15 @@ with the Wi-Fi details and a connectivity option:
 self-signed certificate, and every request needs the key in a header named
 `Authentication`. Only a factory reset removes the key.
 
+**Factory reset** (from the Mill help centre, not tried here):
+
+- Panel heater, generation 3: switch it off and on at the side. Hold the gear button past `CH` and
+  `CO` until the display shows `FR`.
+- Panel heater, generation 3 M: open the menu with the gear button, go to `Hr`, press the gear
+  button, choose `YES` and press it again.
+- Socket, generation 3: unplug it for 30 seconds and plug it in. Hold the button for 7 seconds,
+  until it flashes and goes dark.
+
 ## Main requests
 
 | Request | Body | Use |

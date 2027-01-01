@@ -47,7 +47,8 @@ None on the open port. Anyone on the network can use the camera and the micropho
 | Command | Use |
 |---------|-----|
 | `Say` | Talk |
-| `LookAt` | Turn to a direction or a person |
+| `LookAt` | Turn to a direction (in radians) or a person |
+| `SetConfig` | Volume from 0 to 1 |
 | `Display` | Show the eye, text or a picture |
 | `TakePhoto`, `Video` | Camera |
 | `Listen` | Listen |
@@ -65,7 +66,6 @@ ones.
 
 - Port 8160 and its opening request come from that community client only. They probably need
   developer mode.
-- `SetConfig` probably sets the volume. The range is a guess.
 - Listening probably needs a cloud. The robot has its own recogniser on port 8088.
 
 We have not tried a robot.

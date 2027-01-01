@@ -68,8 +68,8 @@ agree and every checksum was recomputed.
 - Standby. It works on some models and not on Dinamica Plus.
 - What the accessory numbers mean. Two projects disagree.
 - State 6: recovery in one project, brewing in another.
-- The total coffee counter and the litres of water.
-- The advertised name, which nobody wrote down.
+- The litres of water. One client divides counter 106 by 2000.
+- The advertised name. One client expects D, digits from the product code, and two more characters.
 
 One upstream sample has a wrong checksum: `43d0` should be `43eb`.
 

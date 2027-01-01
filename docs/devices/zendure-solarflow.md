@@ -34,6 +34,10 @@ DJI power stations use the same UUIDs. Look at the name too: it starts with `Zen
 
 The hub takes one connection. While you hold it, the vendor cloud gets no live data and the app's energy modes stop.
 
+## Reset
+
+From the manual, not tried here: hold the IoT button for 10 seconds to reset the hub and its batteries. Three seconds only resets the connection, so that the hub can be added again.
+
 ## Writing it
 
 Output limit, input limit, charge levels and bypass are marked advanced. Keep the output limit within the inverter's rating.
@@ -44,7 +48,7 @@ Output limit, input limit, charge levels and bypass are marked advanced. Keep th
 
 **Maybe**:
 
-- Newer models may want a token first.
+- Newer models may want a token first. The app sends one from the vendor cloud together with the Wi-Fi details.
 - The name prefix `Zen` comes from the app and one client; another client uses `ZenHA`.
 - Limits differ by model.
 

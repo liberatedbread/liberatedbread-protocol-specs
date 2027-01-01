@@ -32,6 +32,7 @@ Wi-Fi setup over Bluetooth needs a key that only the vendor's cloud hands out,
 so a new second-generation adapter cannot be set up offline.
 
 **Factory reset**: press **RESET** on the adapter. On a WF-2, LED 2 turns amber.
+On a PAC-WHS01WF-E hold RESET for 15 seconds; 2 seconds only restarts it.
 This clears the adapter, not the heat pump.
 
 ## Pairing

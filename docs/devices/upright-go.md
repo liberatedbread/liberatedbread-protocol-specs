@@ -8,7 +8,8 @@
 ## Overview
 
 A small sensor for the upper back that buzzes when you slouch. This page covers
-the GO 1 and GO 2. The GO S was not in the app we read.
+the GO 1 and GO 2. The GO S is named `UprightGOS`. The
+vendor's newer app uses the GO 2 services for it. Buzz strength runs backwards: 1 is the strongest, 70 the gentlest.
 
 **Check the model first.** The same action has different numbers:
 

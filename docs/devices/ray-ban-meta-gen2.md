@@ -24,7 +24,7 @@ spec disagree, the spec wins.
 |----------|-------|
 | Setup required | Yes, with a Meta login once |
 | Method | Meta AI app, or a community client as the owner |
-| Found by | Service `fd5f` and company number `0x01AB`. Both mean Meta, not this model |
+| Found by | Company number `0x01AB` with product number 266 (`0a 01`). Service `fd5f` means any Meta device |
 | Confidence | medium |
 
 Once paired, the glasses no longer advertise openly. Connect to the known address.
@@ -32,6 +32,9 @@ Once paired, the glasses no longer advertise openly. Connect to the known addres
 **Factory reset**: the steps were not found.
 
 ## Pairing
+
+To start pairing mode, fold both arms and hold the capture button for about 5 seconds. The light
+inside the frame blinks blue. Or put the glasses in the case and hold the button on its back.
 
 Pair over Bluetooth first. Then the session proves the owner key. One session at a time.
 
@@ -57,8 +60,7 @@ success. One is partly a port of the other, so this is not two separate findings
 - Other frames and firmware versions may act differently.
 - Giving the glasses back to Meta AI has not been tried by one client's author.
 
-**Not known**: settings, firmware updates, stored photos, the charge state values and the reset
-steps.
+**Not known**: settings, firmware updates, stored photos and the reset steps.
 
 ## References
 

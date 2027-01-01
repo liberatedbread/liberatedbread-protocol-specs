@@ -105,8 +105,7 @@ spec.
   and the other bit 0.
 - **Sources disagree about stored resistance**: the position and byte order
   differ between clients.
-- **Unknown**: which newer scales use which QN dialect, and the details of the
-  R-MSC04.
+- **Unknown**: which newer scales use which QN dialect.
 
 ## References
 

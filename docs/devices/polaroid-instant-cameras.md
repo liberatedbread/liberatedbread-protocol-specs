@@ -29,7 +29,8 @@ spec disagree, the spec wins.
 Turn on the camera and its Bluetooth. The plus button flashes blue on the OneStep+ and Now+.
 The Flip shows `A`. Solid blue means another phone is connected.
 
-**Factory reset**: unknown.
+**Factory reset**: on the Now+ (Generation 2), open the film door and hold the on/off button for more than 8 seconds.
+Other models were not checked.
 
 ## Pairing
 
@@ -76,7 +77,7 @@ layout. They were followed in the vendor app's code. No camera was used.
 
 - Exposure trim 4 is probably the middle step.
 - The order of the OneStep+ counters.
-- Which service carries the Now+ and Flip messages, and whether the I-2 uses the Now+ family.
+- Which service carries the Now+ and Flip messages. The I-2 has its own message numbers on the UART-style service.
 
 **Not known**: aperture codes, the exposure time unit and the picture format.
 

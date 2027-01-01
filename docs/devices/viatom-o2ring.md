@@ -42,6 +42,8 @@ There are two protocols. Older rings use frames that start `aa`. The O2Ring S an
 
 None was seen on the older protocol. An advertisement byte asks for pairing on some models.
 
+Some units of both protocols want an encrypted session. Two advertisement bytes say so. The steps are in the spec.
+
 ## Protocol Summary
 
 ### Older frame

@@ -292,7 +292,7 @@ commands:
       length: 12
       format:
         - {offset: 9, length: 1, name: "codec", type: "uint8", values: {"1": "SBC", "2": "AAC", "16": "LDAC", "32": "aptX", "33": "aptX HD", "48": "LC3"}}
-    notes: "LDAC is 16 in V1. That V2 uses the same number is assumed."
+    notes: "1, 2 and 16 were captured."
     verification: "confirmed"
   xm4_get_noise_control:
     description: "WF-1000XM4: read noise cancelling and ambient sound."
@@ -538,6 +538,15 @@ commands:
       seq: {type: "uint8", auto: "sequence"}
       sum: {type: "uint8", auto: "checksum", checksum_start: 1}
     verification: "confirmed"
+  v2_power_off:
+    description: "V2: turn the headphones off."
+    transport: "rfcomm"
+    template: [0x3E, 0x0C, "{seq}", 0x00, 0x00, 0x00, 0x03, 0x24, 0x03, 0x01, "{sum}", 0x3C]
+    parameters:
+      seq: {type: "uint8", auto: "sequence"}
+      sum: {type: "uint8", auto: "checksum", checksum_start: 1}
+    notes: "Two open clients send this. Check the function list first, as not every model offers it. Nothing can turn them back on but the button."
+    verification: "reported"
   v1_get_battery:
     description: "V1 headphones: read the battery."
     transport: "rfcomm"
@@ -749,9 +758,17 @@ protocol_details:
     escape: {unescaped: "3e 0e 01 00 00 00 03 3e 3d 3c c9 3c", sent: "3e 0e 01 00 00 00 03 3d 2e 3d 2d 3d 2c c9 3c", origin: "Worked out from the rules. The others are from captures."}
   noise_control_types:
     verification: "reported"
-    notes: "The second byte of 66, 68 and 69 depends on the model. Two were captured: 15 on the WF-1000XM4 and 17 on the WF-1000XM5. V1 uses 02. Which one the V2 over-ear models use was not captured."
+    notes: >
+      The second byte of 66, 68 and 69 depends on the model. Two were captured:
+      15 on the WF-1000XM4 and 17 on the WF-1000XM5. V1 uses 02. One open client
+      picks it from the function list. It uses 19 for models with an automatic
+      ambient level, such as the WH-1000XM6, 22 for models with ambient sound
+      only, and 17 for the rest, such as the WH-1000XM5. Type 19 has the same
+      layout as 17 with two more bytes at the end: automatic level on or off,
+      then its sensitivity. No V2 over-ear model was captured.
     status_byte: "0 while a slider moves, 1 when done."
     xm4_nc_type: "2 is dual and 3 is automatic. Captured frames also have 5, which is not explained."
+  over_ear_battery: "V2 over-ear models have one battery. Read it with 22 08. 22 00 is the older form with no threshold. From open client code, not captured."
   reversed_flags: "Several V2 on and off values are backwards: 0 is on and 1 is off. Speak-to-chat is one."
   v1_more:
     dsee: "14 00 reads it. The reply is 15 00, the kind, and 0 off or 1 on."
@@ -766,7 +783,22 @@ protocol_details:
     notify: "5b833c61-6bc7-4802-8e9a-723ceca4bd8f"
   le_identity_key: "On set 2, 66 03 reads the key that links the random LE addresses to the earbuds. Treat the reply as a secret. Never log it."
   private_data: "The reply to 02 00 holds the Bluetooth address, and the update group holds the serial number. Keep them out of shared logs."
-  other_services: "The earbuds also offer Google, Amazon, Apple and chip maker services. None is needed for control. Firmware updates use some of them and are left out of this spec."
+  other_services: "The earbuds also offer Google, Amazon, Apple and chip maker services. None is needed for control. A firmware update rides one of them; see firmware_update."
+  firmware_update:
+    verification: "reported"
+    advanced: true
+    advanced_reason: "Flashes the earbuds. A wrong or interrupted image can leave them unusable, and no recovery is documented; keep them charged and do not disconnect. No command is built and no entity is bound."
+    notes: >
+      Message numbers from an open client, as layout only; the image framing was
+      not recovered. On the older protocol the update command is 0x30, with the
+      status/parameter exchange on 0x34 (set status), 0x35 (notify status), 0x36
+      (get parameter) and 0x37 (return parameter); 0x37 also carries the
+      firmware-update category and service id the earbuds report. On the newer
+      protocol the transfer mode is one of 0x30 tandem, 0x32 MTK transfer
+      without disconnection, 0x34 the same with auto-update, 0x35 with repair
+      mode, 0x36 with an AC-connection check, 0x37 tandem via a common table and
+      0x38 via the update app. The group byte is 30 for update on both. The
+      image bytes, their chunking and any integrity check were not recovered.
   usage_log: "The app sends c4 00 00 to start a usage log. Do not send it."
 
 evidence:
@@ -782,11 +814,10 @@ evidence:
     - {type: "capture", artifact: "HCI log from Gadgetbridge issue 3341", description: "WF-1000XM5."}
 
 remaining_unknowns:
-  - "Which noise control type the WH-1000XM4, XM5 and XM6 use."
+  - "No capture shows which noise control type the WH-1000XM5 and XM6 use. An open client uses 17 and 19."
   - "Whether any model takes commands over Bluetooth LE."
   - "What the two flags in the V2 version reply mean."
   - "What the second speak-to-chat byte does."
-  - "How to turn a V2 model off."
 
 helpful_urls:
   - {title: "Gadgetbridge", url: "https://codeberg.org/Freeyourgadget/Gadgetbridge", kind: "implementation", description: "Open-source Android app. Supports 19 Sony models."}

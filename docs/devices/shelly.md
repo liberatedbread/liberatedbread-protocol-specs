@@ -67,8 +67,7 @@ need a calibrated roller.
 ## How sure are we?
 
 - **Well supported:** everything taken from the vendor's own API pages: discovery, relays, lights, Gen1 rollers, meters, RPC frames, digest and the Bluetooth RPC service. None of it was run on a device by us.
-- **Fuzzy:** the Gen2+ cover methods. We know the names and the `id` parameter from one open-source client, not from the vendor page.
-- **Fuzzy:** the layout of the Bluetooth advertisement. It comes from the same client.
+- **Fuzzy:** the Bluetooth advertisement layout, which comes from one open-source client.
 - **Missing:** button timings for most models.
 
 ## References

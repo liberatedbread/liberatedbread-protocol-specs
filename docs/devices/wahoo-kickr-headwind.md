@@ -35,9 +35,11 @@ send the speed.
 
 | Notification | Meaning |
 |---|---|
-| `fd ?? <speed> <mode>` | State, sent repeatedly. Can lag. |
+| `fd 01 <speed> <mode>` | State, sent repeatedly. Can lag. |
 | `fe 02 ?? <speed>` | Speed command accepted |
 | `fe 04 ?? <mode>` | Mode command accepted |
+| `fe 01 <speed>` | Answer to the query `01` |
+| `fe 03 <mode>` | Answer to the query `03` |
 
 ## How sure are we?
 
@@ -46,9 +48,10 @@ A working third-party client and the vendor app agree.
 
 **Maybe:**
 
-- The queries `01` (speed) and `03` (mode) are in the app, but nobody recorded a reply.
+- The queries `01` (speed) and `03` (mode) and their answers are in the app, but nobody recorded a reply.
 - Mode 5 is called "sleep" by the client. What it does is not described.
-- The bytes shown as `??` are unknown.
+- The bytes shown as `??` are a result code with unknown values.
+- The app also reads a longer state, `fd 02`, with five pairs of bytes.
 - Firmware 2.0.43 and later can mix sensors. How that is sent is not known.
 
 ## References

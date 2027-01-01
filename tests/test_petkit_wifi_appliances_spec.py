@@ -16,9 +16,9 @@ SPEC = yaml.safe_load((ROOT / "device-specs/devices/petkit-wifi-appliances.yaml"
 def test_setup_frame_example():
     raw = bytes.fromhex(SPEC["payload_formats"]["PetkitFrame"]["example"])
     size = int.from_bytes(raw[6:8], "little")
-    data = raw[8 : 8 + size]
+    data = raw[8 : 8 + size - 2]  # the length counts the checksum too
     assert raw[:4] == bytes.fromhex("fafcfd46") and raw[-1] == 0xFB
-    assert len(raw) == 8 + size + 3
+    assert len(raw) == 8 + size + 1
     assert json.loads(data) == {"key": 110}
     crc = 0xFFFF
     for byte in data:

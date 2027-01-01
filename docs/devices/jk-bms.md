@@ -20,7 +20,7 @@ The machine-readable spec is [`device-specs/devices/jk-bms.yaml`](https://github
 
 **Maybe.**
 
-- Shutdown, restart, factory reset and erase: we know the register, but the rest of the frame is a guess. No control is bound to them.
+- Erase: we know the register, but the rest of the frame is a guess. Shutdown, restart and factory reset come from an open client. No control is bound to any of them.
 - The status broadcast without a connection is in the vendor app's code, but no capture shows it.
 - Temperature sensor 5 may be a second MOSFET sensor.
 - On JK04 boards, pack current and charge level are not identified.

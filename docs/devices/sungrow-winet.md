@@ -48,7 +48,7 @@ Start, stop, power limits, feed-in limits and forced battery charging are all do
 
 - The vendor documents name the Ethernet socket for Modbus. Wi-Fi may or may not work.
 - The sign of battery power (5214) is not stated.
-- The web paths at 11.11.11.1 and the Bluetooth service come from the app only. Their bodies and the encrypted form are not known.
+- The web paths at 11.11.11.1 and the Bluetooth service come from the app only. The web requests are POST with JSON, and the spec lists the fields. The encrypted form is not known.
 
 Nothing here was run on hardware by this project.
 

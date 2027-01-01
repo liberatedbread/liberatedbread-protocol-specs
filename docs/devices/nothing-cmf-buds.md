@@ -64,7 +64,8 @@ but in a reply it covers **only the payload**. An empty reply ends in `ff ff`.
 
 - **Confirmed in a public capture:** the frame, both CRC rules, the battery, and noise
   control for high, off and transparency. All 60 frames fit. It was an owner's capture, not ours.
-- **Fuzzy:** the commands that set the equaliser, bass and gestures. They come from app
+- **From the app, not captured:** the command that sets a gesture.
+- **Fuzzy:** the commands that set the equaliser and bass. They come from app
   code and Gadgetbridge. Some noise levels may not exist on this model.
 - **Not known:** how the bass number maps to the level in the app.
 

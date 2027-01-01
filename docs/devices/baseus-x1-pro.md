@@ -56,7 +56,7 @@ Inside the carrier's data packets there are frames with a 24-byte head, little-e
 
 | Offset | Size | Meaning |
 |---|---|---|
-| 0 | 4 | `0x55AA55AA` to the camera, `0x55BB55BB` from it |
+| 0 | 4 | `0x55AA55AA` to the camera, that or `0x55BB55BB` from it |
 | 4 | 1 | Version, and encryption type in the low four bits |
 | 5 | 1 | `0xD2` command, 1 or 2 video |
 | 6 | 2 | Frame number |
@@ -75,7 +75,7 @@ the MD5 of the P2P password and `xmitech` as the key.
 - **Well supported:** the frame, the login and the cipher. The vendor app and two open
   clients agree. We checked them with made-up data only.
 - **Fuzzy:** that an X1 Pro does the same as the cameras those clients were made for.
-  One owner says so. The keep-alive comes from another model, the S1.
+  One owner says so. The IV for encryption types 4 and 5 comes from a client for the S1.
 - **Not known:** what it announces over Bluetooth or the network, which channel is which
   lens, and what the turn numbers mean. So the spec has no search rule.
 

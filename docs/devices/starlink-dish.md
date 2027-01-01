@@ -24,7 +24,8 @@ that matters to you.
 
 **Router reset**: press the reset button with a paper clip. A mesh router without
 a button resets when you unplug and plug it in at least 3 times, 2 to 3 seconds
-apart.
+apart. On a Starlink Mini press the reset icon on the back until it clicks and hold
+for 3 seconds.
 
 ## Protocol Summary
 
@@ -66,8 +67,6 @@ clients and the 2026 app agree.
 
 - The router on port 9005. Older clients use port 9000 without TLS. We do not know
   which ones still work, or if the router wants a login.
-- The numbers behind settings such as snow melt. We know the names and guessed
-  the numbers from their order.
 - Location. Newer firmware may refuse it.
 
 ## References

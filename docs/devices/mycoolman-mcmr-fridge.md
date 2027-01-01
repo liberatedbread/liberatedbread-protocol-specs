@@ -55,7 +55,7 @@ author uses them on an MCMR43.
 **Maybe**:
 
 - The voltage scale. Nobody has compared it with a meter.
-- Auto dim. The manual says the opposite of the app.
+- Auto dim. Public captures agree with the app, but the manual says the opposite.
 - Everything for the second zone. It comes from the app only.
 - The value for showing the code: 1 in the app, 0 in the integration.
 

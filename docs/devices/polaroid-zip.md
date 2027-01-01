@@ -18,20 +18,32 @@ spec disagree, the spec wins.
 
 | Property | Value |
 |----------|-------|
-| Setup required | Pairing only |
-| Name | Probably `Pomini(XX:XX)`. Polaroid units may differ |
-| Confidence | low |
+| Setup required | No |
+| Name | `Polaroid ZIP(XX:XX)`. The manual shows `Pomini(XX:XX)` |
+| Confidence | medium |
 
-Turn the printer on and pair from the phone's Bluetooth settings, or touch an NFC phone to it.
-Then try sharing a JPEG to it over Bluetooth. Nobody here has confirmed that this prints.
+Turn the printer on and push a JPEG to it over Bluetooth. An open macOS app prints this way.
 
 **Factory reset**: unknown.
 
 ## Pairing
 
-The manual has the user pair first. An iPhone app cannot reach these services.
+Not needed from a Mac. The manual has phone users pair first. An iPhone app cannot reach
+these services.
 
 ## Protocol Summary
+
+**Printing** is a standard OBEX Object Push to service `1105`, channel 4 on a real unit:
+
+1. Connect with `80 00 07 10 00 ff ff`.
+2. Send the picture in 4 KB packets, at about 12 KB per second. Wait for `90 00 03` after each.
+3. The last packet starts with `82`. The answer `a0 00 03` means that it prints.
+
+Use a portrait baseline JPEG of 640 x 960 pixels and 45 KB or less. With bigger files sent
+fast, parts of the picture go missing and no error comes back.
+
+**Control commands** on the serial port are not needed for printing, and nobody has confirmed
+them.
 
 Each command is `1b 2a 43 41 00 00`, a two-byte number with the high byte first, and its data.
 There is no length and no checksum.
@@ -50,15 +62,17 @@ and not offered as commands.
 
 ## How sure are we?
 
-**Supported by one source**: the command numbers and field order, from an earlier reading of the
-old app. That app is no longer on hand, so they could not be checked again.
+**Supported by one source**: printing, the name and the channels, from an open macOS app whose
+author used a real printer.
 
 **Maybe**:
 
-- A plain file push may be enough to print. The order of the two services is not known.
-- The Bluetooth name comes from a screen in the manual.
-- The reply layouts and most field values are not known. Do not show a battery level from them.
+- The control commands, from an earlier reading of the old app. That app is no longer on hand.
+- The error codes, which come from a sibling printer by LG.
+
+**Not known**: the reply layouts and most field values. Do not show a battery level from them.
 
 ## References
 
 - [POLMP01 manual](https://fccid.io/2ADOC-POLMP01/User-Manual/User-Manual-3393440)
+- [polaroid-zink-printer-driver](https://github.com/ethanpierce/polaroid-zink-printer-driver), an open macOS app with protocol notes

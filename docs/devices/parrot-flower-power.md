@@ -43,8 +43,8 @@ The spec has the formulas that turn the raw numbers into units.
 
 - **Good:** the readings. Parrot's document and several open-source clients agree.
 - **Disputed:** the formula for conductivity. Parrot's own client does not convert it.
-- **Disputed:** byte order in the history transfer. Parrot's document says high byte first;
-  WatchFlower's notes say that is wrong.
+- **Good:** the history transfer has the low byte first. Parrot's document says the
+  opposite, but the vendor app and WatchFlower agree.
 - **Not known:** what is inside a history entry, and the units of three extra values.
 
 See `device-specs/devices/parrot-flower-power.yaml` for the full spec.

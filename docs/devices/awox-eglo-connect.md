@@ -86,7 +86,7 @@ The messages below are before encryption. They cannot be written as they are.
 | `power_on` | `{node_address} d0 60 01 01` | Switch on. |
 | `power_off` | `{node_address} d0 60 01 00` | Switch off. |
 | `set_white_brightness` | `{node_address} f1 60 01 {level}` | White brightness. |
-| `set_white_temperature` | `{node_address} f0 60 01 {temperature}` | White temperature. The link to kelvin depends on the model and is not known. |
+| `set_white_temperature` | `{node_address} f0 60 01 {temperature}` | White temperature. 0 is the coolest and 127 the warmest, as the open client uses it. |
 | `set_color` | `{node_address} e2 60 01 04 {red} {green} {blue}` | Color. The light goes to color mode. |
 | `set_color_brightness` | `{node_address} f2 60 01 {level}` | Brightness in color mode. |
 | `set_mode_white` | `{node_address} 33 60 01 00` | Go to white mode. |
@@ -119,7 +119,7 @@ Nothing here was run on our own hardware.
 
 **Not known**
 
-- How 0 to 127 maps to kelvin. Firmware 2.0.27 changed something about temperature.
+- The real kelvin range of each model. The open client uses 6500 K down to 2700 K for all. Firmware 2.0.27 changed something about temperature.
 - The units of the plug meter.
 - The advertisement after byte 13 in the long form.
 - The last firmware packet.

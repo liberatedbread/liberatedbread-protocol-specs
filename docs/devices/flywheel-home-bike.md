@@ -27,25 +27,25 @@ accepts a small set of power-calibration commands. The machine-readable spec is
 - **Transport**: the Nordic UART Service (`6e400001-b5a3-f393-e0a9-e50e24dcca9e`).
   The bike notifies live data on the TX characteristic and accepts calibration
   writes on the RX characteristic.
-- **Identity**: NUS service **plus** a local name beginning `Flywheel`
-  (`require_name_and_service`), because NUS alone is not an identity.
+- **Identity**: an advertised name containing `flywheel` (any case). The NUS
+  service is shared by many products, so it is not used as an identity.
 - **Live stream** (notification frames beginning `ff … 0c …`): power (`u16`
   big-endian, W), cadence, speed (0.1 km/h), brake level, and heart rate at
   fixed offsets. See the `payload_formats` and `protocol_details` in the YAML.
 - **Framing check**: each frame ends in a one-byte XOR of the frame body
   excluding the `0xff` sync byte. This is transcribed and checked against a
-  captured frame in `tests/test_flywheel_home_bike_spec.py`.
+  community test frame in `tests/test_flywheel_home_bike_spec.py`.
 - **Calibration commands** (RX): read calibration, set min, set max, reset. The
   three that change calibration are marked `advanced` — they rewrite the bike's
   power curve.
 
 ## How sure are we?
 
-- **Confirmed**: the XOR framing check (reproduced against a real captured
-  frame from the gymnasticon project).
+- **Confirmed**: the XOR framing check (reproduced against the gymnasticon
+  project's test frame, which is a test vector and not our own recording).
 - **Reported**: the NUS transport, the live-stream field offsets, and the four
-  calibration commands — all from the open-source gymnasticon client and a
-  public unbricking write-up, not re-run on hardware by this project.
+  calibration commands, read from the vendor app. The power and cadence offsets
+  also match the gymnasticon client. Nothing was re-run on hardware here.
 - **Fuzzy**: the exact scaling of brake level, and whether heart rate is present
   on all units.
 

@@ -260,7 +260,7 @@ offsets as established facts.
 
 The community offsets are still listed, marked as a hypothesis, under
 `community_pro_status_5a.community_field_map` in the spec. They cover battery,
-brushing time, running state, the pressure limit and seven feature switches. One
+the set brushing time, running state, the pressure limit and seven feature switches. One
 author found them by changing one setting at a time on one Wave Pro. Use them to
 explore, and check the XOR first.
 

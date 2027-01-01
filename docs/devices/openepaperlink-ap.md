@@ -43,7 +43,8 @@ network you trust.
 
 | Request | Use |
 |---------|-----|
-| `GET /sysinfo` | Abilities and state |
+| `GET /sysinfo` | Versions and hardware |
+| `GET /get_ap_config` | Settings, radio state, and whether it can do Bluetooth |
 | `GET /get_db` | All tags with battery, temperature and signal |
 | `POST /imgupload` | Send a JPEG to a tag |
 | `POST /jsonupload` | Send text and shapes to a tag |
@@ -58,7 +59,7 @@ A tag gets its picture at its next check-in, not at once.
 
 **Maybe**:
 
-- We have not run it. The unit of the `ttl` field was not checked.
+- We have not run it. The `ttl` field is in minutes.
 - Access points find each other over UDP port 16033. A client could probably use that to
   find one.
 

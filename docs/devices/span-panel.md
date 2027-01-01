@@ -9,7 +9,7 @@
 
 A breaker panel that measures and switches each circuit. The maker documents a local interface, in public beta. Get a login over REST, then use MQTT (Homie 5) on port 8883.
 
-It covers the **MAIN 32** (serial number `NJ-` or `NT-`). Other sizes were planned for the second half of 2026.
+It covers the **MAIN 32** (serial number `NJ-` or `NT-`). The MAIN 40, MLO 48, MAIN 16 and MLO 24 have the interface from firmware r202639, but only the passphrase gives a login there.
 
 ## Pairing
 
@@ -43,7 +43,7 @@ Switching a circuit cuts or restores mains power. It does not make the circuit s
 
 **Well supported** (the maker's documents for r202633): topics, signs, registration, writes.
 
-**Maybe**: the documents disagree with themselves on whether `/api/v2/status` needs the token. Older firmware has different topics. Version 1 of the REST interface was due to end on 2026-12-31.
+**Careful**: from r202639 the battery's own `meter/active-power` is positive when it **discharges**. On r202633 it was the other way around. Firmware before r202633 has different topics. Version 1 of the REST interface was due to end on 2026-12-31.
 
 Nothing here was run on hardware by this project.
 

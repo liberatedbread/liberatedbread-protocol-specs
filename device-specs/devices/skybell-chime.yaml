@@ -28,7 +28,8 @@ device:
     and plain web requests on port 80 for its version and the colour of its light. Set-up is
     local too.
 
-    We found no request that makes it ring.
+    Two fixed UDP messages play its doorbell and motion sounds. The older app sends them from its
+    test buttons.
 
   identification:
     default_port: 80
@@ -98,6 +99,20 @@ device:
     mitigation: {summary: "Keep it on a network for smart devices only."}
 
 commands:
+  test_doorbell:
+    description: "Play the doorbell sound. Sent once to the broadcast address, UDP port 5000."
+    transport: "udp"
+    body: "2d 00 00 00 55 32 46 73 64 47 56 6b 58 31 39 44 35 4d 6b 49 6b 6f 4d 64 4e 61 61 52 4c 39 6e 64 43 46 59 6e 4d 56 4b 70 69 2f 79 6c 42 71 38 3d 0a"
+    body_encoding: "hex"
+    verification: "reported"
+    notes: "From the button Test Doorbell Event in the older app. Its message on the screen then says motion, so this one and test_motion may be the other way round. Wait 2 seconds between two."
+  test_motion:
+    description: "Play the motion sound. Sent once to the broadcast address, UDP port 5000."
+    transport: "udp"
+    body: "2d 00 00 00 55 32 46 73 64 47 56 6b 58 31 39 49 32 71 62 66 59 56 6a 45 78 35 35 64 45 30 49 77 54 31 4d 47 4a 51 4f 37 2b 31 30 75 59 73 51 3d 0a"
+    body_encoding: "hex"
+    verification: "reported"
+    notes: "From the button Test Motion Event in the older app. See test_doorbell."
   get_version:
     description: "Ask for firmware, hardware and serial number."
     transport: "http"
@@ -136,18 +151,18 @@ commands:
       blue: {type: "integer", min: 0, max: 255}
       time: {type: "integer", description: "Unix time in seconds"}
     verification: "reported"
-    notes: "The range 0 to 255 is a guess. All three at 0 probably turns the light off."
+    notes: "The app takes the three numbers from an ordinary 24-bit colour. All three at 0 probably turns the light off."
 
 cloud:
   required: false
   vendor_service: "SkyBell"
-  failure_mode: "The requests here stay on the home network. The ring itself probably comes through the cloud or from the doorbell; we don't know which."
+  failure_mode: "The requests here stay on the home network. How the doorbell itself tells the chime to ring is not known."
 
 local_access:
   status: "native"
   summary: "Search, version and light colour over the home network."
-  covers: ["search", "version", "light colour", "set-up"]
-  not_covered: ["ringing it", "volume and sounds"]
+  covers: ["search", "version", "light colour", "set-up", "doorbell and motion sounds"]
+  not_covered: ["volume and choice of sounds"]
   notes: "Nobody has shown that the chime works with the internet blocked."
 
 protocol_details:
@@ -160,9 +175,9 @@ protocol_details:
       passphrase: "c34ewotbe0dgf41ffd3"
       key: "OpenSSL's old method with MD5, one round. 32 bytes of key, then 16 bytes of start vector."
       notes: "The same in every app and every chime, so it protects nothing."
-    unknown_messages:
-      verification: "hypothesis"
-      text: "The app holds two more messages of the same form, which it names false and true. Perhaps they turn something off and on. Nothing in the app sends them. Don't send them without a way to reset the chime."
+    events:
+      verification: "reported"
+      text: "The app holds two more messages of the same form. They are the events of test_doorbell and test_motion. Every chime on the network probably plays them."
   join_network:
     verification: "hypothesis"
     text: "Probably right, and never tried. On the chime's network, the same web address with HTTPS and the host localchime.myskybell.com. device_name is SkyBellChime_ and a random number from 1111 to 9999. event_type is CHIME:PEER:SSID:NAME:PWD:PASSWORD:ENCRYPTION:KIND. KIND is OPEN, WEP, WPA or WPA2."
@@ -170,19 +185,18 @@ protocol_details:
     unsure: "The address of the chime on its own network is not known. The host name probably only works there. An earlier request may be needed that gives the chime the name of the phone."
   test_vectors:
     - {name: "search", encrypted: "U2FsdGVkX18lybwzjHOkklIOZplPabMJJoCfgaFet/w=", plain: "0d 0a 00 ff 02 00", source: "The app. Decrypted by this project"}
-    - {name: "false", encrypted: "U2FsdGVkX19I2qbfYVjEx55dE0IwT1MGJQO7+10uYsQ=", plain: "0d 0a 00 ff 01 00", source: "The app. Decrypted by this project"}
-    - {name: "true", encrypted: "U2FsdGVkX19D5MkIkoMdNaaRL9ndCFYnMVKpi/ylBq8=", plain: "0d 0a 00 ff 04 00", source: "The app. Decrypted by this project"}
+    - {name: "test_motion", encrypted: "U2FsdGVkX19I2qbfYVjEx55dE0IwT1MGJQO7+10uYsQ=", plain: "0d 0a 00 ff 01 00", source: "The app. Decrypted by this project"}
+    - {name: "test_doorbell", encrypted: "U2FsdGVkX19D5MkIkoMdNaaRL9ndCFYnMVKpi/ylBq8=", plain: "0d 0a 00 ff 04 00", source: "The app. Decrypted by this project"}
 
 evidence:
   artifacts:
     - {type: "app", artifact: "com.skybell.gen5 and com.skybell.app", obtained_via: "APK mirror"}
   open_questions:
-    - "What makes the chime ring?"
+    - "Which of the two test messages is the doorbell and which the motion sound?"
     - "Does set-up work without the app?"
 
 remaining_unknowns:
-  - "How to ring it, and how to set volume and sound."
-  - "The two messages named false and true."
+  - "How to set volume and sound."
   - "Reset."
 
 helpful_urls:

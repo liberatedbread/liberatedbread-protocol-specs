@@ -62,7 +62,8 @@ app has the same family.
 
 **Maybe**:
 
-- The limits for density and speed are guesses. Start low.
+- The limits for speed are guesses. Start low. The app offers a density up to 15.
+- The switch-off time is a number from a list. The list of the D30 is not the list of the other models.
 - Bluetooth LE probably takes the same data on characteristic `ff02`. Many other label
   printers use that number too.
 - The names are short. Ask the owner which printer it is before you send anything.

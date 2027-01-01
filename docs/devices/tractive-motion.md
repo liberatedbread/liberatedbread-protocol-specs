@@ -85,8 +85,7 @@ machine-readable spec.
 - **Easy to get wrong**: the app also holds a second protocol with service
   `69af0002-f994-3a57-749b-0e0aad3fca18`. Earlier notes took it for this
   tag's. The app uses it for a different, later tracker.
-- **Unknown**: pairing, the name, the activity unit and what the erase flag
-  selects.
+- **Unknown**: pairing, the name, the activity unit and the unit of light and temperature.
 
 ## References
 

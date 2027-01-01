@@ -56,17 +56,26 @@ device:
       company_id_hex: "0x01AB"
       description: "Meta's company number. Other Meta products use it too."
     notes: >
-      Both signs mean a Meta device, not this model. Other
-      Meta products may show them as well. Once paired, the glasses no longer advertise openly.
+      Both signs mean a Meta device. The product number in the manufacturer data tells the model: 266
+      (bytes 0a 01) is Ray-Ban Meta Gen 2. See protocol_details.advertisement. Once paired, the glasses
+      no longer advertise openly.
   discovery:
     methods:
       - type: "ble_scan"
         ble:
-          service_uuids: ["0000fd5f-0000-1000-8000-00805f9b34fb"]
-          manufacturer_data:
-            company_id: 427
+          manufacturer_data: {company_id: 427, match: "prefix", pattern: "0a01"}
         verification: "reported"
-        notes: "Scan actively. The service may be only in the scan response. Ask the user to confirm the model."
+        notes: "The older layout of the manufacturer data, with the product number first."
+      - type: "ble_scan"
+        ble:
+          manufacturer_data: {company_id: 427, match: "masked", pattern: "800a01", mask: "80ffff"}
+        verification: "reported"
+        notes: "The newer layout, with a version byte of 80 (hex) or more first."
+      - type: "ble_scan"
+        ble:
+          service_uuids: ["0000fd5f-0000-1000-8000-00805f9b34fb"]
+        verification: "reported"
+        notes: "Any Meta device. Scan actively: the service may be only in the scan response. Ask the user to confirm the model."
     identity:
       stable_keys: ["mac"]
       display: "name"
@@ -127,7 +136,23 @@ device:
       notes: "One session at a time and one owner."
     enter_pairing_mode:
       required: true
-      notes: "Steps not recorded."
+      indicator: "The light inside the frame blinks blue."
+      procedures:
+        - name: "Capture button"
+          verified: false
+          basis: "Visor's readme and setup screen."
+          hold_seconds: 5
+          steps:
+            - action: "Fold both arms and hold the capture button on the right arm for about 5 seconds."
+              actor: "user"
+              expect: "The light inside the frame blinks blue."
+        - name: "Case button"
+          verified: false
+          basis: "Visor's setup screen."
+          hold_seconds: 5
+          steps:
+            - action: "Put the glasses in the case and hold the button on its back for 5 seconds."
+              actor: "user"
     notes: "Bluetooth pairing comes first. Then the session proves the owner key. Neither client checks who the glasses are."
 
 bluetooth_classic:
@@ -168,6 +193,12 @@ cloud:
   failure_mode: "An approved client keeps working without the internet. A new one cannot be approved."
 
 protocol_details:
+  advertisement:
+    verification: "reported"
+    company: "01ab (hex)"
+    older_layout: "Product number (2 bytes, low byte first), flags. Bit 0 of the flags is pairing mode."
+    newer_layout: "A version byte of 80 (hex) or more, product number (2 bytes, low byte first), a reserved byte, flags. Bit 0 of the flags is pairing mode."
+    products: {257: "Ray-Ban Stories", 259: "Meta Ray-Ban Display", 264: "Oakley Meta Vanguard", 265: "Oakley Meta HSTN", 266: "Ray-Ban Meta Gen 2", 268: "audio only, no camera", 1537: "Neural Band", 1538: "Neural Band"}
   transport:
     verification: "reported"
     channel: "LE L2CAP, opened without asking for link encryption. Usually number 0x80."
@@ -222,13 +253,13 @@ protocol_details:
     28:
       purpose: "state and starting apps"
       types: {1000: "subscribe to state", 2000: "start an app, field 1 is the app, 3 is live streaming", 2001: "started", 2005: "full state", "2006-2044": "state changes"}
-      battery: "Field 1 of the state. Inside it: 2 charge state, 3 percent, 4 temperature in thousandths of a degree Celsius (signed), 5 millivolts."
+      battery: "Field 1 of the state. Inside it: 2 charge state (0 no data, 1 charging, 2 charging and full, 3 charging and low, 4 not charging), 3 percent, 4 temperature in thousandths of a degree Celsius (signed), 5 millivolts."
     51350:
       purpose: "video and sound, over TCP"
       types: {3: "set up sound", 4: "sound answer", 5: "set up video", 6: "video answer", 7: "start (1) or stop (2)", 8: "start or stop answer", 9: "sound part", 10: "video part", 11: "last sound part", 12: "last video part", 13: "stream stopped", 21: "health", 22: "what the glasses support", 27: "session settings"}
       video: "HEVC. One client asks for 720 x 1280, 30 frames a second, 4 Mbit/s."
       sound: "AAC-LC, 48 kHz, stereo, 96 kbit/s, with no header."
-      timing: "Each joined unit starts with an 8-byte time, low byte first. The time unit is not recorded."
+      timing: "Each joined unit starts with an 8-byte time, low byte first. One client reads it as microseconds."
     100: {purpose: "keep the link alive"}
   privacy: "The glasses can record people. Streaming is not a reason to hide that. Follow local law."
 
@@ -241,9 +272,8 @@ evidence:
     - "Whether photos stored on the glasses can be copied this way."
 
 remaining_unknowns:
-  - "How the glasses enter pairing mode, and the reset steps."
+  - "The reset steps."
   - "Firmware update, settings, and the camera button."
-  - "The meaning of the charge state values."
 
 helpful_urls:
   - title: "Visor"
